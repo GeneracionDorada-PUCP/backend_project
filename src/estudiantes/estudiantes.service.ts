@@ -27,6 +27,7 @@ export class EstudiantesService {
     `;
 
     const createdId = result[0].fn_crear_estudiante;
+    console.log(`El Estudiante ID ${createdId} fue creado`);
     return this.findOne(createdId);
   }
 
@@ -49,6 +50,7 @@ export class EstudiantesService {
     });
 
     if (!estudiante) {
+      console.warn(`El Estudiante con ID ${id} no fue encontrado`);
       throw new NotFoundException(`Estudiante con ID ${id} no encontrado`);
     }
 
@@ -75,6 +77,8 @@ export class EstudiantesService {
       );
     `;
 
+    console.log(`Se actualizó la información del Estudiante ID: ${id}`);
+
     return this.findOne(id);
   }
 
@@ -84,6 +88,8 @@ export class EstudiantesService {
     await this.prisma.$executeRaw`
       SELECT fn_eliminar_estudiante(${id}::uuid);
     `;
+
+    console.log(`Se eliminó al Estudiante ID: ${id}`);
 
     return {
       message: `Estudiante e información de persona eliminados correctamente`,

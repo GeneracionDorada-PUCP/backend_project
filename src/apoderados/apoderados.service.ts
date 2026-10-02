@@ -28,6 +28,7 @@ export class ApoderadosService {
     `;
 
     const createdId = result[0].fn_crear_apoderado;
+    console.log(`El Apoderado ID ${createdId} fue creado`);
     return this.findOne(createdId);
   }
 
@@ -47,6 +48,7 @@ export class ApoderadosService {
     });
 
     if (!apoderado) {
+      console.warn(`El Apoderado con ID ${id} no fue encontrado`);
       throw new NotFoundException(`Apoderado con ID ${id} no encontrado`);
     }
 
@@ -70,6 +72,8 @@ export class ApoderadosService {
       );
     `;
 
+    console.log(`Se actualizó la información del Apoderado ID: ${id}`);
+
     return this.findOne(id);
   }
 
@@ -79,6 +83,8 @@ export class ApoderadosService {
     await this.prisma.$executeRaw`
       SELECT fn_eliminar_apoderado(${id}::uuid);
     `;
+
+    console.log(`Se eliminó al Apoderado ID: ${id}`);
 
     return {
       message: `Apoderado e información de persona eliminados correctamente`,

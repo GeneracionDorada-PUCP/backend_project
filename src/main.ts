@@ -1,16 +1,18 @@
 import { NestFactory } from '@nestjs/core';
-import { AppModule, ObserveInstrument } from './app.module.js';
+import { AppModule } from './app.module.js';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { LoggerService } from './services/logger/logger.service.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {});
+  const app = await NestFactory.create(AppModule, {
+    logger: new LoggerService(),
+  });
 
   const config = new DocumentBuilder()
-    .setTitle('Cats example')
-    .setDescription('The cats API description')
+    .setTitle('Peticiones Colegio')
+    .setDescription('Colegio API description')
     .setVersion('1.0')
-    .addTag('cats')
     .build();
   const documentFactory = () => SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api', app, documentFactory);
@@ -22,5 +24,9 @@ async function bootstrap() {
     }),
   );
   await app.listen(process.env.PORT ?? 3000);
+
+  /* console.log("La aplicación se ha arrancado");
+    console.error("La aplicación no se ha arrancado");
+    console.warn("La aplicación se ha arrancado pero con warnings"); */
 }
 await bootstrap();

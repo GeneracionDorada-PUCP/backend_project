@@ -7,6 +7,7 @@ import { EstudiantesModule } from './estudiantes/estudiantes.module.js';
 import { ApoderadosModule } from './apoderados/apoderados.module.js';
 import { ApoderadosController } from './apoderados/apoderados.controller.js';
 import { ApoderadosService } from './apoderados/apoderados.service.js';
+import { PrismaService } from './database/prisma.service.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
