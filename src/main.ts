@@ -2,7 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import { LoggerService } from './services/logger/logger.service.js';
+import { LoggerService } from './common/logger/logger.service.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {

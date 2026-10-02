@@ -1,19 +1,23 @@
 import { Module } from '@nestjs/common';
 import { createObserveModule } from '@nestjs/observe';
-import { PrismaModule } from './database/prisma.module.js';
-import { EstudiantesController } from './estudiantes/estudiantes.controller.js';
-import { EstudiantesService } from './estudiantes/estudiantes.service.js';
-import { EstudiantesModule } from './estudiantes/estudiantes.module.js';
-import { ApoderadosModule } from './apoderados/apoderados.module.js';
-import { ApoderadosController } from './apoderados/apoderados.controller.js';
-import { ApoderadosService } from './apoderados/apoderados.service.js';
-import { PrismaService } from './database/prisma.service.js';
+import { PrismaModule } from './infrastructure/prisma/prisma.module.js';
+import { EstructuraAcademicaModule } from './modules/estructura-academica/estructura-academica.module.js';
+import { EvaluacionModule } from './modules/evaluacion/evaluacion.module.js';
+import { FinanzasModule } from './modules/finanzas/finanzas.module.js';
+import { MatriculaModule } from './modules/matricula/matricula.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
-  imports: [PrismaModule, EstudiantesModule, ApoderadosModule],
-  controllers: [EstudiantesController, ApoderadosController],
-  providers: [EstudiantesService, ApoderadosService],
+  imports: [
+    PrismaModule,
+    EstructuraAcademicaModule,
+    EvaluacionModule,
+    EvaluacionModule,
+    FinanzasModule,
+    MatriculaModule,
+  ],
+  controllers: [],
+  providers: [],
 })
 export class AppModule {}
