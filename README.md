@@ -25,6 +25,22 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## Configuración General del proyecto
+La versión de node que se está utilizando es node v24.15.0
+```bash
+node --version
+```
+Después de realizar la clonación del repositorio, crear un archivo en la raíz del proyecto '.env'.
+Dentro de este archivo se colocará los datos de conexión a la base de datos.
+```bash
+DATABASE_URL="postgresql://USUARIO:CONTRASEÑA@HOST_AWS:5432/NOMBRE_BD?schema=public"
+```
+Luego en la terminal del proyecto hacer npm ci para compilar el proyecto y se instalen las dependencias.
+Luego para que se instancien las tablas colocar el comando siguiente en la terminal del proyecto.
+```bash
+npx prisma generate
+```
+
 ## Project setup
 
 ```bash
