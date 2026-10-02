@@ -1,0 +1,658 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model anio_escolar {
+  id                       String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institucion_id           String                    @db.Uuid
+  politica_promocion_id    String                    @db.Uuid
+  anio                     Int
+  fecha_inicio             DateTime                  @db.Date
+  fecha_fin                DateTime                  @db.Date
+  activo                   estado_anio_escolar       @default(por_abrir)
+  num_periodos             modalidad_periodo         @default(bimestre)
+  institucion              institucion               @relation(fields: [institucion_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  politica_promocion       politica_promocion        @relation(fields: [politica_promocion_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  configuracion_evaluacion configuracion_evaluacion?
+  configuracion_pensiones  configuracion_pensiones?
+  matricula                matricula[]
+  obligacion_pago          obligacion_pago[]
+  periodo_academico        periodo_academico[]
+  seccion_grado_anio       seccion_grado_anio[]
+
+  @@unique([institucion_id, anio], map: "uq_anio_por_institucion")
+  @@index([politica_promocion_id], map: "ix_anio_politica")
+}
+
+model apoderado {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String       @unique(map: "uq_apoderado_persona") @db.Uuid
+  persona    persona      @relation(fields: [persona_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  estudiante estudiante[]
+}
+
+model area_curricular {
+  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre                String                  @db.VarChar(120)
+  descripcion           String?
+  vigencia              Boolean                 @default(true)
+  fecha_creacion        DateTime                @default(now()) @db.Timestamptz(6)
+  competencia           competencia[]
+  componente_curricular componente_curricular[]
+}
+
+model asignacion_curso {
+  id                       String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  horario_id               String                @db.Uuid
+  componente_curricular_id String                @db.Uuid
+  docente_id               String                @db.Uuid
+  componente_curricular    componente_curricular @relation(fields: [componente_curricular_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  docente                  docente               @relation(fields: [docente_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  horario                  horario               @relation(fields: [horario_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  bloque_horario           bloque_horario[]
+  entregable               entregable[]
+
+  @@index([componente_curricular_id], map: "ix_asignacion_componente")
+  @@index([docente_id], map: "ix_asignacion_docente")
+  @@index([horario_id], map: "ix_asignacion_horario")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model bloque_horario {
+  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  asignacion_curso_id String           @db.Uuid
+  hora_inicio         DateTime         @db.Time(6)
+  hora_fin            DateTime         @db.Time(6)
+  asignacion_curso    asignacion_curso @relation(fields: [asignacion_curso_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([asignacion_curso_id], map: "ix_bloque_asignacion")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model cobro_extracurricular {
+  id                            String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre                        String                          @db.VarChar(150)
+  descripcion                   String?
+  fecha_inicio_pago             DateTime?                       @db.Date
+  monto                         Decimal                         @db.Decimal(10, 2)
+  fecha_limite_pago             DateTime?                       @db.Date
+  cobro_extracurricular_seccion cobro_extracurricular_seccion[]
+  obligacion_pago               obligacion_pago[]
+}
+
+model cobro_extracurricular_seccion {
+  cobro_extracurricular_id String                @db.Uuid
+  seccion_grado_anio_id    String                @db.Uuid
+  cobro_extracurricular    cobro_extracurricular @relation(fields: [cobro_extracurricular_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  seccion_grado_anio       seccion_grado_anio    @relation(fields: [seccion_grado_anio_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([cobro_extracurricular_id, seccion_grado_anio_id])
+  @@index([seccion_grado_anio_id], map: "ix_cobro_seccion_seccion")
+}
+
+model competencia {
+  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  area_curricular_id       String                     @db.Uuid
+  nombre                   String                     @db.VarChar(200)
+  descripcion              String?
+  ciclo                    String?                    @db.VarChar(30)
+  area_curricular          area_curricular            @relation(fields: [area_curricular_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  entregable               entregable[]
+  nota_competencia_anual   nota_competencia_anual[]
+  nota_competencia_periodo nota_competencia_periodo[]
+
+  @@index([area_curricular_id], map: "ix_competencia_area")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model componente_curricular {
+  id                            String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  area_curricular_id            String                          @db.Uuid
+  horas_semanas                 Int?
+  descripcion                   String?                         @db.VarChar(255)
+  asignacion_curso              asignacion_curso[]
+  area_curricular               area_curricular                 @relation(fields: [area_curricular_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  docente_componente_curricular docente_componente_curricular[]
+
+  @@index([area_curricular_id], map: "ix_componente_area")
+}
+
+model comprobante_pago {
+  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pago_transaccion_id String           @unique(map: "uq_comprobante_pago") @db.Uuid
+  numero_comprobante  String           @unique(map: "uq_comprobante_numero") @db.VarChar(30)
+  tipo_comprobante    tipo_comprobante
+  fecha_emision       DateTime         @default(now()) @db.Timestamptz(6)
+  correo_notificado   String?          @db.VarChar(150)
+  pago_transaccion    pago_transaccion @relation(fields: [pago_transaccion_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model configuracion_evaluacion {
+  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  anio_escolar_id          String                     @unique(map: "uq_cfg_evaluacion_anio") @db.Uuid
+  tipo_registro            tipo_registro_evaluacion
+  id_step                  Int?
+  valor_minimo             Decimal?                   @db.Decimal(5, 2)
+  valor_maximo             Decimal?                   @db.Decimal(5, 2)
+  anio_escolar             anio_escolar               @relation(fields: [anio_escolar_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  equivalencia_nivel_logro equivalencia_nivel_logro[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model configuracion_pensiones {
+  id                  String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  anio_escolar_id     String       @unique(map: "uq_cfg_pensiones_anio") @db.Uuid
+  monto_matricula     Decimal      @default(0) @db.Decimal(10, 2)
+  monto_pension       Decimal      @default(0) @db.Decimal(10, 2)
+  porcentaje_mora     Int          @default(0)
+  dia_vencimiento_mes Int          @default(1)
+  anio_escolar        anio_escolar @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model cuenta_usuario {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id         String               @unique(map: "uq_cuenta_persona") @db.Uuid
+  correo_acceso      String               @unique(map: "uq_cuenta_correo") @db.VarChar(150)
+  contrasena_hash    String               @db.VarChar(255)
+  estado             estado_cuenta        @default(Pendiente)
+  correo_confirmado  Boolean              @default(false)
+  ultimo_acceso      DateTime?            @db.Timestamptz(6)
+  fecha_creacion     DateTime             @default(now()) @db.Timestamptz(6)
+  persona            persona              @relation(fields: [persona_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cuenta_usuario_rol cuenta_usuario_rol[]
+  log_auditoria      log_auditoria[]
+}
+
+model cuenta_usuario_rol {
+  cuenta_usuario_id String         @db.Uuid
+  rol_id            String         @db.Uuid
+  cuenta_usuario    cuenta_usuario @relation(fields: [cuenta_usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  rol               rol            @relation(fields: [rol_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([cuenta_usuario_id, rol_id])
+  @@index([rol_id], map: "ix_cuenta_rol_rol")
+}
+
+model docente {
+  id                            String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id                    String                          @unique(map: "uq_docente_persona") @db.Uuid
+  codigo_docente                String                          @unique(map: "uq_docente_codigo") @db.VarChar(20)
+  fecha_ingreso                 DateTime?                       @db.Date
+  activo                        Boolean                         @default(true)
+  asignacion_curso              asignacion_curso[]
+  persona                       persona                         @relation(fields: [persona_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  docente_componente_curricular docente_componente_curricular[]
+  seccion_grado_anio            seccion_grado_anio[]
+}
+
+model docente_componente_curricular {
+  docente_id               String                @db.Uuid
+  componente_curricular_id String                @db.Uuid
+  componente_curricular    componente_curricular @relation(fields: [componente_curricular_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  docente                  docente               @relation(fields: [docente_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([docente_id, componente_curricular_id])
+  @@index([componente_curricular_id], map: "ix_docente_comp_componente")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model entregable {
+  id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  asignacion_curso_id  String            @db.Uuid
+  periodo_academico_id String            @db.Uuid
+  competencia_id       String?           @db.Uuid
+  entregable_padre_id  String?           @db.Uuid
+  titulo               String            @db.VarChar(200)
+  descripcion          String?
+  fecha_limite         DateTime?         @db.Timestamptz(6)
+  peso_componente      Decimal?          @db.Decimal(5, 2)
+  estado               estado_entregable @default(Borrador)
+  asignacion_curso     asignacion_curso  @relation(fields: [asignacion_curso_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  competencia          competencia?      @relation(fields: [competencia_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  entregable           entregable?       @relation("entregableToentregable", fields: [entregable_padre_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_entregable     entregable[]      @relation("entregableToentregable")
+  periodo_academico    periodo_academico @relation(fields: [periodo_academico_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evidencia            evidencia[]
+
+  @@index([asignacion_curso_id], map: "ix_entregable_asignacion")
+  @@index([competencia_id], map: "ix_entregable_competencia")
+  @@index([entregable_padre_id], map: "ix_entregable_padre")
+  @@index([periodo_academico_id], map: "ix_entregable_periodo")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model equivalencia_nivel_logro {
+  id                          String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  configuracion_evaluacion_id String                   @db.Uuid
+  nivel_logro_id              String                   @db.Uuid
+  valor_minimo                Int
+  valor_maximo                Int
+  configuracion_evaluacion    configuracion_evaluacion @relation(fields: [configuracion_evaluacion_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  nivel_logro                 nivel_logro              @relation(fields: [nivel_logro_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([configuracion_evaluacion_id], map: "ix_equivalencia_config")
+  @@index([nivel_logro_id], map: "ix_equivalencia_nivel")
+}
+
+model estudiante {
+  id                   String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id           String                @unique(map: "uq_estudiante_persona") @db.Uuid
+  apoderado_id         String                @db.Uuid
+  codigo_estudiante    String                @unique(map: "uq_estudiante_codigo") @db.VarChar(20)
+  estado               estado_estudiante     @default(Matriculado)
+  apoderado            apoderado             @relation(fields: [apoderado_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  persona              persona               @relation(fields: [persona_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ficha_complementaria ficha_complementaria?
+  matricula            matricula[]
+  registro_asistencia  registro_asistencia[]
+
+  @@index([apoderado_id], map: "ix_estudiante_apoderado")
+}
+
+model evidencia {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entregable_id  String           @db.Uuid
+  matricula_id   String           @db.Uuid
+  nivel_logro_id String           @db.Uuid
+  descripcion    String?
+  archivo_url    String?          @db.VarChar(500)
+  fecha_registro DateTime         @default(now()) @db.Timestamptz(6)
+  estado         estado_evidencia @default(Pendiente)
+  nota_original  Decimal?         @db.Decimal(5, 2)
+  entregable     entregable       @relation(fields: [entregable_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  matricula      matricula        @relation(fields: [matricula_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  nivel_logro    nivel_logro      @relation(fields: [nivel_logro_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([entregable_id], map: "ix_evidencia_entregable")
+  @@index([matricula_id], map: "ix_evidencia_matricula")
+  @@index([nivel_logro_id], map: "ix_evidencia_nivel")
+}
+
+model ficha_complementaria {
+  id                           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  estudiante_id                String     @unique(map: "uq_ficha_estudiante") @db.Uuid
+  domicilio_familiar           String?    @db.VarChar(200)
+  talla_cm                     Decimal?   @db.Decimal(5, 2)
+  peso_kg                      Decimal?   @db.Decimal(5, 2)
+  grupo_sanguineo              String?    @db.VarChar(5)
+  alergias                     String?
+  condiciones_medicas          String?
+  seguro_medico                String?    @db.VarChar(100)
+  exoneracion_religion         Boolean    @default(false)
+  exoneracion_educacion_fisica Boolean    @default(false)
+  estudiante                   estudiante @relation(fields: [estudiante_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model grado {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre             String               @unique(map: "uq_grado_nombre") @db.VarChar(60)
+  vigente            Boolean              @default(true)
+  fecha_creacion     DateTime             @default(now()) @db.Timestamptz(6)
+  edad_inferior      Int?
+  edad_superior      Int?
+  seccion_grado_anio seccion_grado_anio[]
+}
+
+model horario {
+  id                    String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seccion_grado_anio_id String             @unique(map: "uq_horario_seccion") @db.Uuid
+  estado                estado_horario     @default(Borrador)
+  fecha_creacion        DateTime           @default(now()) @db.Timestamptz(6)
+  fecha_publicacion     DateTime?          @db.Timestamptz(6)
+  asignacion_curso      asignacion_curso[]
+  seccion_grado_anio    seccion_grado_anio @relation(fields: [seccion_grado_anio_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model institucion {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre         String         @db.VarChar(150)
+  codigo_modular String         @unique(map: "uq_institucion_codigo") @db.VarChar(20)
+  direccion      String?        @db.VarChar(200)
+  telefono       String?        @db.VarChar(20)
+  correo         String?        @db.VarChar(150)
+  anio_escolar   anio_escolar[]
+}
+
+model justificacion {
+  id                     String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  registro_asistencia_id String               @unique(map: "uq_justificacion_registro") @db.Uuid
+  motivo                 motivo_justificacion
+  fecha                  DateTime             @default(dbgenerated("CURRENT_DATE")) @db.Date
+  registro_asistencia    registro_asistencia  @relation(fields: [registro_asistencia_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model log_auditoria {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cuenta_usuario_id String         @db.Uuid
+  fecha_hora        DateTime       @default(now()) @db.Timestamptz(6)
+  ip                String?        @db.Inet
+  accion            String         @db.VarChar(100)
+  entidad_afectada  String?        @db.VarChar(100)
+  entidad_id        String?        @db.Uuid
+  datos_antes       Json?
+  datos_despues     Json?
+  resultado         String?        @db.VarChar(50)
+  cuenta_usuario    cuenta_usuario @relation(fields: [cuenta_usuario_id], references: [id], onUpdate: NoAction)
+
+  @@index([cuenta_usuario_id], map: "ix_log_auditoria_cuenta")
+  @@index([entidad_afectada, entidad_id], map: "ix_log_auditoria_entidad")
+  @@index([fecha_hora], map: "ix_log_auditoria_fecha")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model matricula {
+  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  estudiante_id            String                     @db.Uuid
+  anio_escolar_id          String                     @db.Uuid
+  seccion_grado_anio_id    String?                    @db.Uuid
+  porcentaje_descuento     Decimal                    @default(0) @db.Decimal(5, 2)
+  monto_total              Decimal                    @default(0) @db.Decimal(10, 2)
+  estado                   estado_matricula           @default(Pendiente)
+  fecha_registro           DateTime                   @default(now()) @db.Timestamptz(6)
+  evidencia                evidencia[]
+  anio_escolar             anio_escolar               @relation(fields: [anio_escolar_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  estudiante               estudiante                 @relation(fields: [estudiante_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  seccion_grado_anio       seccion_grado_anio?        @relation(fields: [seccion_grado_anio_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  nota_competencia_anual   nota_competencia_anual[]
+  nota_competencia_periodo nota_competencia_periodo[]
+  obligacion_pago          obligacion_pago[]
+
+  @@unique([estudiante_id, anio_escolar_id], map: "uq_matricula_estudiante_anio")
+  @@index([anio_escolar_id], map: "ix_matricula_anio")
+  @@index([seccion_grado_anio_id], map: "ix_matricula_seccion")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model nivel_logro {
+  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre                   String                     @unique(map: "uq_nivel_logro_nombre") @db.VarChar(2)
+  valor_ordinal            Int?
+  orden                    Int?
+  desde                    Decimal?                   @db.Decimal(5, 2)
+  hasta                    Decimal?                   @db.Decimal(5, 2)
+  equivalencia_nivel_logro equivalencia_nivel_logro[]
+  evidencia                evidencia[]
+  nota_competencia_anual   nota_competencia_anual[]
+  nota_competencia_periodo nota_competencia_periodo[]
+}
+
+model nota_competencia_anual {
+  id                  String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricula_id        String      @db.Uuid
+  competencia_id      String      @db.Uuid
+  nivel_logro_id      String      @db.Uuid
+  valor_ordinal_final Decimal?    @db.Decimal(5, 2)
+  competencia         competencia @relation(fields: [competencia_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  matricula           matricula   @relation(fields: [matricula_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  nivel_logro         nivel_logro @relation(fields: [nivel_logro_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([matricula_id, competencia_id], map: "uq_nota_anual")
+  @@index([competencia_id], map: "ix_nota_anual_competencia")
+  @@index([nivel_logro_id], map: "ix_nota_anual_nivel")
+}
+
+model nota_competencia_periodo {
+  id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricula_id         String            @db.Uuid
+  competencia_id       String            @db.Uuid
+  periodo_academico_id String            @db.Uuid
+  nivel_logro_id       String            @db.Uuid
+  fecha_registro       DateTime          @default(now()) @db.Timestamptz(6)
+  promedio_ordinal     Decimal?          @db.Decimal(5, 2)
+  competencia          competencia       @relation(fields: [competencia_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  matricula            matricula         @relation(fields: [matricula_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  nivel_logro          nivel_logro       @relation(fields: [nivel_logro_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  periodo_academico    periodo_academico @relation(fields: [periodo_academico_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([matricula_id, competencia_id, periodo_academico_id], map: "uq_nota_periodo")
+  @@index([competencia_id], map: "ix_nota_periodo_competencia")
+  @@index([nivel_logro_id], map: "ix_nota_periodo_nivel")
+  @@index([periodo_academico_id], map: "ix_nota_periodo_periodo")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model obligacion_pago {
+  id                       String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricula_id             String                 @db.Uuid
+  anio_escolar_id          String                 @db.Uuid
+  cobro_extracurricular_id String?                @db.Uuid
+  concepto                 String                 @db.VarChar(150)
+  tipo_pago                tipo_pago
+  monto_base               Decimal                @db.Decimal(10, 2)
+  descuento_aplicado       Decimal                @default(0) @db.Decimal(10, 2)
+  mora_calculada           Decimal                @default(0) @db.Decimal(10, 2)
+  monto_total              Decimal                @db.Decimal(10, 2)
+  fecha_limite_pago        DateTime               @db.Date
+  estado_obligacion        estado_obligacion      @default(Pendiente)
+  anio_escolar             anio_escolar           @relation(fields: [anio_escolar_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cobro_extracurricular    cobro_extracurricular? @relation(fields: [cobro_extracurricular_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  matricula                matricula              @relation(fields: [matricula_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  pago_transaccion         pago_transaccion[]
+
+  @@index([anio_escolar_id], map: "ix_obligacion_anio")
+  @@index([cobro_extracurricular_id], map: "ix_obligacion_cobro")
+  @@index([estado_obligacion, fecha_limite_pago], map: "ix_obligacion_estado_fecha")
+  @@index([matricula_id], map: "ix_obligacion_matricula")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model pago_transaccion {
+  id                      String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  obligacion_pago_id      String             @db.Uuid
+  codigo_operacion        String             @unique(map: "uq_pago_codigo_operacion") @db.VarChar(60)
+  pasarela_transaccion_id String?            @db.VarChar(100)
+  tarjeta_ultimos_digitos String?            @db.VarChar(4)
+  nombre_titular_tarjeta  String?            @db.VarChar(150)
+  monto_pagado            Decimal            @db.Decimal(10, 2)
+  fecha_hora_pago         DateTime           @default(now()) @db.Timestamptz(6)
+  estado_transaccion      estado_transaccion
+  comprobante_pago        comprobante_pago?
+  obligacion_pago         obligacion_pago    @relation(fields: [obligacion_pago_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([obligacion_pago_id], map: "ix_pago_obligacion")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model periodo_academico {
+  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  anio_escolar_id          String                     @db.Uuid
+  fecha_inicio             DateTime                   @db.Date
+  fecha_fin                DateTime                   @db.Date
+  activo                   Boolean                    @default(false)
+  entregable               entregable[]
+  nota_competencia_periodo nota_competencia_periodo[]
+  anio_escolar             anio_escolar               @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([anio_escolar_id], map: "ix_periodo_anio")
+}
+
+model persona {
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombres          String          @db.VarChar(100)
+  apellidos        String          @db.VarChar(100)
+  dni              String          @unique(map: "uq_persona_dni") @db.VarChar(15)
+  fecha_nacimiento DateTime?       @db.Date
+  genero           String?         @db.VarChar(20)
+  direccion        String?         @db.VarChar(200)
+  telefono         String?         @db.VarChar(20)
+  correo           String?         @db.VarChar(150)
+  apoderado        apoderado?
+  cuenta_usuario   cuenta_usuario?
+  docente          docente?
+  estudiante       estudiante?
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model politica_promocion {
+  id                    String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre                String          @db.VarChar(120)
+  version               String?         @db.VarChar(20)
+  fecha_vigencia_inicio DateTime?       @db.Date
+  fecha_vigencia_fin    DateTime?       @db.Date
+  fuente_normativa      String?         @db.VarChar(255)
+  estado                estado_politica @default(Vigente)
+  anio_escolar          anio_escolar[]
+}
+
+model registro_asistencia {
+  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  estudiante_id String            @db.Uuid
+  fecha         DateTime          @db.Date
+  estado        estado_asistencia
+  observacion   String?           @db.VarChar(255)
+  justificacion justificacion?
+  estudiante    estudiante        @relation(fields: [estudiante_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  retiro        retiro?
+
+  @@unique([estudiante_id, fecha], map: "uq_asistencia_estudiante_fecha")
+}
+
+model retiro {
+  id                     String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  registro_asistencia_id String              @unique(map: "uq_retiro_registro") @db.Uuid
+  motivo                 motivo_retiro
+  recogido_por           String?             @db.VarChar(150)
+  comentario             String?             @db.VarChar(255)
+  registro_asistencia    registro_asistencia @relation(fields: [registro_asistencia_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model rol {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre             String               @unique(map: "uq_rol_nombre") @db.VarChar(60)
+  descripcion        String?              @db.VarChar(255)
+  es_sistema         Boolean              @default(false)
+  cuenta_usuario_rol cuenta_usuario_rol[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model seccion_grado_anio {
+  id                            String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  anio_escolar_id               String                          @db.Uuid
+  grado_id                      String                          @db.Uuid
+  docente_tutor_id              String?                         @db.Uuid
+  nombre                        String                          @db.VarChar(30)
+  aforo                         Int
+  cobro_extracurricular_seccion cobro_extracurricular_seccion[]
+  horario                       horario?
+  matricula                     matricula[]
+  anio_escolar                  anio_escolar                    @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  docente                       docente?                        @relation(fields: [docente_tutor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  grado                         grado                           @relation(fields: [grado_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([anio_escolar_id, grado_id, nombre], map: "uq_seccion_anio_grado_nombre")
+  @@unique([anio_escolar_id, docente_tutor_id], map: "uq_seccion_tutor_por_anio")
+  @@index([grado_id], map: "ix_seccion_grado")
+}
+
+enum estado_anio_escolar {
+  activo
+  cerrado
+  por_abrir @map("por abrir")
+}
+
+enum estado_asistencia {
+  Ausente
+  Presente
+  Tardanza
+}
+
+enum estado_cuenta {
+  Pendiente
+  Activa
+  Bloqueada
+  Inactiva
+}
+
+enum estado_entregable {
+  Borrador
+  Habilitado
+  Cerrado
+}
+
+enum estado_estudiante {
+  Promovido
+  No_promovido @map("No promovido")
+  Matriculado
+  Retirado
+}
+
+enum estado_evidencia {
+  Pendiente
+  Entregada
+  Calificada
+}
+
+enum estado_horario {
+  Borrador
+  Publicado
+}
+
+enum estado_matricula {
+  Pendiente
+  Confirmada
+  Anulada
+}
+
+enum estado_obligacion {
+  Pendiente
+  Pagado
+  Vencido
+}
+
+enum estado_politica {
+  Vigente
+  Inactiva
+}
+
+enum estado_transaccion {
+  Pagado
+  Rechazado
+}
+
+enum modalidad_periodo {
+  bimestre
+  trimestre
+  semestre
+}
+
+enum motivo_justificacion {
+  Enfermedad
+  Cita_Medica
+  Emergencia_Familiar
+  Fallecimiento_de_Familiar
+  Problema_de_Transporte
+  Viaje_Familiar
+  Otro
+}
+
+enum motivo_retiro {
+  Cita_Medica
+  Malestar_de_Salud
+  Emergencia_Familiar
+  Tramite_Personal
+  Otro
+}
+
+enum tipo_comprobante {
+  Boleta
+  BoletaElectronica
+}
+
+enum tipo_pago {
+  Matricula
+  Pensi_n         @map("Pensión")
+  Cobro_adicional @map("Cobro adicional")
+}
+
+enum tipo_registro_evaluacion {
+  Cuantitativo
+  Cualitativo
+}
