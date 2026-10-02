@@ -35,7 +35,10 @@ Dentro de este archivo se colocará los datos de conexión a la base de datos.
 ```bash
 DATABASE_URL="postgresql://USUARIO:CONTRASEÑA@HOST_AWS:5432/NOMBRE_BD?schema=public"
 ```
-Luego en la terminal del proyecto hacer npm ci para compilar el proyecto y se instalen las dependencias.
+Para que se instalen las dependencias del proyecto ejecutar el siguiente comando en la terminal del proyecto.
+```bash
+npm ci
+```
 Luego para que se instancien las tablas colocar el comando siguiente en la terminal del proyecto.
 ```bash
 npx prisma generate
