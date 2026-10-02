@@ -43,6 +43,10 @@ Luego para que se instancien las tablas colocar el comando siguiente en la termi
 ```bash
 npx prisma generate
 ```
+Para ejecutar el proyecto
+```bash
+npm run start:dev
+```
 
 ## Project setup
 
