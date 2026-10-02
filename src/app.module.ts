@@ -20,12 +20,15 @@ import { AnioEscolarModule } from './anio-escolar/anio-escolar.module.js';
 import { InstitucionModule } from './institucion/institucion.module.js';
 import { PoliticaPromocionModule } from './politica-promocion/politica-promocion.module.js';
 import { GradoModule } from './grado/grado.module.js';
+import { HorarioModule } from './horario/horario.module.js';
+import { PeriodoAcademicoModule } from './periodo-academico/periodo-academico.module.js';
 import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.module.js';
+import { EntregableModule } from './entregable/entregable.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
-  imports: [PrismaModule, EstudiantesModule, ApoderadosModule, DocentesModule, ComponenteCurricularModule, AreaCurricularModule, CompetenciaModule, DocenteComponenteModule, AsignacionCursoModule, AnioEscolarModule, InstitucionModule, PoliticaPromocionModule, GradoModule, SeccionGradoAnioModule],
+  imports: [PrismaModule, EstudiantesModule, ApoderadosModule, DocentesModule, ComponenteCurricularModule, AreaCurricularModule, CompetenciaModule, DocenteComponenteModule, AsignacionCursoModule, AnioEscolarModule, InstitucionModule, PoliticaPromocionModule, GradoModule, SeccionGradoAnioModule, HorarioModule, PeriodoAcademicoModule, EntregableModule],
   controllers: [
     EstudiantesController,
     ApoderadosController,
