@@ -1,169 +1,312 @@
+
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
-  ConflictException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { LoggerService } from '../../../common/logger/logger.service.js';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service.js';
 import { CreateDocenteDto } from './dto/create-docente.dto.js';
+import { FilterAsignacionesDocenteDto } from './dto/filter-asignaciones-docente.dto.js';
+import { FilterDocenteDto } from './dto/filter-docente.dto.js';
+import { FilterTutoriaDocenteDto } from './dto/filter-tutoria-docente.dto.js';
 import { UpdateDocenteDto } from './dto/update-docente.dto.js';
+import { DocenteAsignacionEntity } from './entities/docente-asignacion.entity.js';
+import { DocenteTutoriaEntity } from './entities/docente-tutoria.entity.js';
+import { DocenteEntity } from './entities/docente.entity.js';
 
+/**
+ * @description Inclusión estándar para consultas de docente con persona y especialidades curriculares
+ */
+const DOCENTE_INCLUDE_RELACIONES = {
+  persona: true,
+  docente_componente_curricular: {
+    include: {
+      componente_curricular: {
+        include: {
+          area_curricular: true,
+        },
+      },
+    },
+  },
+} as const satisfies Prisma.docenteInclude;
+
+/**
+ * @author Claudia Fernanda Chauca Polanco / Generación Dorada
+ * @date 07/10/2026
+ * @description Servicio encargado de la gestión integral de docentes, datos personales, tutorías y asignación de cursos
+ */
 @Injectable()
 export class DocentesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly logger: LoggerService,
+  ) { }
 
-  async create(dto: CreateDocenteDto) {
-    const existingDocente = await this.prisma.docente.findUnique({
-      where: { codigo_docente: dto.codigo_docente },
+  /**
+   * Valida la existencia y vigencia de una lista de componentes curriculares
+   * @param componentesIds Lista de identificadores UUID de componentes curriculares a validar
+   * @throws {NotFoundException} Si uno o más identificadores no existen en la base de datos
+   * @throws {BadRequestException} Si uno o más componentes pertenecen a áreas curriculares no vigentes
+   */
+  private async validarComponentesCurriculares(
+    componentesIds: string[],
+  ): Promise<void> {
+    const componentes = await this.prisma.componente_curricular.findMany({
+      where: {
+        id: { in: componentesIds },
+      },
+      include: {
+        area_curricular: true,
+      },
     });
-    if (existingDocente) {
-      throw new ConflictException(
-        `Ya existe un docente con el código ${dto.codigo_docente}`,
+
+    const encontradosIds = new Set(componentes.map((comp) => comp.id));
+    const faltantes = componentesIds.filter((id) => !encontradosIds.has(id));
+
+    if (faltantes.length > 0) {
+      throw new NotFoundException(
+        `Los siguientes componentes curriculares (especialidades) no existen: ${faltantes.join(', ')}`,
       );
     }
 
-    const existingPersona = await this.prisma.persona.findUnique({
+    const areasNoVigentes = componentes.filter(
+      (comp) => comp.area_curricular && comp.area_curricular.vigencia === false,
+    );
+    if (areasNoVigentes.length > 0) {
+      const idsNoVigentes = areasNoVigentes.map((c) => c.id).join(', ');
+      throw new BadRequestException(
+        `Los siguientes componentes curriculares pertenecen a áreas curriculares no vigentes: ${idsNoVigentes}`,
+      );
+    }
+  }
+
+  /**
+   * Registra un nuevo docente de manera integral junto con sus datos personales y especialidades curriculares
+   * @param dto Objeto de transferencia con los datos del docente, persona y componentes curriculares
+   * @returns Entidad del docente recién creado con sus relaciones
+   * @throws {ConflictException} Si el DNI o el código de docente ya se encuentran registrados
+   * @throws {NotFoundException} Si algún componente curricular no existe
+   * @throws {BadRequestException} Si algún componente curricular no está vigente
+   */
+  async create(dto: CreateDocenteDto): Promise<DocenteEntity> {
+    // 1. Validar que el DNI no exista en la tabla persona
+    const personaExistente = await this.prisma.persona.findUnique({
       where: { dni: dto.dni },
     });
-    if (existingPersona) {
+    if (personaExistente) {
+      this.logger.warn(
+        `Conflicto al crear docente: El DNI '${dto.dni}' ya se encuentra registrado`,
+      );
       throw new ConflictException(
-        `Ya existe una persona con el DNI ${dto.dni}`,
+        `Ya existe una persona registrada con el DNI '${dto.dni}'`,
       );
     }
 
-    const createdDocente = await this.prisma.$transaction(async (tx) => {
+    // 2. Validar que el código de docente no exista
+    const docenteExistente = await this.prisma.docente.findUnique({
+      where: { codigo_docente: dto.codigoDocente },
+    });
+    if (docenteExistente) {
+      this.logger.warn(
+        `Conflicto al crear docente: El código '${dto.codigoDocente}' ya se encuentra registrado`,
+      );
+      throw new ConflictException(
+        `Ya existe un docente registrado con el código '${dto.codigoDocente}'`,
+      );
+    }
+
+    // 3. Validar existencia y vigencia de las especialidades (componentes curriculares)
+    await this.validarComponentesCurriculares(dto.componentesCurricularesIds);
+
+    // 4. Ejecución atómica mediante Prisma.$transaction
+    const docenteCreado = await this.prisma.$transaction(async (tx) => {
       const persona = await tx.persona.create({
         data: {
-          nombres: dto.nombres,
-          apellidos: dto.apellidos,
-          dni: dto.dni,
-          fecha_nacimiento: dto.fecha_nacimiento,
-          genero: dto.genero,
-          direccion: dto.direccion,
-          telefono: dto.telefono,
-          correo: dto.correo,
+          nombres: dto.nombres.trim(),
+          apellidos: dto.apellidos.trim(),
+          dni: dto.dni.trim(),
+          fecha_nacimiento: dto.fechaNacimiento,
+          genero: dto.genero.trim(),
+          direccion: dto.direccion?.trim() ?? null,
+          telefono: dto.telefono?.trim() ?? null,
+          correo: dto.correo?.trim().toLowerCase() ?? null,
         },
       });
 
-      return await tx.docente.create({
+      const nuevoDocente = await tx.docente.create({
         data: {
           persona_id: persona.id,
-          codigo_docente: dto.codigo_docente,
-          fecha_ingreso: dto.fecha_ingreso,
+          codigo_docente: dto.codigoDocente.trim(),
+          fecha_ingreso: dto.fechaIngreso,
           activo: dto.activo ?? true,
         },
-        include: {
-          persona: true,
-        },
       });
+
+      await tx.docente_componente_curricular.createMany({
+        data: dto.componentesCurricularesIds.map((componenteId) => ({
+          docente_id: nuevoDocente.id,
+          componente_curricular_id: componenteId,
+        })),
+      });
+
+      return nuevoDocente;
     });
 
-    console.log(`El Docente ID ${createdDocente.id} fue creado`);
-    return createdDocente;
+    this.logger.log(
+      `Docente registrado con éxito: ID '${docenteCreado.id}', Código '${docenteCreado.codigo_docente}'`,
+    );
+
+    return this.findOne(docenteCreado.id);
   }
 
-  findAll() {
-    return this.prisma.docente.findMany({
-      include: {
-        persona: true,
+  /**
+   * Obtiene la lista completa de docentes registrados, opcionalmente filtrados por estado de actividad
+   * @param filtro Criterios opcionales de filtrado (activo/inactivo)
+   * @returns Lista de entidades DocenteEntity ordenadas alfabéticamente por apellidos
+   */
+  async findAll(filtro?: FilterDocenteDto): Promise<DocenteEntity[]> {
+    this.logger.log(
+      `Consultando listado de docentes con filtros: ${JSON.stringify(filtro ?? {})}`,
+    );
+
+    const where: Prisma.docenteWhereInput = {};
+    if (filtro?.activo !== undefined) {
+      where.activo = filtro.activo;
+    }
+
+    const docentes = await this.prisma.docente.findMany({
+      where,
+      include: DOCENTE_INCLUDE_RELACIONES,
+      orderBy: {
+        persona: {
+          apellidos: 'asc',
+        },
       },
     });
+
+    return docentes.map((docente) => DocenteEntity.fromPrisma(docente));
   }
 
-  async findOne(id: string) {
+  /**
+   * Busca y obtiene la información detallada de un docente por su identificador UUID
+   * @param id Identificador único del docente (UUID)
+   * @returns Entidad DocenteEntity con todas sus relaciones
+   * @throws {NotFoundException} Si el docente no es encontrado
+   */
+  async findOne(id: string): Promise<DocenteEntity> {
     const docente = await this.prisma.docente.findUnique({
       where: { id },
-      include: {
-        persona: true,
-      },
+      include: DOCENTE_INCLUDE_RELACIONES,
     });
 
     if (!docente) {
-      console.warn(`El Docente con ID ${id} no fue encontrado`);
-      throw new NotFoundException(`Docente con ID ${id} no encontrado`);
+      this.logger.warn(`Docente con ID '${id}' no fue encontrado`);
+      throw new NotFoundException('Docente no encontrado');
     }
 
-    return docente;
+    return DocenteEntity.fromPrisma(docente);
   }
 
-  async update(id: string, dto: UpdateDocenteDto) {
-    const docente = await this.findOne(id);
+  /**
+   * Actualiza la información personal, laboral o especialidades de un docente existente
+   * @param id Identificador único del docente (UUID)
+   * @param dto Datos a actualizar en el docente
+   * @returns Entidad DocenteEntity actualizada
+   * @throws {NotFoundException} Si el docente o algún componente curricular no existe
+   * @throws {ConflictException} Si el DNI o código docente colisiona con otro registro
+   */
+  async update(id: string, dto: UpdateDocenteDto): Promise<DocenteEntity> {
+    const docenteActual = await this.findOne(id);
 
-    if (dto.codigo_docente && dto.codigo_docente !== docente.codigo_docente) {
-      const existingCode = await this.prisma.docente.findUnique({
-        where: { codigo_docente: dto.codigo_docente },
+    // Validación de código de docente único si se intenta cambiar
+    const nuevoCodigo = dto.codigoDocente;
+    if (nuevoCodigo && nuevoCodigo !== docenteActual.codigoDocente) {
+      const codigoDuplicado = await this.prisma.docente.findUnique({
+        where: { codigo_docente: nuevoCodigo },
       });
-      if (existingCode) {
+      if (codigoDuplicado) {
         throw new ConflictException(
-          `Ya existe un docente con el código ${dto.codigo_docente}`,
+          `Ya existe un docente registrado con el código '${nuevoCodigo}'`,
         );
       }
     }
 
-    if (dto.dni && dto.dni !== docente.persona.dni) {
-      const existingPersona = await this.prisma.persona.findUnique({
+    // Validación de DNI único si se intenta cambiar
+    if (dto.dni && dto.dni !== docenteActual.persona.dni) {
+      const personaDuplicada = await this.prisma.persona.findUnique({
         where: { dni: dto.dni },
       });
-      if (existingPersona) {
+      if (personaDuplicada) {
         throw new ConflictException(
-          `Ya existe una persona con el DNI ${dto.dni}`,
+          `Ya existe una persona registrada con el DNI '${dto.dni}'`,
         );
       }
+    }
+
+    // Validación de componentes curriculares si se proveen
+    if (dto.componentesCurricularesIds) {
+      await this.validarComponentesCurriculares(dto.componentesCurricularesIds);
     }
 
     await this.prisma.$transaction(async (tx) => {
-      const personaData: {
-        nombres?: string;
-        apellidos?: string;
-        dni?: string;
-        fecha_nacimiento?: Date;
-        genero?: string;
-        direccion?: string;
-        telefono?: string;
-        correo?: string;
-      } = {};
+      const personaUpdateData: Prisma.personaUpdateInput = {};
 
-      if (dto.nombres !== undefined) personaData.nombres = dto.nombres;
-      if (dto.apellidos !== undefined) personaData.apellidos = dto.apellidos;
-      if (dto.dni !== undefined) personaData.dni = dto.dni;
-      if (dto.fecha_nacimiento !== undefined)
-        personaData.fecha_nacimiento = dto.fecha_nacimiento;
-      if (dto.genero !== undefined) personaData.genero = dto.genero;
-      if (dto.direccion !== undefined) personaData.direccion = dto.direccion;
-      if (dto.telefono !== undefined) personaData.telefono = dto.telefono;
-      if (dto.correo !== undefined) personaData.correo = dto.correo;
+      if (dto.nombres !== undefined) personaUpdateData.nombres = dto.nombres.trim();
+      if (dto.apellidos !== undefined) personaUpdateData.apellidos = dto.apellidos.trim();
+      if (dto.dni !== undefined) personaUpdateData.dni = dto.dni.trim();
+      if (dto.fechaNacimiento !== undefined) personaUpdateData.fecha_nacimiento = dto.fechaNacimiento;
+      if (dto.genero !== undefined) personaUpdateData.genero = dto.genero.trim();
+      if (dto.direccion !== undefined) personaUpdateData.direccion = dto.direccion?.trim() ?? null;
+      if (dto.telefono !== undefined) personaUpdateData.telefono = dto.telefono?.trim() ?? null;
+      if (dto.correo !== undefined) personaUpdateData.correo = dto.correo?.trim().toLowerCase() ?? null;
 
-      if (Object.keys(personaData).length > 0) {
+      if (Object.keys(personaUpdateData).length > 0) {
         await tx.persona.update({
-          where: { id: docente.persona_id },
-          data: personaData,
+          where: { id: docenteActual.persona.id },
+          data: personaUpdateData,
         });
       }
 
-      const docenteData: {
-        codigo_docente?: string;
-        fecha_ingreso?: Date;
-        activo?: boolean;
-      } = {};
+      const docenteUpdateData: Prisma.docenteUpdateInput = {};
+      if (nuevoCodigo !== undefined) docenteUpdateData.codigo_docente = nuevoCodigo.trim();
+      if (dto.fechaIngreso !== undefined) docenteUpdateData.fecha_ingreso = dto.fechaIngreso;
+      if (dto.activo !== undefined) docenteUpdateData.activo = dto.activo;
 
-      if (dto.codigo_docente !== undefined)
-        docenteData.codigo_docente = dto.codigo_docente;
-      if (dto.fecha_ingreso !== undefined)
-        docenteData.fecha_ingreso = dto.fecha_ingreso;
-      if (dto.activo !== undefined) docenteData.activo = dto.activo;
-
-      if (Object.keys(docenteData).length > 0) {
+      if (Object.keys(docenteUpdateData).length > 0) {
         await tx.docente.update({
           where: { id },
-          data: docenteData,
+          data: docenteUpdateData,
+        });
+      }
+
+      if (dto.componentesCurricularesIds !== undefined) {
+        await tx.docente_componente_curricular.deleteMany({
+          where: { docente_id: id },
+        });
+
+        await tx.docente_componente_curricular.createMany({
+          data: dto.componentesCurricularesIds.map((componenteId) => ({
+            docente_id: id,
+            componente_curricular_id: componenteId,
+          })),
         });
       }
     });
 
-    console.log(`Se actualizó la información del Docente ID: ${id}`);
+    this.logger.log(`Docente con ID '${id}' actualizado exitosamente`);
     return this.findOne(id);
   }
 
-  async remove(id: string) {
+  /**
+   * Desactiva lógicamente a un docente en el sistema estableciendo activo = false
+   * @param id Identificador único del docente (UUID)
+   * @returns Mensaje de confirmación de desactivación
+   * @throws {NotFoundException} Si el docente no es encontrado
+   */
+  async remove(id: string): Promise<{ message: string }> {
     await this.findOne(id);
 
     await this.prisma.docente.update({
@@ -171,10 +314,125 @@ export class DocentesService {
       data: { activo: false },
     });
 
-    console.log(`Se desactivó al Docente ID: ${id}`);
+    this.logger.log(`Docente con ID '${id}' desactivado exitosamente (activo = false)`);
 
     return {
-      message: `Docente desactivado correctamente`,
+      message: 'Docente desactivado correctamente',
     };
   }
+
+  /**
+   * Consulta las secciones donde un docente ejerce rol de tutor
+   * @param id Identificador único del docente (UUID)
+   * @param dto Filtros opcionales por año escolar
+   * @returns Lista de tutorías asignadas al docente
+   * @throws {NotFoundException} Si el docente no existe
+   */
+  async findTutorias(
+    id: string,
+    dto: FilterTutoriaDocenteDto,
+  ): Promise<DocenteTutoriaEntity[]> {
+    // Validar previamente que el docente exista
+    await this.findOne(id);
+
+    const tutorias = await this.prisma.seccion_grado_anio.findMany({
+      where: {
+        docente_tutor_id: id,
+        ...(dto.anioEscolarId ? { anio_escolar_id: dto.anioEscolarId } : {}),
+      },
+      include: {
+        grado: true,
+        anio_escolar: true,
+      },
+      orderBy: [
+        { anio_escolar: { anio: 'desc' } },
+        { nombre: 'asc' },
+      ],
+    });
+
+    this.logger.log(
+      `Consulta de tutorías para docente '${id}': ${tutorias.length} secciones encontradas`,
+    );
+
+    return tutorias.map((tutoria) => DocenteTutoriaEntity.fromPrisma(tutoria));
+  }
+
+  /**
+   * Consulta la carga lectiva / asignación de cursos de un docente
+   * @param id Identificador único del docente (UUID)
+   * @param dto Filtros opcionales por año escolar y/o periodo académico
+   * @returns Lista de cursos asignados al docente
+   * @throws {NotFoundException} Si el docente no existe
+   */
+  async findAsignaciones(
+    id: string,
+    dto: FilterAsignacionesDocenteDto,
+  ): Promise<DocenteAsignacionEntity[]> {
+    // Validar previamente que el docente exista
+    await this.findOne(id);
+
+    const whereClause: Prisma.asignacion_cursoWhereInput = {
+      docente_id: id,
+    };
+
+    if (dto.anioEscolarId || dto.periodoAcademicoId) {
+      whereClause.horario = {
+        seccion_grado_anio: {
+          ...(dto.anioEscolarId ? { anio_escolar_id: dto.anioEscolarId } : {}),
+          ...(dto.periodoAcademicoId
+            ? {
+              anio_escolar: {
+                periodo_academico: {
+                  some: {
+                    id: dto.periodoAcademicoId,
+                  },
+                },
+              },
+            }
+            : {}),
+        },
+      };
+    }
+
+    const asignaciones = await this.prisma.asignacion_curso.findMany({
+      where: whereClause,
+      include: {
+        componente_curricular: {
+          include: {
+            area_curricular: true,
+          },
+        },
+        horario: {
+          include: {
+            seccion_grado_anio: {
+              include: {
+                grado: true,
+                anio_escolar: true,
+              },
+            },
+          },
+        },
+        bloque_horario: true,
+      },
+      orderBy: [
+        {
+          horario: {
+            seccion_grado_anio: {
+              nombre: 'asc',
+            },
+          },
+        },
+      ],
+    });
+
+    this.logger.log(
+      `Consulta de asignaciones para docente '${id}': ${asignaciones.length} cursos encontrados`,
+    );
+
+    return asignaciones.map((asignacion) =>
+      DocenteAsignacionEntity.fromPrisma(asignacion),
+    );
+  }
 }
+
+
