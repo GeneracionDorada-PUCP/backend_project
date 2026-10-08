@@ -1,8 +1,8 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { PersonasService } from '../aplicacion/personas.service.js';
+import { PersonaEntity } from '../dominio/persona.entity.js';
 import { FilterPersonaDto } from './dto/filter-persona.dto.js';
-import { PersonaEntity } from './entities/persona.entity.js';
-import { PersonasService } from './personas.service.js';
 
 /**
  * @author Claudia Fernanda Chauca Polanco

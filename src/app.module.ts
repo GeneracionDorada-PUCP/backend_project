@@ -6,6 +6,7 @@ import { EvaluacionModule } from './modules/evaluacion/evaluacion.module.js';
 import { FinanzasModule } from './modules/finanzas/finanzas.module.js';
 import { MatriculaModule } from './modules/matricula/matricula.module.js';
 import { OperacionModule } from './modules/operacion/operacion.module.js';
+import { UsuariosModule } from './modules/usuarios/usuarios.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -18,6 +19,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     FinanzasModule,
     MatriculaModule,
     OperacionModule,
+    UsuariosModule,
   ],
   controllers: [],
   providers: [],

@@ -9,7 +9,7 @@ export interface InformacionDocente {
 export interface InformacionEstudiante {
   id: string;
   codigo_estudiante: string;
-  estado: string;
+  fecha_eliminacion: Date | null;
 }
 
 export interface InformacionApoderado {
@@ -28,8 +28,11 @@ export class PersonaEntity {
   @ApiProperty({ description: 'Nombres de la persona' })
   nombres: string;
 
-  @ApiProperty({ description: 'Apellidos de la persona' })
-  apellidos: string;
+  @ApiProperty({ description: 'Apellido paterno de la persona' })
+  apellido_paterno: string;
+
+  @ApiProperty({ description: 'Apellido materno de la persona', nullable: true })
+  apellido_materno: string | null;
 
   @ApiProperty({ description: 'Documento Nacional de Identidad' })
   dni: string;

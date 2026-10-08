@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { PersonasController } from './personas.controller.js';
-import { PersonasService } from './personas.service.js';
+import { PersonasController } from './api/personas.controller.js';
+import { PersonasService } from './aplicacion/personas.service.js';
 
 /**
  * @author Claudia Fernanda Chauca Polanco

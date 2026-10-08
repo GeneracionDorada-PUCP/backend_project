@@ -1,19 +1,14 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsOptional, IsString } from 'class-validator';
-
-export enum TipoPersona {
-  DOCENTE = 'docente',
-  ESTUDIANTE = 'estudiante',
-  APODERADO = 'apoderado',
-}
+import { FiltroPersona, TipoPersona } from '../../dominio/persona.types.js';
 
 /**
  * @author Claudia Fernanda Chauca Polanco
  * @date 07/10/2026
  * @description DTO para recibir y validar los filtros de busqueda y consulta de personas
  */
-export class FilterPersonaDto {
+export class FilterPersonaDto implements FiltroPersona {
   @ApiPropertyOptional({
     description:
       'Termino de busqueda parcial para nombres, apellidos, DNI, codigo docente o codigo estudiante',

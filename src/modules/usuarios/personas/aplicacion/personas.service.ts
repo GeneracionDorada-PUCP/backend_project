@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../infrastructure/prisma/prisma.service.js';
-import { FilterPersonaDto, TipoPersona } from './dto/filter-persona.dto.js';
-import { PersonaEntity } from './entities/persona.entity.js';
+import { PrismaService } from '../../../../infrastructure/prisma/prisma.service.js';
+import { PersonaEntity } from '../dominio/persona.entity.js';
+import { FiltroPersona, TipoPersona } from '../dominio/persona.types.js';
 
 interface RegistroPersonaConsulta {
   id: string;
   nombres: string;
-  apellidos: string;
+  apellido_paterno: string;
+  apellido_materno: string | null;
   dni: string;
   correo: string | null;
   telefono: string | null;
@@ -19,11 +20,11 @@ interface RegistroPersonaConsulta {
   estudiante: {
     id: string;
     codigo_estudiante: string;
-    estado: string;
-  } | null;
+    fecha_eliminacion: Date | null;
+  }[];
   apoderado: {
     id: string;
-  } | null;
+  }[];
 }
 
 /**
@@ -50,19 +51,37 @@ export class PersonasService {
     return {
       OR: [
         { nombres: { contains: texto, mode: 'insensitive' } },
-        { apellidos: { contains: texto, mode: 'insensitive' } },
+        { apellido_paterno: { contains: texto, mode: 'insensitive' } },
+        { apellido_materno: { contains: texto, mode: 'insensitive' } },
         { dni: { contains: texto, mode: 'insensitive' } },
         {
           docente: {
-            codigo_docente: { contains: texto, mode: 'insensitive' },
+            is: {
+              codigo_docente: { contains: texto, mode: 'insensitive' },
+            },
           },
         },
         {
           estudiante: {
-            codigo_estudiante: { contains: texto, mode: 'insensitive' },
+            some: {
+              codigo_estudiante: { contains: texto, mode: 'insensitive' },
+            },
           },
         },
       ],
+    };
+  }
+
+  /**
+   * Construye la condicion de estado de un estudiante a partir de su borrado logico
+   * @param activo true para estudiantes vigentes, false para estudiantes eliminados
+   * @returns Condicion de Prisma sobre fecha_eliminacion del estudiante
+   */
+  private construirFiltroEstudianteActivo(
+    activo: boolean,
+  ): Prisma.estudianteWhereInput {
+    return {
+      fecha_eliminacion: activo ? null : { not: null },
     };
   }
 
@@ -93,15 +112,10 @@ export class PersonasService {
     if (tipo === TipoPersona.ESTUDIANTE) {
       return {
         estudiante: {
-          is: {
-            ...(activo !== undefined
-              ? {
-                estado: activo
-                  ? { not: 'Retirado' }
-                  : 'Retirado',
-              }
-              : {}),
-          },
+          some:
+            activo !== undefined
+              ? this.construirFiltroEstudianteActivo(activo)
+              : {},
         },
       };
     }
@@ -109,7 +123,7 @@ export class PersonasService {
     if (tipo === TipoPersona.APODERADO) {
       return {
         apoderado: {
-          isNot: null,
+          some: {},
         },
       };
     }
@@ -117,8 +131,12 @@ export class PersonasService {
     if (activo !== undefined) {
       return {
         OR: [
-          { docente: { activo } },
-          { estudiante: { estado: activo ? { not: 'Retirado' } : 'Retirado' } },
+          { docente: { is: { activo } } },
+          {
+            estudiante: {
+              some: this.construirFiltroEstudianteActivo(activo),
+            },
+          },
         ],
       };
     }
@@ -132,28 +150,32 @@ export class PersonasService {
    * @returns Objeto de salida PersonaEntity
    */
   private mapearEntidad(registro: RegistroPersonaConsulta): PersonaEntity {
+    const estudiante = registro.estudiante[0] ?? null;
+    const apoderado = registro.apoderado[0] ?? null;
+
     const roles: string[] = [];
     if (registro.docente !== null) {
       roles.push('docente');
     }
-    if (registro.estudiante !== null) {
+    if (estudiante !== null) {
       roles.push('estudiante');
     }
-    if (registro.apoderado !== null) {
+    if (apoderado !== null) {
       roles.push('apoderado');
     }
 
     return {
       id: registro.id,
       nombres: registro.nombres,
-      apellidos: registro.apellidos,
+      apellido_paterno: registro.apellido_paterno,
+      apellido_materno: registro.apellido_materno,
       dni: registro.dni,
       correo: registro.correo,
       telefono: registro.telefono,
       roles,
       docente: registro.docente,
-      estudiante: registro.estudiante,
-      apoderado: registro.apoderado,
+      estudiante,
+      apoderado,
     };
   }
 
@@ -162,8 +184,10 @@ export class PersonasService {
    * @param filtro Criterios de busqueda por texto, tipo de rol y estado activo
    * @returns Lista de personas con sus datos personales y los roles asociados
    */
-  async listarPersonas(filtro: FilterPersonaDto): Promise<PersonaEntity[]> {
-    const condiciones: Prisma.personaWhereInput[] = [];
+  async listarPersonas(filtro: FiltroPersona): Promise<PersonaEntity[]> {
+    const condiciones: Prisma.personaWhereInput[] = [
+      { fecha_eliminacion: null },
+    ];
 
     const filtroBusqueda = this.construirFiltroBusqueda(filtro.buscar);
     if (filtroBusqueda !== null) {
@@ -178,15 +202,15 @@ export class PersonasService {
       condiciones.push(filtroTipoEstado);
     }
 
-    const where: Prisma.personaWhereInput =
-      condiciones.length > 0 ? { AND: condiciones } : {};
+    const where: Prisma.personaWhereInput = { AND: condiciones };
 
     const registros = await this.prisma.persona.findMany({
       where,
       select: {
         id: true,
         nombres: true,
-        apellidos: true,
+        apellido_paterno: true,
+        apellido_materno: true,
         dni: true,
         correo: true,
         telefono: true,
@@ -201,16 +225,24 @@ export class PersonasService {
           select: {
             id: true,
             codigo_estudiante: true,
-            estado: true,
+            fecha_eliminacion: true,
           },
+          orderBy: { fecha_creacion: 'asc' },
+          take: 1,
         },
         apoderado: {
           select: {
             id: true,
           },
+          orderBy: { fecha_creacion: 'asc' },
+          take: 1,
         },
       },
-      orderBy: [{ apellidos: 'asc' }, { nombres: 'asc' }],
+      orderBy: [
+        { apellido_paterno: 'asc' },
+        { apellido_materno: 'asc' },
+        { nombres: 'asc' },
+      ],
     });
 
     return registros.map((registro) => this.mapearEntidad(registro));
