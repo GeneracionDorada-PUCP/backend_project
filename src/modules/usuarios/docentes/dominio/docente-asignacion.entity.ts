@@ -103,14 +103,13 @@ export class BloqueHorarioAsignacionEntity {
 
 export interface PrismaAsignacionCursoInput {
   id: string;
-  componente_curricular: {
-    id: string;
-    descripcion?: string | null;
-    horas_semanas?: number | null;
-    area_curricular?: {
+  docente_componente: {
+    componente_curricular: {
       id: string;
       nombre: string;
-    } | null;
+      codigo: string;
+      horas_semanas: number;
+    };
   };
   horario: {
     id: string;
@@ -133,8 +132,10 @@ export interface PrismaAsignacionCursoInput {
   };
   bloque_horario?: Array<{
     id: string;
-    hora_inicio: Date;
-    hora_fin: Date;
+    franja_horaria: {
+      hora_inicio: Date;
+      hora_fin: Date;
+    };
   }>;
 }
 
@@ -193,11 +194,7 @@ export class DocenteAsignacionEntity {
    * @returns Instancia de DocenteAsignacionEntity
    */
   static fromPrisma(record: PrismaAsignacionCursoInput): DocenteAsignacionEntity {
-    const comp = record.componente_curricular;
-    const nombreComp = comp.area_curricular
-      ? comp.area_curricular.nombre
-      : (comp.descripcion ?? 'Componente Curricular');
-    const codigoComp = comp.descripcion ?? comp.id.slice(0, 8);
+    const comp = record.docente_componente.componente_curricular;
 
     const seccionObj = record.horario.seccion_grado_anio;
     const nombreGrado = seccionObj.grado.nombre;
@@ -212,17 +209,17 @@ export class DocenteAsignacionEntity {
 
     const bloques = (record.bloque_horario ?? []).map((b) => ({
       id: b.id,
-      horaInicio: b.hora_inicio,
-      horaFin: b.hora_fin,
+      horaInicio: b.franja_horaria.hora_inicio,
+      horaFin: b.franja_horaria.hora_fin,
     }));
 
     return new DocenteAsignacionEntity({
       asignacionId: record.id,
       componenteCurricular: {
         id: comp.id,
-        nombre: nombreComp,
-        codigo: codigoComp,
-        horasSemanas: comp.horas_semanas ?? null,
+        nombre: comp.nombre,
+        codigo: comp.codigo,
+        horasSemanas: comp.horas_semanas,
       },
       horario: {
         id: record.horario.id,

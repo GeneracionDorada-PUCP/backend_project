@@ -21,15 +21,15 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { DocentesService } from './docentes.service.js';
+import { DocentesService } from '../aplicacion/docentes.service.js';
 import { CreateDocenteDto } from './dto/create-docente.dto.js';
 import { FilterAsignacionesDocenteDto } from './dto/filter-asignaciones-docente.dto.js';
 import { FilterDocenteDto } from './dto/filter-docente.dto.js';
 import { FilterTutoriaDocenteDto } from './dto/filter-tutoria-docente.dto.js';
 import { UpdateDocenteDto } from './dto/update-docente.dto.js';
-import { DocenteAsignacionEntity } from './entities/docente-asignacion.entity.js';
-import { DocenteTutoriaEntity } from './entities/docente-tutoria.entity.js';
-import { DocenteEntity } from './entities/docente.entity.js';
+import { DocenteAsignacionEntity } from '../dominio/docente-asignacion.entity.js';
+import { DocenteTutoriaEntity } from '../dominio/docente-tutoria.entity.js';
+import { DocenteEntity } from '../dominio/docente.entity.js';
 
 /**
  * @author Claudia Fernanda Chauca Polanco / Generación Dorada

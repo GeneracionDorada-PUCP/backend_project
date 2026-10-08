@@ -1,13 +1,14 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsOptional } from 'class-validator';
+import { FiltroDocente } from '../../dominio/docente.types.js';
 
 /**
  * @author Claudia Fernanda Chauca Polanco / Generación Dorada
  * @date 07/10/2026
  * @description DTO para filtrar el listado de docentes por estado de actividad
  */
-export class FilterDocenteDto {
+export class FilterDocenteDto implements FiltroDocente {
   @ApiPropertyOptional({
     description:
       'Filtro por estado de actividad del docente (true: activo, false: inactivo)',

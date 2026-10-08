@@ -13,11 +13,12 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { DatosRegistroDocente } from '../../dominio/docente.types.js';
 
 /**
  * @description DTO para el registro integral de un docente con sus datos personales y especialidades
  */
-export class CreateDocenteDto {
+export class CreateDocenteDto implements DatosRegistroDocente {
   @ApiProperty({
     description: 'Nombres de la persona',
     example: 'Juan Carlos',
@@ -27,12 +28,20 @@ export class CreateDocenteDto {
   nombres: string;
 
   @ApiProperty({
-    description: 'Apellidos de la persona',
-    example: 'Pérez Rodríguez',
+    description: 'Apellido paterno de la persona',
+    example: 'Pérez',
   })
-  @IsString({ message: 'Los apellidos deben ser una cadena de texto' })
-  @IsNotEmpty({ message: 'Los apellidos son obligatorios' })
-  apellidos: string;
+  @IsString({ message: 'El apellido paterno debe ser una cadena de texto' })
+  @IsNotEmpty({ message: 'El apellido paterno es obligatorio' })
+  apellidoPaterno: string;
+
+  @ApiPropertyOptional({
+    description: 'Apellido materno de la persona',
+    example: 'Rodríguez',
+  })
+  @IsOptional()
+  @IsString({ message: 'El apellido materno debe ser una cadena de texto' })
+  apellidoMaterno?: string;
 
   @ApiProperty({
     description: 'Documento Nacional de Identidad (8 dígitos)',

@@ -1,10 +1,11 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsUUID } from 'class-validator';
+import { FiltroTutoriaDocente } from '../../dominio/docente.types.js';
 
 /**
  * @description DTO para filtrar las tutorías asignadas a un docente
  */
-export class FilterTutoriaDocenteDto {
+export class FilterTutoriaDocenteDto implements FiltroTutoriaDocente {
   @ApiPropertyOptional({
     description:
       'Identificador único (UUID v4) del año escolar para filtrar las secciones donde el docente es tutor',

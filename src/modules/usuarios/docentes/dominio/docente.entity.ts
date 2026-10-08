@@ -10,8 +10,11 @@ export class PersonaDocenteEntity {
   @ApiProperty({ description: 'Nombres de la persona' })
   nombres: string;
 
-  @ApiProperty({ description: 'Apellidos de la persona' })
-  apellidos: string;
+  @ApiProperty({ description: 'Apellido paterno de la persona' })
+  apellidoPaterno: string;
+
+  @ApiProperty({ description: 'Apellido materno de la persona', nullable: true })
+  apellidoMaterno: string | null;
 
   @ApiProperty({ description: 'Documento Nacional de Identidad' })
   dni: string;
@@ -52,12 +55,13 @@ export class ComponenteCurricularDocenteEntity {
 export interface PrismaDocenteInput {
   id: string;
   codigo_docente: string;
-  fecha_ingreso: Date | null;
+  fecha_ingreso: Date;
   activo: boolean;
   persona: {
     id: string;
     nombres: string;
-    apellidos: string;
+    apellido_paterno: string;
+    apellido_materno: string | null;
     dni: string;
     fecha_nacimiento?: Date | null;
     genero?: string | null;
@@ -65,15 +69,11 @@ export interface PrismaDocenteInput {
     telefono?: string | null;
     correo?: string | null;
   };
-  docente_componente_curricular?: Array<{
+  docente_componente?: Array<{
     componente_curricular: {
       id: string;
-      descripcion?: string | null;
-      horas_semanas?: number | null;
-      area_curricular?: {
-        id: string;
-        nombre: string;
-      } | null;
+      nombre: string;
+      codigo: string;
     };
   }>;
 }
@@ -114,35 +114,28 @@ export class DocenteEntity {
 
   /**
    * Mapea un registro devuelto por Prisma con sus relaciones a una instancia de DocenteEntity
-   * @param record Registro de docente con persona y docente_componente_curricular incluidos
+   * @param record Registro de docente con persona y docente_componente incluidos
    * @returns Instancia de DocenteEntity tipada
    */
   static fromPrisma(record: PrismaDocenteInput): DocenteEntity {
     const componentes: ComponenteCurricularDocenteEntity[] = (
-      record.docente_componente_curricular ?? []
-    ).map((rel) => {
-      const comp = rel.componente_curricular;
-      const nombre = comp.area_curricular
-        ? comp.area_curricular.nombre
-        : (comp.descripcion ?? 'Componente Curricular');
-      const codigo = comp.descripcion ?? comp.id.slice(0, 8);
-
-      return {
-        id: comp.id,
-        nombre,
-        codigo,
-      };
-    });
+      record.docente_componente ?? []
+    ).map((rel) => ({
+      id: rel.componente_curricular.id,
+      nombre: rel.componente_curricular.nombre,
+      codigo: rel.componente_curricular.codigo,
+    }));
 
     return new DocenteEntity({
       id: record.id,
       codigoDocente: record.codigo_docente,
-      fechaIngreso: record.fecha_ingreso ?? new Date(),
+      fechaIngreso: record.fecha_ingreso,
       activo: record.activo,
       persona: {
         id: record.persona.id,
         nombres: record.persona.nombres,
-        apellidos: record.persona.apellidos,
+        apellidoPaterno: record.persona.apellido_paterno,
+        apellidoMaterno: record.persona.apellido_materno,
         dni: record.persona.dni,
         fechaNacimiento: record.persona.fecha_nacimiento ?? null,
         genero: record.persona.genero ?? null,
