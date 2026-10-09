@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,19 +16,27 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { EntregableService } from '../aplicacion/entregable.service.js';
 import { CreateEntregableDto } from './dto/create-entregable.dto.js';
 import { UpdateEntregableDto } from './dto/update-entregable.dto.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
 import { estado_entregable } from '../dominio/entregable.types.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('entregable')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('entregable')
 export class EntregableController {
   constructor(private readonly entregableService: EntregableService) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE)
   @ApiOperation({ summary: 'Registrar un nuevo entregable académico' })
   @ApiResponse({
     status: 201,
@@ -138,6 +147,7 @@ export class EntregableController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE)
   @ApiOperation({ summary: 'Actualizar un entregable académico' })
   @ApiParam({ name: 'id', description: 'ID del entregable (UUID)' })
   @ApiResponse({
@@ -161,6 +171,7 @@ export class EntregableController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar lógicamente un entregable académico' })
   @ApiParam({ name: 'id', description: 'ID del entregable (UUID)' })
   @ApiResponse({

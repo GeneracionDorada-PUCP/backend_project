@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,19 +16,27 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { HorarioService } from '../aplicacion/horario.service.js';
 import { CreateHorarioDto } from './dto/create-horario.dto.js';
 import { UpdateHorarioDto } from './dto/update-horario.dto.js';
 import { HorarioEntity } from '../dominio/horario.entity.js';
 import { estado_horario } from '../dominio/horario.types.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('horario')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('horario')
 export class HorarioController {
   constructor(private readonly service: HorarioService) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Registrar un nuevo horario escolar' })
   @ApiResponse({
     status: 201,
@@ -109,6 +118,7 @@ export class HorarioController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Actualizar un horario escolar' })
   @ApiParam({ name: 'id', description: 'ID del horario (UUID)' })
   @ApiResponse({
@@ -136,6 +146,7 @@ export class HorarioController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar un horario escolar' })
   @ApiParam({ name: 'id', description: 'ID del horario (UUID)' })
   @ApiResponse({

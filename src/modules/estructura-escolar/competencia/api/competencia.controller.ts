@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,18 +16,26 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { CompetenciaService } from '../aplicacion/competencia.service.js';
 import { CreateCompetenciaDto } from './dto/create-competencia.dto.js';
 import { UpdateCompetenciaDto } from './dto/update-competencia.dto.js';
 import { CompetenciaEntity } from '../dominio/competencia.entity.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('competencia')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('competencia')
 export class CompetenciaController {
   constructor(private readonly competenciaService: CompetenciaService) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Registrar una nueva competencia curricular' })
   @ApiResponse({
     status: 201,
@@ -89,6 +98,7 @@ export class CompetenciaController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Actualizar una competencia curricular' })
   @ApiParam({ name: 'id', description: 'ID de la competencia (UUID)' })
   @ApiResponse({
@@ -109,6 +119,7 @@ export class CompetenciaController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar (borrado lógico) una competencia curricular' })
   @ApiParam({ name: 'id', description: 'ID de la competencia (UUID)' })
   @ApiResponse({

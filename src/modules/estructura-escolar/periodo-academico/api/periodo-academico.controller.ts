@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,14 +16,21 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { PeriodoAcademicoService } from '../aplicacion/periodo-academico.service.js';
 import { CreatePeriodoAcademicoDto } from './dto/create-periodo-academico.dto.js';
 import { UpdatePeriodoAcademicoDto } from './dto/update-periodo-academico.dto.js';
 import { PeriodoAcademicoEntity } from '../dominio/periodo-academico.entity.js';
 import { estado_periodo } from '../dominio/periodo-academico.types.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('periodo-academico')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('periodo-academico')
 export class PeriodoAcademicoController {
   constructor(
@@ -30,6 +38,7 @@ export class PeriodoAcademicoController {
   ) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Registrar un nuevo periodo académico' })
   @ApiResponse({
     status: 201,
@@ -97,6 +106,7 @@ export class PeriodoAcademicoController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Actualizar un periodo académico' })
   @ApiParam({ name: 'id', description: 'ID del periodo académico (UUID)' })
   @ApiResponse({
@@ -124,6 +134,7 @@ export class PeriodoAcademicoController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar físicamente un periodo académico' })
   @ApiParam({ name: 'id', description: 'ID del periodo académico (UUID)' })
   @ApiResponse({

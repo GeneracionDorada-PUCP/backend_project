@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,18 +16,26 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { InstitucionService } from '../aplicacion/institucion.service.js';
 import { CreateInstitucionDto } from './dto/create-institucion.dto.js';
 import { UpdateInstitucionDto } from './dto/update-institucion.dto.js';
 import { InstitucionEntity } from '../dominio/institucion.entity.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('institucion')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('institucion')
 export class InstitucionController {
   constructor(private readonly institucionService: InstitucionService) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Registrar una nueva institución educativa' })
   @ApiResponse({
     status: 201,
@@ -68,6 +77,7 @@ export class InstitucionController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Actualizar una institución educativa' })
   @ApiParam({ name: 'id', description: 'ID de la institución (UUID)' })
   @ApiResponse({
@@ -85,6 +95,7 @@ export class InstitucionController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar una institución educativa' })
   @ApiParam({ name: 'id', description: 'ID de la institución (UUID)' })
   @ApiResponse({

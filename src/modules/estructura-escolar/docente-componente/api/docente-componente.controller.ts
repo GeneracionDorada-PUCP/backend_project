@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,13 +16,20 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { DocenteComponenteService } from '../aplicacion/docente-componente.service.js';
 import { CreateDocenteComponenteDto } from './dto/create-docente-componente.dto.js';
 import { UpdateDocenteComponenteDto } from './dto/update-docente-componente.dto.js';
 import { DocenteComponenteEntity } from '../dominio/docente-componente.entity.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('docente-componente')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('docente-componente')
 export class DocenteComponenteController {
   constructor(
@@ -29,6 +37,7 @@ export class DocenteComponenteController {
   ) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Asociar un docente a un componente curricular',
   })
@@ -157,6 +166,7 @@ export class DocenteComponenteController {
   }
 
   @Patch(':docenteId/:componenteCurricularId')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary:
       'Actualizar/reasociar una relación docente ↔ componente curricular',
@@ -196,6 +206,7 @@ export class DocenteComponenteController {
   }
 
   @Delete(':docenteId/:componenteCurricularId')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary:
       'Desasociar/eliminar una relación docente ↔ componente curricular',

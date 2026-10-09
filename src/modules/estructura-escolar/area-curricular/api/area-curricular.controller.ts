@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,13 +16,20 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { AreaCurricularService } from '../aplicacion/area-curricular.service.js';
 import { CreateAreaCurricularDto } from './dto/create-area-curricular.dto.js';
 import { UpdateAreaCurricularDto } from './dto/update-area-curricular.dto.js';
 import { AreaCurricularEntity } from '../dominio/area-curricular.entity.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('area-curricular')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('area-curricular')
 export class AreaCurricularController {
   constructor(
@@ -29,6 +37,7 @@ export class AreaCurricularController {
   ) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Registrar una nueva área curricular' })
   @ApiResponse({
     status: 201,
@@ -83,6 +92,7 @@ export class AreaCurricularController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Actualizar un área curricular' })
   @ApiParam({ name: 'id', description: 'ID del área curricular (UUID)' })
   @ApiResponse({
@@ -99,6 +109,7 @@ export class AreaCurricularController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar (borrado lógico) un área curricular' })
   @ApiParam({ name: 'id', description: 'ID del área curricular (UUID)' })
   @ApiResponse({

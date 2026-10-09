@@ -10,12 +10,14 @@ import { InstitucionModule } from './institucion/institucion.module.js';
 import { PeriodoAcademicoModule } from './periodo-academico/periodo-academico.module.js';
 import { PoliticaPromocionModule } from './politica-promocion/politica-promocion.module.js';
 import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.module.js';
+import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
 
 /**
  * @description Módulo agregador del dominio de estructura escolar
  */
 @Module({
   imports: [
+    AutenticacionModule,
     InstitucionModule,
     PoliticaPromocionModule,
     AnioEscolarModule,

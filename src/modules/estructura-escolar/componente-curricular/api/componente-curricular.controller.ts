@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,13 +16,20 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { ComponenteCurricularService } from '../aplicacion/componente-curricular.service.js';
 import { CreateComponenteCurricularDto } from './dto/create-componente-curricular.dto.js';
 import { UpdateComponenteCurricularDto } from './dto/update-componente-curricular.dto.js';
 import { ComponenteCurricularEntity } from '../dominio/componente-curricular.entity.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('componente-curricular')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('componente-curricular')
 export class ComponenteCurricularController {
   constructor(
@@ -29,6 +37,7 @@ export class ComponenteCurricularController {
   ) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Registrar un nuevo componente curricular' })
   @ApiResponse({
     status: 201,
@@ -91,6 +100,7 @@ export class ComponenteCurricularController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Actualizar un componente curricular' })
   @ApiParam({ name: 'id', description: 'ID del componente curricular (UUID)' })
   @ApiResponse({
@@ -114,6 +124,7 @@ export class ComponenteCurricularController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar físicamente un componente curricular' })
   @ApiParam({ name: 'id', description: 'ID del componente curricular (UUID)' })
   @ApiResponse({

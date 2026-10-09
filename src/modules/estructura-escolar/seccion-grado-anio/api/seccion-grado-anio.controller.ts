@@ -9,9 +9,11 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -31,11 +33,17 @@ import {
   SeccionDisponibleEntity,
 } from '../dominio/seccion-grado-anio.entity.js';
 import { SeccionDisponibleTutoriaResponse } from '../dominio/seccion-grado-anio.types.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 /**
  * @description Controlador HTTP para gestión y configuración de secciones por grado y año escolar
  */
 @ApiTags('seccion-grado-anio')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('seccion-grado-anio')
 export class SeccionGradoAnioController {
   constructor(private readonly service: SeccionGradoAnioService) {}
@@ -44,6 +52,7 @@ export class SeccionGradoAnioController {
    * Registra una nueva sección para un grado y año escolar determinado
    */
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Crear una sección grado año',
@@ -114,6 +123,7 @@ export class SeccionGradoAnioController {
    * Asigna o desasigna el docente tutor a una sección específica
    */
   @Patch(':id/tutor')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Asignar o desasignar docente tutor a una sección',
     description:
@@ -175,6 +185,7 @@ export class SeccionGradoAnioController {
    * Actualiza los datos de una sección existente
    */
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Actualizar una sección por ID',
     description:

@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,13 +16,20 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { AsignacionCursoService } from '../aplicacion/asignacion-curso.service.js';
 import { CreateAsignacionCursoDto } from './dto/create-asignacion-curso.dto.js';
 import { UpdateAsignacionCursoDto } from './dto/update-asignacion-curso.dto.js';
 import { AsignacionCursoEntity } from '../dominio/asignacion-curso.entity.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('asignacion-curso')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('asignacion-curso')
 export class AsignacionCursoController {
   constructor(
@@ -29,6 +37,7 @@ export class AsignacionCursoController {
   ) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Registrar una nueva asignación de curso' })
   @ApiResponse({
     status: 201,
@@ -151,6 +160,7 @@ export class AsignacionCursoController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Actualizar una asignación de curso' })
   @ApiParam({ name: 'id', description: 'ID de la asignación (UUID)' })
   @ApiResponse({
@@ -178,6 +188,7 @@ export class AsignacionCursoController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar una asignación de curso' })
   @ApiParam({ name: 'id', description: 'ID de la asignación (UUID)' })
   @ApiResponse({

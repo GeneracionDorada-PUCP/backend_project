@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,19 +16,27 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { AnioEscolarService } from '../aplicacion/anio-escolar.service.js';
 import { CreateAnioEscolarDto } from './dto/create-anio-escolar.dto.js';
 import { UpdateAnioEscolarDto } from './dto/update-anio-escolar.dto.js';
 import { AnioEscolarEntity } from '../dominio/anio-escolar.entity.js';
 import { estado_anio_escolar } from '../dominio/anio-escolar.types.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('anio-escolar')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('anio-escolar')
 export class AnioEscolarController {
   constructor(private readonly anioEscolarService: AnioEscolarService) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Registrar un nuevo año escolar' })
   @ApiResponse({
     status: 201,
@@ -90,6 +99,7 @@ export class AnioEscolarController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Actualizar un año escolar' })
   @ApiParam({ name: 'id', description: 'ID del año escolar (UUID)' })
   @ApiResponse({
@@ -108,6 +118,7 @@ export class AnioEscolarController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar un año escolar' })
   @ApiParam({ name: 'id', description: 'ID del año escolar (UUID)' })
   @ApiResponse({

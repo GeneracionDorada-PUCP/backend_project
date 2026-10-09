@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,13 +16,20 @@ import {
   ApiResponse,
   ApiParam,
   ApiQuery,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { ComponenteGradoService } from '../aplicacion/componente-grado.service.js';
 import { CreateComponenteGradoDto } from './dto/create-componente-grado.dto.js';
 import { UpdateComponenteGradoDto } from './dto/update-componente-grado.dto.js';
 import { ComponenteGradoEntity } from '../dominio/componente-grado.entity.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 @ApiTags('componente-grado')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('componente-grado')
 export class ComponenteGradoController {
   constructor(
@@ -29,6 +37,7 @@ export class ComponenteGradoController {
   ) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Asociar un componente curricular a un grado escolar',
   })
@@ -154,6 +163,7 @@ export class ComponenteGradoController {
   }
 
   @Patch(':componenteCurricularId/:gradoId')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary:
       'Actualizar/reasociar una relación componente curricular ↔ grado escolar',
@@ -193,6 +203,7 @@ export class ComponenteGradoController {
   }
 
   @Delete(':componenteCurricularId/:gradoId')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary:
       'Desasociar/eliminar una relación componente curricular ↔ grado escolar',

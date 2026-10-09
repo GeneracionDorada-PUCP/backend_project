@@ -10,9 +10,11 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -26,16 +28,23 @@ import { FilterGradoDto } from './dto/filter-grado.dto.js';
 import { UpdateGradoDto } from './dto/update-grado.dto.js';
 import { GradoService } from '../aplicacion/grado.service.js';
 import { GradoEntity } from '../dominio/grado.entity.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 /**
  * @description Controlador HTTP para gestión de grados académicos y consulta de sus aulas
  */
 @ApiTags('grado')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('grado')
 export class GradoController {
   constructor(private readonly gradoService: GradoService) {}
 
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Registrar un nuevo grado escolar',
@@ -86,6 +95,7 @@ export class GradoController {
   }
 
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Actualizar un grado por ID',
     description: 'Modifica los datos de un grado escolar existente.',
@@ -110,6 +120,7 @@ export class GradoController {
   }
 
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Desactivar un grado escolar (borrado lógico)',
     description: 'Marca el grado escolar con fecha de eliminación y desactiva su vigencia.',
