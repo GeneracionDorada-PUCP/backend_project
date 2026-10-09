@@ -1,16 +1,7 @@
 import { Module } from '@nestjs/common';
-import { AsignacionCursoModule } from './asignacion-curso/asignacion-curso.module.js';
 
 @Module({
-  imports: [
-    AsignacionCursoModule,
-  ],
-  exports: [
-    AsignacionCursoModule,
-  ],
+  imports: [],
+  exports: [],
 })
 export class EstructuraAcademicaModule {}
-
-
-
-

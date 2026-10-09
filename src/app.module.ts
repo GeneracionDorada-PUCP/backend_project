@@ -5,6 +5,7 @@ import { EstructuraAcademicaModule } from './modules/estructura-academica/estruc
 import { EstructuraEscolarModule } from './modules/estructura-escolar/estructura-escolar.module.js';
 import { EvaluacionModule } from './modules/evaluacion/evaluacion.module.js';
 import { FinanzasModule } from './modules/finanzas/finanzas.module.js';
+import { HorariosModule } from './modules/horarios/horarios.module.js';
 import { MatriculaModule } from './modules/matricula/matricula.module.js';
 import { OperacionModule } from './modules/operacion/operacion.module.js';
 import { UsuariosModule } from './modules/usuarios/usuarios.module.js';
@@ -18,6 +19,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     EstructuraEscolarModule,
     EvaluacionModule,
     FinanzasModule,
+    HorariosModule,
     MatriculaModule,
     OperacionModule,
     UsuariosModule,

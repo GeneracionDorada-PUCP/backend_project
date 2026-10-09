@@ -1,8 +1,7 @@
 import { Module } from '@nestjs/common';
-import { HorarioModule } from './horario/horario.module.js';
 
 @Module({
-  imports: [HorarioModule],
-  exports: [HorarioModule],
+  imports: [],
+  exports: [],
 })
 export class OperacionModule {}
