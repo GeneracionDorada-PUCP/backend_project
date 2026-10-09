@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
 import { PrismaModule } from './infrastructure/prisma/prisma.module.js';
 import { AcademicoModule } from './modules/academico/academico.module.js';
+import { AutenticacionModule } from './modules/autenticacion/autenticacion.module.js';
 import { EstructuraEscolarModule } from './modules/estructura-escolar/estructura-escolar.module.js';
 import { EvaluacionModule } from './modules/evaluacion/evaluacion.module.js';
 import { FinanzasModule } from './modules/finanzas/finanzas.module.js';
@@ -14,8 +16,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
   imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     AcademicoModule,
+    AutenticacionModule,
     EstructuraEscolarModule,
     EvaluacionModule,
     FinanzasModule,
