@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { AnioEscolarModule } from './anio-escolar/anio-escolar.module.js';
 import { AreaCurricularModule } from './area-curricular/area-curricular.module.js';
 import { AsignacionCursoModule } from './asignacion-curso/asignacion-curso.module.js';
 import { CompetenciaModule } from './competencia/competencia.module.js';
@@ -10,7 +9,6 @@ import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.
 
 @Module({
   imports: [
-    AnioEscolarModule,
     AreaCurricularModule,
     AsignacionCursoModule,
     CompetenciaModule,
@@ -20,7 +18,6 @@ import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.
     SeccionGradoAnioModule,
   ],
   exports: [
-    AnioEscolarModule,
     AreaCurricularModule,
     AsignacionCursoModule,
     CompetenciaModule,
