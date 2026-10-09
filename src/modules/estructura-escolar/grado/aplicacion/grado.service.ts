@@ -64,7 +64,7 @@ export class GradoService {
         },
       });
       return GradoEntity.fromPrisma(record);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
@@ -209,7 +209,7 @@ export class GradoService {
         data,
       });
       return GradoEntity.fromPrisma(updated);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'

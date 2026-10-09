@@ -12,6 +12,8 @@ export interface DatosRegistroSeccionGradoAnio {
   anioEscolarId: string;
   /** Identificador UUID del docente asignado como tutor de la sección */
   tutorDocenteId?: string | null;
+  /** Identificador legado para compatibilidad */
+  docenteTutorId?: string | null;
 }
 
 /**
