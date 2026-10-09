@@ -1,8 +1,26 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { AutenticacionService } from '../aplicacion/autenticacion.service.js';
 import { LoginDto } from './dto/login.dto.js';
-import { LoginResponse } from '../dominio/autenticacion.types.js';
+import type {
+  LoginResponse,
+  UsuarioAutenticado,
+} from '../dominio/autenticacion.types.js';
+import { JwtAuthGuard } from '../infraestructura/jwt-auth.guard.js';
+import { CurrentUser } from './decorators/current-user.decorator.js';
 
 @ApiTags('autenticacion')
 @Controller('auth')
@@ -23,5 +41,21 @@ export class AutenticacionController {
   })
   login(@Body() dto: LoginDto): Promise<LoginResponse> {
     return this.autenticacionService.login(dto.correoAcceso, dto.contrasena);
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Obtener información del usuario autenticado' })
+  @ApiResponse({
+    status: 200,
+    description: 'Datos del usuario autenticado obtenidos correctamente',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'No autenticado, token ausente, inválido o expirado',
+  })
+  me(@CurrentUser() user: UsuarioAutenticado): Promise<UsuarioAutenticado> {
+    return this.autenticacionService.me(user.id);
   }
 }
