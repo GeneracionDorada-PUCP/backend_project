@@ -1,0 +1,156 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { AutenticacionService } from '../aplicacion/autenticacion.service.js';
+import { LoginDto } from './dto/login.dto.js';
+import { GenerarCredencialesApoderadoDto } from './dto/generar-credenciales-apoderado.dto.js';
+import type {
+  CredencialesApoderadoResponse,
+  LoginResponse,
+  UsuarioAutenticado,
+} from '../dominio/autenticacion.types.js';
+import { JwtAuthGuard } from '../infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../infraestructura/roles.guard.js';
+import { CurrentUser } from './decorators/current-user.decorator.js';
+import { Roles } from './decorators/roles.decorator.js';
+import { Rol } from '../dominio/roles.constants.js';
+
+@ApiTags('autenticacion')
+@Controller('auth')
+export class AutenticacionController {
+  constructor(private readonly autenticacionService: AutenticacionService) {}
+
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Iniciar sesión con correo y contraseña' })
+  @ApiResponse({
+    status: 200,
+    description: 'Login exitoso. Retorna access_token y datos del usuario',
+  })
+  @ApiResponse({ status: 400, description: 'Datos de entrada inválidos' })
+  @ApiResponse({
+    status: 401,
+    description: 'Credenciales incorrectas, cuenta no activa o bloqueada',
+  })
+  login(@Body() dto: LoginDto): Promise<LoginResponse> {
+    return this.autenticacionService.login(dto.correoAcceso, dto.contrasena);
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Obtener información del usuario autenticado' })
+  @ApiResponse({
+    status: 200,
+    description: 'Datos del usuario autenticado obtenidos correctamente',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'No autenticado, token ausente, inválido o expirado',
+  })
+  me(@CurrentUser() user: UsuarioAutenticado): Promise<UsuarioAutenticado> {
+    return this.autenticacionService.me(user.id);
+  }
+
+  /**
+   * Cierre de sesión.
+   * NOTA DE DISEÑO (TR-H07): JWT es un mecanismo de autenticación stateless.
+   * Para este MVP, el logout efectivo ocurre en el cliente al descartar y eliminar
+   * el access_token almacenado (en localStorage, cookies o memoria).
+   * En el backend se implementa y protege este endpoint como contrato formal de API.
+   * La invalidación activa mediante lista negra de tokens (token blacklist)
+   * queda programada para el Sprint 2 junto con el ciclo de vida completo de sesiones.
+   */
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cerrar sesión (invalidación del lado del cliente)' })
+  @ApiResponse({
+    status: 200,
+    description: 'Sesión cerrada correctamente',
+    schema: {
+      type: 'object',
+      properties: {
+        message: {
+          type: 'string',
+          example: 'Sesión cerrada correctamente',
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'No autenticado, token ausente o inválido',
+  })
+  logout(): { message: string } {
+    return { message: 'Sesión cerrada correctamente' };
+  }
+
+  /**
+   * Generación de credenciales para apoderados (TR-H10).
+   * Restringido a roles con facultades de administración escolar (Director, Administrador).
+   */
+  @Post('credenciales-apoderado')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Generar credenciales de acceso para un apoderado',
+    description:
+      'Crea una cuenta de acceso (usuario + contraseña temporal) para un apoderado existente y asigna el rol Apoderado. Retorna la contraseña en texto plano por única vez.',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Credenciales generadas exitosamente',
+    schema: {
+      type: 'object',
+      properties: {
+        correoAcceso: {
+          type: 'string',
+          example: 'apoderado.perez@correo.com',
+        },
+        contrasenaTemporal: {
+          type: 'string',
+          example: 'aB3!k9#Pq1$Z',
+        },
+        cuentaUsuarioId: {
+          type: 'string',
+          example: '123e4567-e89b-12d3-a456-426614174000',
+        },
+      },
+    },
+  })
+  @ApiResponse({ status: 400, description: 'Persona no es apoderado' })
+  @ApiResponse({
+    status: 401,
+    description: 'No autenticado o token inválido',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Sin permisos (solo Director y Administrador)',
+  })
+  @ApiResponse({ status: 404, description: 'Persona no encontrada' })
+  @ApiResponse({
+    status: 409,
+    description: 'Persona ya tiene cuenta o correo en uso',
+  })
+  async generarCredenciales(
+    @Body() dto: GenerarCredencialesApoderadoDto,
+  ): Promise<CredencialesApoderadoResponse> {
+    return this.autenticacionService.generarCredencialesApoderado(dto);
+  }
+}
