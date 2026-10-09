@@ -15,12 +15,17 @@ import {
 } from '@nestjs/swagger';
 import { AutenticacionService } from '../aplicacion/autenticacion.service.js';
 import { LoginDto } from './dto/login.dto.js';
+import { GenerarCredencialesApoderadoDto } from './dto/generar-credenciales-apoderado.dto.js';
 import type {
+  CredencialesApoderadoResponse,
   LoginResponse,
   UsuarioAutenticado,
 } from '../dominio/autenticacion.types.js';
 import { JwtAuthGuard } from '../infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../infraestructura/roles.guard.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
+import { Roles } from './decorators/roles.decorator.js';
+import { Rol } from '../dominio/roles.constants.js';
 
 @ApiTags('autenticacion')
 @Controller('auth')
@@ -92,5 +97,60 @@ export class AutenticacionController {
   })
   logout(): { message: string } {
     return { message: 'Sesión cerrada correctamente' };
+  }
+
+  /**
+   * Generación de credenciales para apoderados (TR-H10).
+   * Restringido a roles con facultades de administración escolar (Director, Administrador).
+   */
+  @Post('credenciales-apoderado')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Generar credenciales de acceso para un apoderado',
+    description:
+      'Crea una cuenta de acceso (usuario + contraseña temporal) para un apoderado existente y asigna el rol Apoderado. Retorna la contraseña en texto plano por única vez.',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Credenciales generadas exitosamente',
+    schema: {
+      type: 'object',
+      properties: {
+        correoAcceso: {
+          type: 'string',
+          example: 'apoderado.perez@correo.com',
+        },
+        contrasenaTemporal: {
+          type: 'string',
+          example: 'aB3!k9#Pq1$Z',
+        },
+        cuentaUsuarioId: {
+          type: 'string',
+          example: '123e4567-e89b-12d3-a456-426614174000',
+        },
+      },
+    },
+  })
+  @ApiResponse({ status: 400, description: 'Persona no es apoderado' })
+  @ApiResponse({
+    status: 401,
+    description: 'No autenticado o token inválido',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Sin permisos (solo Director y Administrador)',
+  })
+  @ApiResponse({ status: 404, description: 'Persona no encontrada' })
+  @ApiResponse({
+    status: 409,
+    description: 'Persona ya tiene cuenta o correo en uso',
+  })
+  async generarCredenciales(
+    @Body() dto: GenerarCredencialesApoderadoDto,
+  ): Promise<CredencialesApoderadoResponse> {
+    return this.autenticacionService.generarCredencialesApoderado(dto);
   }
 }

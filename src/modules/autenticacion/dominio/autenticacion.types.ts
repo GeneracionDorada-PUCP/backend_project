@@ -38,6 +38,15 @@ export interface CredencialesLogin {
   contrasena: string;
 }
 
+/**
+ * @description Respuesta al generar credenciales para un apoderado (TR-H10)
+ */
+export interface CredencialesApoderadoResponse {
+  correoAcceso: string;
+  contrasenaTemporal: string;
+  cuentaUsuarioId: string;
+}
+
 /** Número máximo de intentos fallidos antes de bloquear la cuenta */
 export const MAX_INTENTOS_FALLIDOS = 5;
 

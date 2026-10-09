@@ -1,16 +1,28 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import crypto from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { estado_cuenta } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service.js';
 import { PrismaCuentaUsuarioWithRelations } from '../dominio/entities/cuenta-usuario.entity.js';
 import {
+  BCRYPT_ROUNDS,
+  CredencialesApoderadoResponse,
   JwtPayload,
   LoginResponse,
   MAX_INTENTOS_FALLIDOS,
   MINUTOS_BLOQUEO,
   UsuarioAutenticado,
 } from '../dominio/autenticacion.types.js';
+import { GenerarCredencialesApoderadoDto } from '../api/dto/generar-credenciales-apoderado.dto.js';
+import { Rol } from '../dominio/roles.constants.js';
 
 /** Mensaje genérico: no revela si falló el correo o la contraseña */
 const MENSAJE_CREDENCIALES = 'Credenciales incorrectas';
@@ -26,6 +38,39 @@ export class AutenticacionService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
   ) {}
+
+  /**
+   * Genera una contraseña aleatoria criptográficamente segura de longitud especificada.
+   * Garantiza al menos 1 letra mayúscula, 1 minúscula, 1 número y 1 símbolo.
+   */
+  private generateRandomPassword(length = 12): string {
+    const uppercase = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const lowercase = 'abcdefghijklmnopqrstuvwxyz';
+    const numbers = '0123456789';
+    const symbols = '!@#$%^&*()_+-=[]{}|;:,.<>?';
+    const allChars = uppercase + lowercase + numbers + symbols;
+
+    // Garantizar al menos un carácter de cada conjunto requerido
+    const passwordChars: string[] = [
+      uppercase[crypto.randomInt(0, uppercase.length)],
+      lowercase[crypto.randomInt(0, lowercase.length)],
+      numbers[crypto.randomInt(0, numbers.length)],
+      symbols[crypto.randomInt(0, symbols.length)],
+    ];
+
+    // Completar el resto de caracteres de forma aleatoria segura
+    for (let i = passwordChars.length; i < length; i++) {
+      passwordChars.push(allChars[crypto.randomInt(0, allChars.length)]);
+    }
+
+    // Mezcla de Fisher-Yates usando crypto.randomInt para orden impredecible
+    for (let i = passwordChars.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(0, i + 1);
+      [passwordChars[i], passwordChars[j]] = [passwordChars[j], passwordChars[i]];
+    }
+
+    return passwordChars.join('');
+  }
 
   /**
    * Valida las credenciales de una cuenta.
@@ -184,6 +229,100 @@ export class AutenticacionService {
       apellidoMaterno: cuenta.persona.apellido_materno,
       correo: cuenta.correo_acceso,
       roles,
+    };
+  }
+
+  /**
+   * Genera credenciales de acceso para un apoderado registrado (TR-H10).
+   * Crea una cuenta_usuario con estado ACTIVA, hashea la contraseña con bcrypt (10 rounds)
+   * y asigna el rol Apoderado en cuenta_rol de forma atómica.
+   * Retorna la contraseña temporal en texto plano UNA SOLA VEZ.
+   */
+  async generarCredencialesApoderado(
+    dto: GenerarCredencialesApoderadoDto,
+  ): Promise<CredencialesApoderadoResponse> {
+    const correoNormalizado = dto.correoAcceso.trim().toLowerCase();
+
+    // a) Verificar que la persona existe
+    const persona = await this.prisma.persona.findUnique({
+      where: { id: dto.personaId },
+    });
+    if (!persona) {
+      throw new NotFoundException('Persona no encontrada');
+    }
+
+    // b) Verificar que la persona es apoderado
+    const apoderado = await this.prisma.apoderado.findFirst({
+      where: {
+        persona_id: dto.personaId,
+        fecha_eliminacion: null,
+      },
+    });
+    if (!apoderado) {
+      throw new BadRequestException(
+        'La persona no está registrada como apoderado',
+      );
+    }
+
+    // c) Verificar que no exista ya una cuenta_usuario para esa persona
+    const cuentaExistente = await this.prisma.cuenta_usuario.findUnique({
+      where: { persona_id: dto.personaId },
+    });
+    if (cuentaExistente) {
+      throw new ConflictException('La persona ya tiene una cuenta de acceso');
+    }
+
+    // d) Verificar que el correoAcceso no esté en uso
+    const correoExistente = await this.prisma.cuenta_usuario.findUnique({
+      where: { correo_acceso: correoNormalizado },
+    });
+    if (correoExistente) {
+      throw new ConflictException(
+        'El correo ya está registrado en el sistema',
+      );
+    }
+
+    // e) Generar contraseña temporal aleatoria segura (12 caracteres)
+    const contrasenaTemporal = this.generateRandomPassword(12);
+
+    // f) Hash de contraseña con bcrypt (10 rounds)
+    const contrasenaHash = await bcrypt.hash(contrasenaTemporal, BCRYPT_ROUNDS);
+
+    // g) Buscar el rol 'Apoderado' en tabla rol
+    const rolApoderado = await this.prisma.rol.findFirst({
+      where: { nombre: Rol.APODERADO },
+    });
+    if (!rolApoderado) {
+      throw new InternalServerErrorException('Rol Apoderado no configurado');
+    }
+
+    // h) Operación atómica en BD con $transaction
+    const cuentaCreada = await this.prisma.$transaction(async (tx) => {
+      const cuenta = await tx.cuenta_usuario.create({
+        data: {
+          persona_id: dto.personaId,
+          correo_acceso: correoNormalizado,
+          contrasena_hash: contrasenaHash,
+          estado: estado_cuenta.ACTIVA,
+          correo_confirmado: true,
+        },
+      });
+
+      await tx.cuenta_rol.create({
+        data: {
+          cuenta_usuario_id: cuenta.id,
+          rol_id: rolApoderado.id,
+        },
+      });
+
+      return cuenta;
+    });
+
+    // i) Retornar resultado (la contraseña temporal solo se retorna en esta llamada)
+    return {
+      correoAcceso: correoNormalizado,
+      contrasenaTemporal,
+      cuentaUsuarioId: cuentaCreada.id,
     };
   }
 }
