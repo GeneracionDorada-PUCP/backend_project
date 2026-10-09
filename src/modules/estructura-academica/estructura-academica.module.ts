@@ -3,7 +3,6 @@ import { AreaCurricularModule } from './area-curricular/area-curricular.module.j
 import { AsignacionCursoModule } from './asignacion-curso/asignacion-curso.module.js';
 import { CompetenciaModule } from './competencia/competencia.module.js';
 import { ComponenteCurricularModule } from './componente-curricular/componente-curricular.module.js';
-import { GradoModule } from './grado/grado.module.js';
 import { PeriodoAcademicoModule } from './periodo-academico/periodo-academico.module.js';
 import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.module.js';
 
@@ -13,7 +12,6 @@ import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.
     AsignacionCursoModule,
     CompetenciaModule,
     ComponenteCurricularModule,
-    GradoModule,
     PeriodoAcademicoModule,
     SeccionGradoAnioModule,
   ],
@@ -22,7 +20,6 @@ import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.
     AsignacionCursoModule,
     CompetenciaModule,
     ComponenteCurricularModule,
-    GradoModule,
     PeriodoAcademicoModule,
     SeccionGradoAnioModule,
   ],
