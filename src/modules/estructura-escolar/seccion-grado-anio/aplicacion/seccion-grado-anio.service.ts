@@ -9,7 +9,6 @@ import { LoggerService } from '../../../../common/logger/logger.service.js';
 import { PrismaService } from '../../../../infrastructure/prisma/prisma.service.js';
 import {
   SeccionGradoAnioEntity,
-  SeccionDisponibleEntity,
 } from '../dominio/seccion-grado-anio.entity.js';
 import {
   DatosRegistroSeccionGradoAnio,
@@ -85,7 +84,7 @@ export class SeccionGradoAnioService {
     }
 
     // 5. Si se asigna tutor, validar existencia, actividad y UNIQUE (anio_escolar_id, tutor_docente_id)
-    const tutorId = datos.tutorDocenteId ?? (datos as any).docenteTutorId;
+    const tutorId = datos.tutorDocenteId ?? datos.docenteTutorId;
     if (tutorId) {
       const docente = await this.prisma.docente.findUnique({
         where: { id: tutorId },
@@ -443,7 +442,7 @@ export class SeccionGradoAnioService {
     // 2. Validar nuevo docente tutor si se proporciona
     const nuevoTutorId = datos.tutorDocenteId !== undefined
       ? datos.tutorDocenteId
-      : (datos as any).docenteTutorId;
+      : datos.docenteTutorId;
 
     if (nuevoTutorId !== undefined && nuevoTutorId !== null) {
       const docente = await this.prisma.docente.findUnique({

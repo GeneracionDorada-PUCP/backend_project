@@ -102,9 +102,7 @@ export class PersonasService {
     if (tipo === TipoPersona.DOCENTE) {
       return {
         docente: {
-          is: {
-            ...(activo !== undefined ? { activo } : {}),
-          },
+          is: activo !== undefined ? { activo } : {},
         },
       };
     }
