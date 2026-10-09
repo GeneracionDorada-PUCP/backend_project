@@ -1,9 +1,13 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, LoggerService as NestLoggerService } from "@nestjs/common";
 import { createLogger, Logger, format, transports } from "winston";
 import "winston-daily-rotate-file";
 
+/**
+ * @description Servicio de logging centralizado basado en Winston con rotación de archivos.
+ * Implementa la interfaz LoggerService de NestJS y es compatible hacia atrás con llamadas previas.
+ */
 @Injectable()
-export class LoggerService {
+export class LoggerService implements NestLoggerService {
     private loggerInfo: Logger;
     private loggerError: Logger;
     private loggerWarn: Logger;
@@ -20,7 +24,9 @@ export class LoggerService {
         });
 
         const textFormat = format.printf((log) => {
-            return `${log.timestamp} - [${log.level.toUpperCase().charAt(0)}] ${log.message}`;
+            const contextStr = log.context ? ` [${log.context}]` : "";
+            const stackStr = log.stack ? `\n${log.stack}` : "";
+            return `${log.timestamp} - [${log.level.toUpperCase().charAt(0)}]${contextStr} ${log.message}${stackStr}`;
         });
 
         this.loggerInfo = createLogger({
@@ -104,26 +110,26 @@ export class LoggerService {
         };
     }
 
-    log(message: string) {
-        this.loggerInfo.info(message);
-        this.loggerAll.info(message);
+    log(message: string, context?: string) {
+        this.loggerInfo.info(message, { context });
+        this.loggerAll.info(message, { context });
     }
 
-    error(message: string) {
-        this.loggerError.error(message);
-        this.loggerAll.error(message);
+    error(message: string, stack?: string, context?: string) {
+        this.loggerError.error(message, { stack, context });
+        this.loggerAll.error(message, { stack, context });
     }
 
-    warn(message: string) {
-        this.loggerWarn.warn(message);
-        this.loggerAll.warn(message);
+    warn(message: string, context?: string) {
+        this.loggerWarn.warn(message, { context });
+        this.loggerAll.warn(message, { context });
     }
 
-    debug(message: string) {
-        this.loggerAll.debug(message);
+    debug(message: string, context?: string) {
+        this.loggerAll.debug(message, { context });
     }
 
-    verbose(message: string) {
-        this.loggerAll.verbose(message);
+    verbose(message: string, context?: string) {
+        this.loggerAll.verbose(message, { context });
     }
 }

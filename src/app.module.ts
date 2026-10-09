@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
+import { LoggerService } from './common/logger/logger.service.js';
+import { HttpExceptionFilter } from './common/filtros/http-exception.filter.js';
 import { PrismaModule } from './infrastructure/prisma/prisma.module.js';
 import { AcademicoModule } from './modules/academico/academico.module.js';
 import { AutenticacionModule } from './modules/autenticacion/autenticacion.module.js';
@@ -29,6 +32,13 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     UsuariosModule,
   ],
   controllers: [],
-  providers: [],
+  providers: [
+    LoggerService,
+    {
+      provide: APP_FILTER,
+      useFactory: (logger: LoggerService) => new HttpExceptionFilter(logger),
+      inject: [LoggerService],
+    },
+  ],
 })
 export class AppModule {}
