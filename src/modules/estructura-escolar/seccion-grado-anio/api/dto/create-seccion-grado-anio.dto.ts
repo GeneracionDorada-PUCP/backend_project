@@ -8,25 +8,24 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { DatosRegistroSeccionGradoAnio } from '../../dominio/seccion-grado-anio.types.js';
 
 /**
- * @author Claudia Fernanda Chauca Polanco / Generación Dorada
- * @date 07/10/2026
  * @description DTO para registro de una nueva sección en un grado y año escolar determinado
  */
-export class CreateSeccionGradoAnioDto {
+export class CreateSeccionGradoAnioDto implements DatosRegistroSeccionGradoAnio {
   @ApiProperty({
     description: 'Nombre o identificador de la sección (ej. "A", "B", "Única")',
     example: 'A',
-    maxLength: 30,
+    maxLength: 100,
   })
   @IsString({ message: 'El nombre debe ser una cadena de texto' })
   @IsNotEmpty({ message: 'El nombre es obligatorio' })
-  @MaxLength(30, { message: 'El nombre no puede exceder los 30 caracteres' })
+  @MaxLength(100, { message: 'El nombre no puede exceder los 100 caracteres' })
   nombre!: string;
 
   @ApiProperty({
-    description: 'Aforo máximo de estudiantes en la sección',
+    description: 'Aforo máximo de estudiantes en la sección (debe ser mayor a 0)',
     example: 30,
     minimum: 1,
   })
@@ -36,7 +35,7 @@ export class CreateSeccionGradoAnioDto {
 
   @ApiProperty({
     description: 'Identificador único (UUID) del grado escolar',
-    example: 'b2c3d4e5-2345-6789-0abc-def123456789',
+    example: '123e4567-e89b-12d3-a456-426614174000',
   })
   @IsNotEmpty({ message: 'El gradoId es obligatorio' })
   @IsUUID('4', { message: 'El gradoId debe ser un UUID v4 válido' })
@@ -44,7 +43,7 @@ export class CreateSeccionGradoAnioDto {
 
   @ApiProperty({
     description: 'Identificador único (UUID) del año escolar',
-    example: 'a1b2c3d4-1234-5678-9abc-def012345678',
+    example: '123e4567-e89b-12d3-a456-426614174000',
   })
   @IsNotEmpty({ message: 'El anioEscolarId es obligatorio' })
   @IsUUID('4', { message: 'El anioEscolarId debe ser un UUID v4 válido' })
@@ -53,7 +52,15 @@ export class CreateSeccionGradoAnioDto {
   @ApiPropertyOptional({
     description:
       'Identificador único (UUID) del docente asignado como tutor de la sección',
-    example: 'c3d4e5f6-3456-7890-1abc-def234567890',
+    example: '123e4567-e89b-12d3-a456-426614174000',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsUUID('4', { message: 'El tutorDocenteId debe ser un UUID v4 válido' })
+  tutorDocenteId?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Alias legado para tutorDocenteId',
     nullable: true,
   })
   @IsOptional()

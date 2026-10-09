@@ -4,7 +4,6 @@ import { AsignacionCursoModule } from './asignacion-curso/asignacion-curso.modul
 import { CompetenciaModule } from './competencia/competencia.module.js';
 import { ComponenteCurricularModule } from './componente-curricular/componente-curricular.module.js';
 import { PeriodoAcademicoModule } from './periodo-academico/periodo-academico.module.js';
-import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.module.js';
 
 @Module({
   imports: [
@@ -13,7 +12,6 @@ import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.
     CompetenciaModule,
     ComponenteCurricularModule,
     PeriodoAcademicoModule,
-    SeccionGradoAnioModule,
   ],
   exports: [
     AreaCurricularModule,
@@ -21,7 +19,6 @@ import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.
     CompetenciaModule,
     ComponenteCurricularModule,
     PeriodoAcademicoModule,
-    SeccionGradoAnioModule,
   ],
 })
 export class EstructuraAcademicaModule {}

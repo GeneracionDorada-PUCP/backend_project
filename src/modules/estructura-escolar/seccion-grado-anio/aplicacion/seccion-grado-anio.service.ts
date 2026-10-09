@@ -5,35 +5,22 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { LoggerService } from '../../../common/logger/logger.service.js';
-import { PrismaService } from '../../../infrastructure/prisma/prisma.service.js';
-import { AsignarTutorDto } from './dto/asignar-tutor.dto.js';
-import { CreateSeccionGradoAnioDto } from './dto/create-seccion-grado-anio.dto.js';
-import { FilterSeccionGradoAnioDto } from './dto/filter-seccion-grado-anio.dto.js';
-import { UpdateSeccionGradoAnioDto } from './dto/update-seccion-grado-anio.dto.js';
-
-export interface SeccionDisponibleTutoriaResponse {
-  id: string;
-  nombre: string;
-  aforo: number;
-  anio_escolar_id: string;
-  grado_id: string;
-  docente_tutor_id: string | null;
-  grado: {
-    id: string;
-    nombre: string;
-    nivel: string | null;
-  };
-  anio_escolar: {
-    id: string;
-    anio: number;
-  };
-}
+import { LoggerService } from '../../../../common/logger/logger.service.js';
+import { PrismaService } from '../../../../infrastructure/prisma/prisma.service.js';
+import {
+  SeccionGradoAnioEntity,
+  SeccionDisponibleEntity,
+} from '../dominio/seccion-grado-anio.entity.js';
+import {
+  DatosRegistroSeccionGradoAnio,
+  DatosActualizacionSeccionGradoAnio,
+  DatosAsignarTutor,
+  FiltroSeccionGradoAnio,
+  SeccionDisponibleTutoriaResponse,
+} from '../dominio/seccion-grado-anio.types.js';
 
 /**
- * @author Claudia Fernanda Chauca Polanco / Generación Dorada
- * @date 07/10/2026
- * @description Servicio para la configuración académica de secciones por grado y año escolar (AC/OP 1.5)
+ * @description Servicio para la configuración académica de secciones por grado y año escolar
  */
 @Injectable()
 export class SeccionGradoAnioService {
@@ -44,44 +31,47 @@ export class SeccionGradoAnioService {
 
   /**
    * Registra una nueva sección para un grado y año escolar específico
-   * @param dto Datos de creación de la sección
-   * @returns Sección creada con relaciones de grado, año escolar y docente tutor
-   * @throws {NotFoundException} Si el grado, año escolar o docente tutor no existen
-   * @throws {BadRequestException} Si el grado está inactivo o el docente tutor está inactivo
-   * @throws {ConflictException} Si ya existe una sección con el mismo nombre en el grado y año o colisión de tutor
    */
-  async create(dto: CreateSeccionGradoAnioDto) {
+  async create(datos: DatosRegistroSeccionGradoAnio): Promise<SeccionGradoAnioEntity> {
     this.logger.log(
-      `Creando sección '${dto.nombre}' para grado '${dto.gradoId}' y año escolar '${dto.anioEscolarId}'`,
+      `Creando sección '${datos.nombre}' para grado '${datos.gradoId}' y año escolar '${datos.anioEscolarId}'`,
     );
 
-    // 1. Validar existencia y vigencia del grado
-    const grado = await this.prisma.grado.findUnique({
-      where: { id: dto.gradoId },
+    // 1. Validar CHECK aforo > 0
+    if (datos.aforo <= 0) {
+      throw new BadRequestException('El aforo debe ser estrictamente mayor a 0');
+    }
+
+    // 2. Validar existencia y vigencia del grado
+    const grado = await this.prisma.grado.findFirst({
+      where: {
+        id: datos.gradoId,
+        fecha_eliminacion: null,
+      },
     });
     if (!grado) {
-      throw new NotFoundException(`Grado con id '${dto.gradoId}' no existe`);
+      throw new NotFoundException(`Grado con id '${datos.gradoId}' no existe`);
     }
     if (!grado.vigente) {
       throw new BadRequestException('El grado seleccionado no se encuentra vigente');
     }
 
-    // 2. Validar existencia del año escolar
+    // 3. Validar existencia del año escolar
     const anio = await this.prisma.anio_escolar.findUnique({
-      where: { id: dto.anioEscolarId },
+      where: { id: datos.anioEscolarId },
     });
     if (!anio) {
       throw new NotFoundException(
-        `Año escolar con id '${dto.anioEscolarId}' no existe`,
+        `Año escolar con id '${datos.anioEscolarId}' no existe`,
       );
     }
 
-    // 3. Validar unicidad del nombre de sección en el grado y año escolar
-    const nombreNormalizado = dto.nombre.trim();
+    // 4. Validar UNIQUE (anio_escolar_id, grado_id, nombre)
+    const nombreNormalizado = datos.nombre.trim();
     const seccionExistente = await this.prisma.seccion_grado_anio.findFirst({
       where: {
-        anio_escolar_id: dto.anioEscolarId,
-        grado_id: dto.gradoId,
+        anio_escolar_id: datos.anioEscolarId,
+        grado_id: datos.gradoId,
         nombre: {
           equals: nombreNormalizado,
           mode: 'insensitive',
@@ -94,14 +84,15 @@ export class SeccionGradoAnioService {
       );
     }
 
-    // 4. Si se asigna tutor, validar existencia, actividad y unicidad por año escolar
-    if (dto.docenteTutorId) {
+    // 5. Si se asigna tutor, validar existencia, actividad y UNIQUE (anio_escolar_id, tutor_docente_id)
+    const tutorId = datos.tutorDocenteId ?? (datos as any).docenteTutorId;
+    if (tutorId) {
       const docente = await this.prisma.docente.findUnique({
-        where: { id: dto.docenteTutorId },
+        where: { id: tutorId },
       });
       if (!docente) {
         throw new NotFoundException(
-          `Docente tutor con id '${dto.docenteTutorId}' no encontrado`,
+          `Docente tutor con id '${tutorId}' no encontrado`,
         );
       }
       if (!docente.activo) {
@@ -112,8 +103,8 @@ export class SeccionGradoAnioService {
 
       const tutorOcupado = await this.prisma.seccion_grado_anio.findFirst({
         where: {
-          anio_escolar_id: dto.anioEscolarId,
-          docente_tutor_id: dto.docenteTutorId,
+          anio_escolar_id: datos.anioEscolarId,
+          tutor_docente_id: tutorId,
         },
       });
       if (tutorOcupado) {
@@ -124,13 +115,13 @@ export class SeccionGradoAnioService {
     }
 
     try {
-      return await this.prisma.seccion_grado_anio.create({
+      const record = await this.prisma.seccion_grado_anio.create({
         data: {
           nombre: nombreNormalizado,
-          aforo: dto.aforo,
-          grado_id: dto.gradoId,
-          anio_escolar_id: dto.anioEscolarId,
-          docente_tutor_id: dto.docenteTutorId ?? null,
+          aforo: datos.aforo,
+          grado_id: datos.gradoId,
+          anio_escolar_id: datos.anioEscolarId,
+          tutor_docente_id: tutorId ?? null,
         },
         include: {
           grado: true,
@@ -142,13 +133,14 @@ export class SeccionGradoAnioService {
           },
         },
       });
+      return SeccionGradoAnioEntity.fromPrisma(record);
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
         throw new ConflictException(
-          'Violación de restricción única (sección, grado, nombre o tutor por año)',
+          'Violación de restricción única: combinación de año-grado-nombre o tutor duplicado',
         );
       }
       throw error;
@@ -157,16 +149,12 @@ export class SeccionGradoAnioService {
 
   /**
    * Obtiene la lista de secciones de un año escolar determinado, opcionalmente filtrada por grado
-   * @param filtro Criterios obligatorios de año escolar y opcionales de grado
-   * @returns Lista de secciones con grado, año escolar y docente tutor
-   * @throws {NotFoundException} Si el año escolar o el grado no existen
    */
-  async findAll(filtro: FilterSeccionGradoAnioDto) {
+  async findAll(filtro: FiltroSeccionGradoAnio): Promise<SeccionGradoAnioEntity[]> {
     this.logger.log(
       `Listando secciones con filtro: anioEscolarId='${filtro.anioEscolarId}', gradoId='${filtro.gradoId ?? 'todos'}'`,
     );
 
-    // Validar existencia del año escolar
     const anio = await this.prisma.anio_escolar.findUnique({
       where: { id: filtro.anioEscolarId },
     });
@@ -176,10 +164,12 @@ export class SeccionGradoAnioService {
       );
     }
 
-    // Validar grado si se especifica
     if (filtro.gradoId) {
-      const grado = await this.prisma.grado.findUnique({
-        where: { id: filtro.gradoId },
+      const grado = await this.prisma.grado.findFirst({
+        where: {
+          id: filtro.gradoId,
+          fecha_eliminacion: null,
+        },
       });
       if (!grado) {
         throw new NotFoundException(
@@ -188,7 +178,7 @@ export class SeccionGradoAnioService {
       }
     }
 
-    return this.prisma.seccion_grado_anio.findMany({
+    const records = await this.prisma.seccion_grado_anio.findMany({
       where: {
         anio_escolar_id: filtro.anioEscolarId,
         ...(filtro.gradoId ? { grado_id: filtro.gradoId } : {}),
@@ -207,13 +197,12 @@ export class SeccionGradoAnioService {
         { nombre: 'asc' },
       ],
     });
+
+    return records.map((r) => SeccionGradoAnioEntity.fromPrisma(r));
   }
 
   /**
    * Obtiene las secciones de un año escolar que no cuentan con docente tutor asignado
-   * @param anioEscolarId Identificador UUID del año escolar
-   * @returns Lista de secciones disponibles para asignación de tutor
-   * @throws {NotFoundException} Si el año escolar no existe
    */
   async findDisponiblesTutoria(
     anioEscolarId: string,
@@ -234,7 +223,7 @@ export class SeccionGradoAnioService {
     const secciones = await this.prisma.seccion_grado_anio.findMany({
       where: {
         anio_escolar_id: anioEscolarId,
-        docente_tutor_id: null,
+        tutor_docente_id: null,
       },
       include: {
         grado: true,
@@ -261,15 +250,15 @@ export class SeccionGradoAnioService {
         id: seccion.id,
         nombre: seccion.nombre,
         aforo: seccion.aforo,
-        anio_escolar_id: seccion.anio_escolar_id,
-        grado_id: seccion.grado_id,
-        docente_tutor_id: seccion.docente_tutor_id,
+        anioEscolarId: seccion.anio_escolar_id,
+        gradoId: seccion.grado_id,
+        tutorDocenteId: seccion.tutor_docente_id,
         grado: {
           id: seccion.grado.id,
           nombre: seccion.grado.nombre,
           nivel,
         },
-        anio_escolar: {
+        anioEscolar: {
           id: seccion.anio_escolar.id,
           anio: seccion.anio_escolar.anio,
         },
@@ -279,16 +268,13 @@ export class SeccionGradoAnioService {
 
   /**
    * Asigna o remueve el docente tutor de una sección
-   * @param seccionId Identificador UUID de la sección
-   * @param dto DTO con el ID del docente o nulo para desasignar
-   * @returns Sección actualizada con sus relaciones
-   * @throws {NotFoundException} Si la sección o el docente no existen
-   * @throws {BadRequestException} Si el docente se encuentra inactivo
-   * @throws {ConflictException} Si la sección ya cuenta con tutor asignado o conflicto de unicidad
    */
-  async asignarTutor(seccionId: string, dto: AsignarTutorDto) {
+  async asignarTutor(
+    seccionId: string,
+    datos: DatosAsignarTutor,
+  ): Promise<SeccionGradoAnioEntity> {
     this.logger.log(
-      `Asignando tutor para sección '${seccionId}': ${JSON.stringify(dto)}`,
+      `Asignando tutor para sección '${seccionId}': ${JSON.stringify(datos)}`,
     );
 
     const seccion = await this.prisma.seccion_grado_anio.findUnique({
@@ -300,13 +286,13 @@ export class SeccionGradoAnioService {
       );
     }
 
-    if (dto.docenteId !== undefined && dto.docenteId !== null) {
+    if (datos.docenteId !== undefined && datos.docenteId !== null) {
       const docente = await this.prisma.docente.findUnique({
-        where: { id: dto.docenteId },
+        where: { id: datos.docenteId },
       });
       if (!docente) {
         throw new NotFoundException(
-          `Docente con id '${dto.docenteId}' no encontrado`,
+          `Docente con id '${datos.docenteId}' no encontrado`,
         );
       }
 
@@ -316,18 +302,29 @@ export class SeccionGradoAnioService {
         );
       }
 
-      // Regla de negocio AC/OP 1.4: únicamente deben asignarse secciones sin tutor previo
-      if (seccion.docente_tutor_id !== null) {
+      if (seccion.tutor_docente_id !== null) {
         throw new ConflictException(
           'La sección ya cuenta con un tutor asignado. Debe desasignarlo primero.',
         );
       }
 
+      const tutorOcupado = await this.prisma.seccion_grado_anio.findFirst({
+        where: {
+          anio_escolar_id: seccion.anio_escolar_id,
+          tutor_docente_id: datos.docenteId,
+        },
+      });
+      if (tutorOcupado) {
+        throw new ConflictException(
+          'El docente ya se encuentra asignado como tutor en otra sección para el mismo año escolar',
+        );
+      }
+
       try {
-        return await this.prisma.seccion_grado_anio.update({
+        const record = await this.prisma.seccion_grado_anio.update({
           where: { id: seccionId },
           data: {
-            docente_tutor_id: dto.docenteId,
+            tutor_docente_id: datos.docenteId,
           },
           include: {
             grado: true,
@@ -339,6 +336,7 @@ export class SeccionGradoAnioService {
             },
           },
         });
+        return SeccionGradoAnioEntity.fromPrisma(record);
       } catch (error) {
         if (
           error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -351,11 +349,10 @@ export class SeccionGradoAnioService {
         throw error;
       }
     } else {
-      // Desasignar tutor
-      return await this.prisma.seccion_grado_anio.update({
+      const record = await this.prisma.seccion_grado_anio.update({
         where: { id: seccionId },
         data: {
-          docente_tutor_id: null,
+          tutor_docente_id: null,
         },
         include: {
           grado: true,
@@ -367,16 +364,14 @@ export class SeccionGradoAnioService {
           },
         },
       });
+      return SeccionGradoAnioEntity.fromPrisma(record);
     }
   }
 
   /**
    * Busca una sección por su identificador UUID
-   * @param id Identificador UUID de la sección
-   * @returns Sección encontrada con sus relaciones
-   * @throws {NotFoundException} Si la sección no existe
    */
-  async findOne(id: string) {
+  async findOne(id: string): Promise<SeccionGradoAnioEntity> {
     const record = await this.prisma.seccion_grado_anio.findUnique({
       where: { id },
       include: {
@@ -394,38 +389,39 @@ export class SeccionGradoAnioService {
         `Sección grado año con id '${id}' no encontrada`,
       );
     }
-    return record;
+    return SeccionGradoAnioEntity.fromPrisma(record);
   }
 
   /**
-   * Actualiza los datos de una sección existente (nombre, aforo, docenteTutorId)
-   * @param id Identificador UUID de la sección
-   * @param dto Datos a actualizar
-   * @returns Sección actualizada
-   * @throws {NotFoundException} Si la sección o el nuevo docente tutor no existen
-   * @throws {BadRequestException} Si el docente asignado está inactivo
-   * @throws {ConflictException} Si el nombre colisiona o el docente ya tiene tutoría en el año escolar
+   * Actualiza los datos de una sección existente (nombre, aforo, tutorDocenteId)
    */
-  async update(id: string, dto: UpdateSeccionGradoAnioDto) {
+  async update(
+    id: string,
+    datos: DatosActualizacionSeccionGradoAnio,
+  ): Promise<SeccionGradoAnioEntity> {
     this.logger.log(
-      `Actualizando sección '${id}': ${JSON.stringify(dto)}`,
+      `Actualizando sección '${id}': ${JSON.stringify(datos)}`,
     );
 
     const seccion = await this.prisma.seccion_grado_anio.findUnique({
       where: { id },
     });
-    if (!existingSeccion(seccion)) {
+    if (!seccion) {
       throw new NotFoundException(
         `Sección grado año con id '${id}' no encontrada`,
       );
     }
 
+    if (datos.aforo !== undefined && datos.aforo <= 0) {
+      throw new BadRequestException('El aforo debe ser estrictamente mayor a 0');
+    }
+
     // 1. Validar colisión de nombre si se modifica
     if (
-      dto.nombre &&
-      dto.nombre.trim().toLowerCase() !== seccion.nombre.toLowerCase()
+      datos.nombre &&
+      datos.nombre.trim().toLowerCase() !== seccion.nombre.toLowerCase()
     ) {
-      const nombreTrimmed = dto.nombre.trim();
+      const nombreTrimmed = datos.nombre.trim();
       const colision = await this.prisma.seccion_grado_anio.findFirst({
         where: {
           anio_escolar_id: seccion.anio_escolar_id,
@@ -445,13 +441,17 @@ export class SeccionGradoAnioService {
     }
 
     // 2. Validar nuevo docente tutor si se proporciona
-    if (dto.docenteTutorId !== undefined && dto.docenteTutorId !== null) {
+    const nuevoTutorId = datos.tutorDocenteId !== undefined
+      ? datos.tutorDocenteId
+      : (datos as any).docenteTutorId;
+
+    if (nuevoTutorId !== undefined && nuevoTutorId !== null) {
       const docente = await this.prisma.docente.findUnique({
-        where: { id: dto.docenteTutorId },
+        where: { id: nuevoTutorId },
       });
       if (!docente) {
         throw new NotFoundException(
-          `Docente tutor con id '${dto.docenteTutorId}' no encontrado`,
+          `Docente tutor con id '${nuevoTutorId}' no encontrado`,
         );
       }
       if (!docente.activo) {
@@ -463,7 +463,7 @@ export class SeccionGradoAnioService {
       const tutorOcupado = await this.prisma.seccion_grado_anio.findFirst({
         where: {
           anio_escolar_id: seccion.anio_escolar_id,
-          docente_tutor_id: dto.docenteTutorId,
+          tutor_docente_id: nuevoTutorId,
           NOT: { id },
         },
       });
@@ -475,22 +475,22 @@ export class SeccionGradoAnioService {
     }
 
     const data: Prisma.seccion_grado_anioUpdateInput = {};
-    if (dto.nombre !== undefined) {
-      data.nombre = dto.nombre.trim();
+    if (datos.nombre !== undefined) {
+      data.nombre = datos.nombre.trim();
     }
-    if (dto.aforo !== undefined) {
-      data.aforo = dto.aforo;
+    if (datos.aforo !== undefined) {
+      data.aforo = datos.aforo;
     }
-    if (dto.docenteTutorId !== undefined) {
-      if (dto.docenteTutorId === null) {
+    if (nuevoTutorId !== undefined) {
+      if (nuevoTutorId === null) {
         data.docente = { disconnect: true };
       } else {
-        data.docente = { connect: { id: dto.docenteTutorId } };
+        data.docente = { connect: { id: nuevoTutorId } };
       }
     }
 
     try {
-      return await this.prisma.seccion_grado_anio.update({
+      const record = await this.prisma.seccion_grado_anio.update({
         where: { id },
         data,
         include: {
@@ -503,6 +503,7 @@ export class SeccionGradoAnioService {
           },
         },
       });
+      return SeccionGradoAnioEntity.fromPrisma(record);
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -515,11 +516,4 @@ export class SeccionGradoAnioService {
       throw error;
     }
   }
-}
-
-/**
- * Función auxiliar para verificar la existencia del registro en TypeScript
- */
-function existingSeccion(record: unknown): record is { id: string; nombre: string; anio_escolar_id: string; grado_id: string; docente_tutor_id: string | null } {
-  return record !== null && record !== undefined;
 }

@@ -26,52 +26,51 @@ import { CreateSeccionGradoAnioDto } from './dto/create-seccion-grado-anio.dto.j
 import { FilterSeccionDisponibleDto } from './dto/filter-seccion-disponible.dto.js';
 import { FilterSeccionGradoAnioDto } from './dto/filter-seccion-grado-anio.dto.js';
 import { UpdateSeccionGradoAnioDto } from './dto/update-seccion-grado-anio.dto.js';
+import { SeccionGradoAnioService } from '../aplicacion/seccion-grado-anio.service.js';
 import {
-  SeccionDisponibleTutoriaResponse,
-  SeccionGradoAnioService,
-} from './seccion-grado-anio.service.js';
+  SeccionGradoAnioEntity,
+  SeccionDisponibleEntity,
+} from '../dominio/seccion-grado-anio.entity.js';
+import { SeccionDisponibleTutoriaResponse } from '../dominio/seccion-grado-anio.types.js';
 
 /**
- * @author Claudia Fernanda Chauca Polanco / Generación Dorada
- * @date 07/10/2026
- * @description Controlador HTTP para gestión y configuración de secciones por grado y año escolar (AC/OP 1.5)
+ * @description Controlador HTTP para gestión y configuración de secciones por grado y año escolar
  */
 @ApiTags('seccion-grado-anio')
-@Controller('/seccion-grado-anio')
+@Controller('seccion-grado-anio')
 export class SeccionGradoAnioController {
   constructor(private readonly service: SeccionGradoAnioService) {}
 
   /**
    * Registra una nueva sección para un grado y año escolar determinado
-   * @param dto Datos de la nueva sección a registrar
-   * @returns Sección creada con relaciones
    */
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Crear una sección grado año',
     description:
-      'Registra una nueva sección validando la vigencia del grado, existencia del año escolar, unicidad de nombre por grado/año y tutor.',
+      'Registra una nueva sección validando la vigencia del grado, existencia del año escolar, aforo mayor a 0 y unicidad de nombre y tutor por año.',
   })
-  @ApiCreatedResponse({ description: 'Sección creada exitosamente' })
+  @ApiCreatedResponse({
+    description: 'Sección creada exitosamente',
+    type: SeccionGradoAnioEntity,
+  })
   @ApiBadRequestResponse({
-    description: 'El grado está inactivo o el docente tutor está inactivo',
+    description: 'El grado está inactivo, aforo menor o igual a 0, o docente tutor inactivo',
   })
   @ApiNotFoundResponse({
     description: 'El grado, año escolar o docente tutor no existen',
   })
   @ApiConflictResponse({
     description:
-      'Ya existe una sección con ese nombre para el grado y año escolar especificado, o conflicto de tutoría',
+      'Ya existe una sección con ese nombre para el grado y año escolar especificado, o colisión de tutor',
   })
-  async create(@Body() dto: CreateSeccionGradoAnioDto) {
+  async create(@Body() dto: CreateSeccionGradoAnioDto): Promise<SeccionGradoAnioEntity> {
     return await this.service.create(dto);
   }
 
   /**
    * Obtiene la lista de secciones de un año escolar con filtro opcional de grado
-   * @param filtro Parámetros de consulta (anioEscolarId obligatorio, gradoId opcional)
-   * @returns Catálogo de secciones del año escolar con sus relaciones
    */
   @Get()
   @ApiOperation({
@@ -79,47 +78,29 @@ export class SeccionGradoAnioController {
     description:
       'Retorna las secciones registradas para un año escolar determinado (obligatorio), opcionalmente filtradas por grado.',
   })
-  @ApiQuery({
-    name: 'anioEscolarId',
-    type: String,
-    required: true,
-    description: 'Identificador único (UUID) del año escolar a consultar',
-    example: 'a1b2c3d4-1234-5678-9abc-def012345678',
+  @ApiOkResponse({
+    description: 'Listado de secciones obtenido exitosamente',
+    type: [SeccionGradoAnioEntity],
   })
-  @ApiQuery({
-    name: 'gradoId',
-    type: String,
-    required: false,
-    description: 'Identificador único (UUID) del grado escolar para filtrar',
-    example: 'b2c3d4e5-2345-6789-0abc-def123456789',
-  })
-  @ApiOkResponse({ description: 'Listado de secciones obtenido exitosamente' })
   @ApiNotFoundResponse({ description: 'El año escolar o el grado no existen' })
-  async findAll(@Query() filtro: FilterSeccionGradoAnioDto) {
+  async findAll(
+    @Query() filtro: FilterSeccionGradoAnioDto,
+  ): Promise<SeccionGradoAnioEntity[]> {
     return await this.service.findAll(filtro);
   }
 
   /**
    * Obtiene la lista de secciones disponibles para tutoría en un año escolar específico
-   * (Colocado antes de :id para evitar colisiones de rutas)
-   * @param filterDto DTO que contiene el identificador UUID del año escolar
-   * @returns Lista de secciones sin tutor asignado
    */
   @Get('disponibles-tutoria')
   @ApiOperation({
     summary: 'Consultar secciones disponibles para asignación de tutor',
     description:
-      'Retorna las secciones de un año escolar determinado que no cuentan con docente tutor asignado (docente_tutor_id es null).',
-  })
-  @ApiQuery({
-    name: 'anioEscolarId',
-    type: String,
-    required: true,
-    description: 'Identificador único (UUID) del año escolar',
-    example: 'a1b2c3d4-1234-5678-9abc-def012345678',
+      'Retorna las secciones de un año escolar determinado que no cuentan con docente tutor asignado (tutor_docente_id es null).',
   })
   @ApiOkResponse({
     description: 'Lista de secciones disponibles obtenida exitosamente',
+    type: [SeccionDisponibleEntity],
   })
   @ApiNotFoundResponse({
     description: 'Año escolar no encontrado',
@@ -132,9 +113,6 @@ export class SeccionGradoAnioController {
 
   /**
    * Asigna o desasigna el docente tutor a una sección específica
-   * @param id Identificador UUID de la sección
-   * @param dto DTO con el ID del docente o nulo para desasignar
-   * @returns Sección actualizada con datos de grado, año escolar y docente tutor
    */
   @Patch(':id/tutor')
   @ApiOperation({
@@ -146,10 +124,11 @@ export class SeccionGradoAnioController {
     name: 'id',
     type: String,
     description: 'Identificador único (UUID) de la sección grado año',
-    example: 'e1f2a3b4-1234-5678-9abc-def012345678',
+    example: '123e4567-e89b-12d3-a456-426614174000',
   })
   @ApiOkResponse({
     description: 'Tutor de la sección actualizado exitosamente',
+    type: SeccionGradoAnioEntity,
   })
   @ApiBadRequestResponse({
     description: 'El docente seleccionado se encuentra inactivo y no puede ser tutor',
@@ -164,14 +143,12 @@ export class SeccionGradoAnioController {
   async asignarTutor(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AsignarTutorDto,
-  ) {
+  ): Promise<SeccionGradoAnioEntity> {
     return await this.service.asignarTutor(id, dto);
   }
 
   /**
    * Obtiene la información detallada de una sección por su identificador UUID
-   * @param id Identificador UUID de la sección
-   * @returns Datos de la sección junto a su grado, año escolar y docente tutor
    */
   @Get(':id')
   @ApiOperation({
@@ -182,18 +159,21 @@ export class SeccionGradoAnioController {
     name: 'id',
     type: String,
     description: 'Identificador único (UUID) de la sección',
+    example: '123e4567-e89b-12d3-a456-426614174000',
   })
-  @ApiOkResponse({ description: 'Sección encontrada exitosamente' })
+  @ApiOkResponse({
+    description: 'Sección encontrada exitosamente',
+    type: SeccionGradoAnioEntity,
+  })
   @ApiNotFoundResponse({ description: 'Sección no encontrada' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<SeccionGradoAnioEntity> {
     return await this.service.findOne(id);
   }
 
   /**
    * Actualiza los datos de una sección existente
-   * @param id Identificador UUID de la sección
-   * @param dto Datos a actualizar (nombre, aforo, docenteTutorId)
-   * @returns Sección actualizada
    */
   @Patch(':id')
   @ApiOperation({
@@ -205,15 +185,21 @@ export class SeccionGradoAnioController {
     name: 'id',
     type: String,
     description: 'Identificador único (UUID) de la sección',
+    example: '123e4567-e89b-12d3-a456-426614174000',
   })
-  @ApiOkResponse({ description: 'Sección actualizada exitosamente' })
-  @ApiBadRequestResponse({ description: 'El docente asignado como tutor está inactivo' })
+  @ApiOkResponse({
+    description: 'Sección actualizada exitosamente',
+    type: SeccionGradoAnioEntity,
+  })
+  @ApiBadRequestResponse({
+    description: 'El docente asignado como tutor está inactivo o aforo menor o igual a 0',
+  })
   @ApiNotFoundResponse({ description: 'Sección o docente no encontrado' })
   @ApiConflictResponse({ description: 'Conflicto de unicidad de nombre o tutoría previa' })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateSeccionGradoAnioDto,
-  ) {
+  ): Promise<SeccionGradoAnioEntity> {
     return await this.service.update(id, dto);
   }
 }
