@@ -6,9 +6,10 @@ import { AutenticacionController } from './api/autenticacion.controller.js';
 import { AutenticacionService } from './aplicacion/autenticacion.service.js';
 import { JwtStrategy } from './infraestructura/jwt.strategy.js';
 import { JwtAuthGuard } from './infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from './infraestructura/roles.guard.js';
 
 /**
- * @description Módulo transversal de autenticación (login con JWT y protección de endpoints)
+ * @description Módulo transversal de autenticación (login con JWT, protección de endpoints y RBAC)
  */
 @Module({
   imports: [
@@ -32,13 +33,14 @@ import { JwtAuthGuard } from './infraestructura/jwt-auth.guard.js';
     }),
   ],
   controllers: [AutenticacionController],
-  providers: [AutenticacionService, JwtStrategy, JwtAuthGuard],
+  providers: [AutenticacionService, JwtStrategy, JwtAuthGuard, RolesGuard],
   exports: [
     AutenticacionService,
     JwtModule,
     PassportModule,
     JwtStrategy,
     JwtAuthGuard,
+    RolesGuard,
   ],
 })
 export class AutenticacionModule {}

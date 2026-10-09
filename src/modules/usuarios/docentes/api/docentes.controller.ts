@@ -10,16 +10,20 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { DocentesService } from '../aplicacion/docentes.service.js';
 import { CreateDocenteDto } from './dto/create-docente.dto.js';
@@ -30,23 +34,32 @@ import { UpdateDocenteDto } from './dto/update-docente.dto.js';
 import { DocenteAsignacionEntity } from '../dominio/docente-asignacion.entity.js';
 import { DocenteTutoriaEntity } from '../dominio/docente-tutoria.entity.js';
 import { DocenteEntity } from '../dominio/docente.entity.js';
+import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
+import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
+import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
 
 /**
  * @author Claudia Fernanda Chauca Polanco / Generación Dorada
  * @date 07/10/2026
- * @description Controlador HTTP para la gestión integral de docentes, especialidades, tutorías y asignación de cursos
+ * @description Controlador HTTP para la gestión integral de docentes, especialidades, tutorías y asignación de cursos.
+ * Protegido globalmente con JwtAuthGuard y RolesGuard.
+ * - Lectura (GET): abierta a cualquier usuario autenticado en la plataforma.
+ * - Mutaciones (POST, PATCH, DELETE): restringidas a Director y Administrador (RBAC).
  */
-@Controller('/docentes')
 @ApiTags('docentes')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller('/docentes')
 export class DocentesController {
   constructor(private readonly docentesService: DocentesService) {}
 
   /**
-   * Registra un nuevo docente de forma integral junto a sus datos personales y especialidades curriculares
-   * @param createDocenteDto Datos del docente, persona y especialidades a registrar
-   * @returns Entidad con la información completa del docente registrado
+   * Registra un nuevo docente de forma integral junto a sus datos personales y especialidades curriculares.
+   * Restringido a roles con facultades de contratación y gestión de personal (Director, Administrador).
    */
   @Post()
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Registrar un nuevo docente de forma integral',
@@ -67,6 +80,8 @@ export class DocentesController {
   @ApiNotFoundResponse({
     description: 'Uno o más componentes curriculares (especialidades) no existen',
   })
+  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
+  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
   async create(
     @Body() createDocenteDto: CreateDocenteDto,
   ): Promise<DocenteEntity> {
@@ -74,9 +89,8 @@ export class DocentesController {
   }
 
   /**
-   * Obtiene la lista completa de docentes registrados con filtro opcional por estado
-   * @param filterDto Filtro opcional por estado de actividad (activo/inactivo)
-   * @returns Listado de docentes con información personal y especialidades
+   * Obtiene la lista completa de docentes registrados con filtro opcional por estado.
+   * Accesible a cualquier usuario autenticado (consulta de directorio docente).
    */
   @Get()
   @ApiOperation({
@@ -88,6 +102,7 @@ export class DocentesController {
     description: 'Listado de docentes obtenido exitosamente',
     type: [DocenteEntity],
   })
+  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
   async findAll(
     @Query() filterDto: FilterDocenteDto,
   ): Promise<DocenteEntity[]> {
@@ -95,9 +110,8 @@ export class DocentesController {
   }
 
   /**
-   * Obtiene la información detallada de un docente específico por su ID
-   * @param id Identificador UUID del docente
-   * @returns Entidad del docente consultado
+   * Obtiene la información detallada de un docente específico por su ID.
+   * Accesible a cualquier usuario autenticado.
    */
   @Get(':id')
   @ApiOperation({
@@ -116,6 +130,7 @@ export class DocentesController {
   @ApiNotFoundResponse({
     description: 'Docente no encontrado',
   })
+  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<DocenteEntity> {
@@ -123,10 +138,8 @@ export class DocentesController {
   }
 
   /**
-   * Obtiene las tutorías asignadas al docente
-   * @param id Identificador UUID del docente
-   * @param query Filtros opcionales por año escolar
-   * @returns Lista de secciones donde el docente ejerce tutoría
+   * Obtiene las tutorías asignadas al docente.
+   * Accesible a cualquier usuario autenticado.
    */
   @Get(':id/tutorias')
   @ApiOperation({
@@ -145,6 +158,7 @@ export class DocentesController {
   @ApiNotFoundResponse({
     description: 'Docente no encontrado',
   })
+  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
   async findTutorias(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: FilterTutoriaDocenteDto,
@@ -153,10 +167,8 @@ export class DocentesController {
   }
 
   /**
-   * Obtiene la carga lectiva / cursos asignados al docente
-   * @param id Identificador UUID del docente
-   * @param query Filtros opcionales por año escolar y/o periodo académico
-   * @returns Lista de asignaciones de cursos del docente
+   * Obtiene la carga lectiva / cursos asignados al docente.
+   * Accesible a cualquier usuario autenticado.
    */
   @Get(':id/asignaciones')
   @ApiOperation({
@@ -176,6 +188,7 @@ export class DocentesController {
   @ApiNotFoundResponse({
     description: 'Docente no encontrado',
   })
+  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
   async findAsignaciones(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: FilterAsignacionesDocenteDto,
@@ -184,12 +197,11 @@ export class DocentesController {
   }
 
   /**
-   * Actualiza los datos personales, laborales o especialidades de un docente
-   * @param id Identificador UUID del docente
-   * @param updateDocenteDto Datos parciales a actualizar
-   * @returns Entidad actualizada del docente
+   * Actualiza los datos personales, laborales o especialidades de un docente.
+   * Restringido a roles administrativos (Director, Administrador).
    */
   @Patch(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Actualizar la información de un docente',
     description:
@@ -210,6 +222,8 @@ export class DocentesController {
   @ApiConflictResponse({
     description: 'El nuevo DNI o código docente ya pertenece a otro registro',
   })
+  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
+  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDocenteDto: UpdateDocenteDto,
@@ -218,11 +232,11 @@ export class DocentesController {
   }
 
   /**
-   * Desactiva lógicamente a un docente en el sistema (activo = false)
-   * @param id Identificador UUID del docente
-   * @returns Mensaje de confirmación
+   * Desactiva lógicamente a un docente en el sistema (activo = false).
+   * Restringido a roles administrativos (Director, Administrador).
    */
   @Delete(':id')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Desactivar un docente',
     description: 'Aplica una desactivación lógica estableciendo el campo activo en false.',
@@ -247,11 +261,11 @@ export class DocentesController {
   @ApiNotFoundResponse({
     description: 'Docente no encontrado',
   })
+  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
+  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<{ message: string }> {
     return await this.docentesService.remove(id);
   }
 }
-
-

@@ -58,4 +58,39 @@ export class AutenticacionController {
   me(@CurrentUser() user: UsuarioAutenticado): Promise<UsuarioAutenticado> {
     return this.autenticacionService.me(user.id);
   }
+
+  /**
+   * Cierre de sesión.
+   * NOTA DE DISEÑO (TR-H07): JWT es un mecanismo de autenticación stateless.
+   * Para este MVP, el logout efectivo ocurre en el cliente al descartar y eliminar
+   * el access_token almacenado (en localStorage, cookies o memoria).
+   * En el backend se implementa y protege este endpoint como contrato formal de API.
+   * La invalidación activa mediante lista negra de tokens (token blacklist)
+   * queda programada para el Sprint 2 junto con el ciclo de vida completo de sesiones.
+   */
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cerrar sesión (invalidación del lado del cliente)' })
+  @ApiResponse({
+    status: 200,
+    description: 'Sesión cerrada correctamente',
+    schema: {
+      type: 'object',
+      properties: {
+        message: {
+          type: 'string',
+          example: 'Sesión cerrada correctamente',
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'No autenticado, token ausente o inválido',
+  })
+  logout(): { message: string } {
+    return { message: 'Sesión cerrada correctamente' };
+  }
 }
