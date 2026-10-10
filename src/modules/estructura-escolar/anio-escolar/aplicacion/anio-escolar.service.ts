@@ -4,7 +4,7 @@ import {
   BadRequestException,
   ConflictException,
 } from '@nestjs/common';
-import { PrismaService } from '../../../../infrastructure/prisma/prisma.service.js';
+import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { AnioEscolarEntity } from '../dominio/anio-escolar.entity.js';
 import {
   DatosRegistroAnioEscolar,

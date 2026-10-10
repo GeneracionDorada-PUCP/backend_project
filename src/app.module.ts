@@ -4,7 +4,7 @@ import { APP_FILTER } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
 import { LoggerService } from './common/logger/logger.service.js';
 import { HttpExceptionFilter } from './common/filtros/http-exception.filter.js';
-import { PrismaModule } from './infrastructure/prisma/prisma.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
 import { AcademicoModule } from './modules/academico/academico.module.js';
 import { AutenticacionModule } from './modules/autenticacion/autenticacion.module.js';
 import { EstructuraEscolarModule } from './modules/estructura-escolar/estructura-escolar.module.js';

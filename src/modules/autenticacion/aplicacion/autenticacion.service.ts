@@ -10,7 +10,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { estado_cuenta } from '@prisma/client';
 import bcrypt from 'bcrypt';
-import { PrismaService } from '../../../infrastructure/prisma/prisma.service.js';
+import { PrismaService } from '../../../prisma/prisma.service.js';
 import { PrismaCuentaUsuarioWithRelations } from '../dominio/entities/cuenta-usuario.entity.js';
 import {
   BCRYPT_ROUNDS,

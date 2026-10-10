@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../infrastructure/prisma/prisma.service.js';
+import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { PersonaEntity } from '../dominio/persona.entity.js';
 import { FiltroPersona, TipoPersona } from '../dominio/persona.types.js';
 

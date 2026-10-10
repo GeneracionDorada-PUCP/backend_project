@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { LoggerService } from '../../../../common/logger/logger.service.js';
-import { PrismaService } from '../../../../infrastructure/prisma/prisma.service.js';
+import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
   DatosActualizacionDocente,
   DatosRegistroDocente,
