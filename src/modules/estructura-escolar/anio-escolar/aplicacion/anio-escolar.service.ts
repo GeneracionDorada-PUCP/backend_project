@@ -11,7 +11,6 @@ import {
   DatosActualizacionAnioEscolar,
   FiltroAnioEscolar,
   estado_anio_escolar,
-  modalidad_periodo,
 } from '../dominio/anio-escolar.types.js';
 
 @Injectable()
