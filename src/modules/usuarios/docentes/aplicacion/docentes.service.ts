@@ -48,9 +48,7 @@ export class DocentesService {
    * @throws {NotFoundException} Si uno o más identificadores no existen en la base de datos
    * @throws {BadRequestException} Si uno o más componentes pertenecen a áreas curriculares no vigentes
    */
-  private async validarComponentesCurriculares(
-    componentesIds: string[],
-  ): Promise<void> {
+  private async validarComponentesCurriculares(componentesIds: string[]): Promise<void> {
     const componentes = await this.prisma.componente_curricular.findMany({
       where: {
         id: { in: componentesIds },
@@ -97,9 +95,7 @@ export class DocentesService {
       this.logger.warn(
         `Conflicto al crear docente: El DNI '${dto.dni}' ya se encuentra registrado`,
       );
-      throw new ConflictException(
-        `Ya existe una persona registrada con el DNI '${dto.dni}'`,
-      );
+      throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
     }
 
     // 2. Validar que el código de docente no exista
@@ -166,9 +162,7 @@ export class DocentesService {
    * @returns Lista de entidades DocenteEntity ordenadas alfabéticamente por apellidos
    */
   async findAll(filtro?: FiltroDocente): Promise<DocenteEntity[]> {
-    this.logger.log(
-      `Consultando listado de docentes con filtros: ${JSON.stringify(filtro ?? {})}`,
-    );
+    this.logger.log(`Consultando listado de docentes con filtros: ${JSON.stringify(filtro ?? {})}`);
 
     const where: Prisma.docenteWhereInput = {};
     if (filtro?.activo !== undefined) {
@@ -250,9 +244,7 @@ export class DocentesService {
         where: { dni: dto.dni },
       });
       if (personaDuplicada) {
-        throw new ConflictException(
-          `Ya existe una persona registrada con el DNI '${dto.dni}'`,
-        );
+        throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
       }
     }
 
@@ -264,21 +256,33 @@ export class DocentesService {
     await this.prisma.$transaction(async (tx) => {
       const personaUpdateData: Prisma.personaUpdateInput = {};
 
-      if (dto.nombres !== undefined) personaUpdateData.nombres = dto.nombres.trim();
-      if (dto.apellidoPaterno !== undefined)
+      if (dto.nombres !== undefined) {
+        personaUpdateData.nombres = dto.nombres.trim();
+      }
+      if (dto.apellidoPaterno !== undefined) {
         personaUpdateData.apellido_paterno = dto.apellidoPaterno.trim();
-      if (dto.apellidoMaterno !== undefined)
+      }
+      if (dto.apellidoMaterno !== undefined) {
         personaUpdateData.apellido_materno = dto.apellidoMaterno?.trim() ?? null;
-      if (dto.dni !== undefined) personaUpdateData.dni = dto.dni.trim();
-      if (dto.fechaNacimiento !== undefined)
+      }
+      if (dto.dni !== undefined) {
+        personaUpdateData.dni = dto.dni.trim();
+      }
+      if (dto.fechaNacimiento !== undefined) {
         personaUpdateData.fecha_nacimiento = dto.fechaNacimiento;
-      if (dto.genero !== undefined) personaUpdateData.genero = dto.genero.trim();
-      if (dto.direccion !== undefined)
+      }
+      if (dto.genero !== undefined) {
+        personaUpdateData.genero = dto.genero.trim();
+      }
+      if (dto.direccion !== undefined) {
         personaUpdateData.direccion = dto.direccion?.trim() ?? null;
-      if (dto.telefono !== undefined)
+      }
+      if (dto.telefono !== undefined) {
         personaUpdateData.telefono = dto.telefono?.trim() ?? null;
-      if (dto.correo !== undefined)
+      }
+      if (dto.correo !== undefined) {
         personaUpdateData.correo = dto.correo?.trim().toLowerCase() ?? null;
+      }
 
       if (Object.keys(personaUpdateData).length > 0) {
         await tx.persona.update({
@@ -288,11 +292,15 @@ export class DocentesService {
       }
 
       const docenteUpdateData: Prisma.docenteUpdateInput = {};
-      if (nuevoCodigo !== undefined)
+      if (nuevoCodigo !== undefined) {
         docenteUpdateData.codigo_docente = nuevoCodigo.trim();
-      if (dto.fechaIngreso !== undefined)
+      }
+      if (dto.fechaIngreso !== undefined) {
         docenteUpdateData.fecha_ingreso = dto.fechaIngreso;
-      if (dto.activo !== undefined) docenteUpdateData.activo = dto.activo;
+      }
+      if (dto.activo !== undefined) {
+        docenteUpdateData.activo = dto.activo;
+      }
 
       if (Object.keys(docenteUpdateData).length > 0) {
         await tx.docente.update({
@@ -347,10 +355,7 @@ export class DocentesService {
    * @returns Lista de tutorías asignadas al docente
    * @throws {NotFoundException} Si el docente no existe
    */
-  async findTutorias(
-    id: string,
-    dto: FiltroTutoriaDocente,
-  ): Promise<DocenteTutoriaEntity[]> {
+  async findTutorias(id: string, dto: FiltroTutoriaDocente): Promise<DocenteTutoriaEntity[]> {
     // Validar previamente que el docente exista
     await this.findOne(id);
 
@@ -363,10 +368,7 @@ export class DocentesService {
         grado: true,
         anio_escolar: true,
       },
-      orderBy: [
-        { anio_escolar: { anio: 'desc' } },
-        { nombre: 'asc' },
-      ],
+      orderBy: [{ anio_escolar: { anio: 'desc' } }, { nombre: 'asc' }],
     });
 
     this.logger.log(
@@ -452,8 +454,6 @@ export class DocentesService {
       `Consulta de asignaciones para docente '${id}': ${asignaciones.length} cursos encontrados`,
     );
 
-    return asignaciones.map((asignacion) =>
-      DocenteAsignacionEntity.fromPrisma(asignacion),
-    );
+    return asignaciones.map((asignacion) => DocenteAsignacionEntity.fromPrisma(asignacion));
   }
 }

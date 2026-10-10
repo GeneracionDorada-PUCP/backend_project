@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { CompetenciaEntity } from '../dominio/competencia.entity.js';
@@ -27,9 +23,7 @@ export class CompetenciasService {
       },
     });
     if (!area) {
-      throw new BadRequestException(
-        `Área curricular con id '${id}' no existe o ha sido eliminada`,
-      );
+      throw new BadRequestException(`Área curricular con id '${id}' no existe o ha sido eliminada`);
     }
   }
 
@@ -39,9 +33,7 @@ export class CompetenciasService {
   async create(datos: DatosRegistroCompetencia): Promise<CompetenciaEntity> {
     const areaId = datos.areaCurricularId ?? datos.area_curricular_id;
     if (!areaId) {
-      throw new BadRequestException(
-        'El identificador del área curricular es obligatorio',
-      );
+      throw new BadRequestException('El identificador del área curricular es obligatorio');
     }
 
     await this.ensureAreaExists(areaId);
@@ -120,10 +112,7 @@ export class CompetenciasService {
   /**
    * Actualiza una competencia curricular existente
    */
-  async update(
-    id: string,
-    datos: DatosActualizacionCompetencia,
-  ): Promise<CompetenciaEntity> {
+  async update(id: string, datos: DatosActualizacionCompetencia): Promise<CompetenciaEntity> {
     const existing = await this.prisma.competencia.findFirst({
       where: {
         id,
@@ -144,9 +133,15 @@ export class CompetenciasService {
     if (areaId) {
       data.area_curricular = { connect: { id: areaId } };
     }
-    if (datos.nombre !== undefined) data.nombre = datos.nombre;
-    if (datos.descripcion !== undefined) data.descripcion = datos.descripcion;
-    if (datos.ciclo !== undefined) data.ciclo = datos.ciclo;
+    if (datos.nombre !== undefined) {
+      data.nombre = datos.nombre;
+    }
+    if (datos.descripcion !== undefined) {
+      data.descripcion = datos.descripcion;
+    }
+    if (datos.ciclo !== undefined) {
+      data.ciclo = datos.ciclo;
+    }
 
     const updated = await this.prisma.competencia.update({
       where: { id },

@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
@@ -44,9 +40,7 @@ export class ApoderadosService {
       where: { dni: dto.dni },
     });
     if (personaExistente) {
-      throw new ConflictException(
-        `Ya existe una persona registrada con el DNI '${dto.dni}'`,
-      );
+      throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
     }
 
     // 2. Si se especificó un estudiante, validar que exista y no esté eliminado
@@ -55,9 +49,7 @@ export class ApoderadosService {
         where: { id: dto.estudianteId },
       });
       if (!estudianteExistente || estudianteExistente.fecha_eliminacion !== null) {
-        throw new NotFoundException(
-          `El estudiante con ID '${dto.estudianteId}' no existe`,
-        );
+        throw new NotFoundException(`El estudiante con ID '${dto.estudianteId}' no existe`);
       }
     }
 
@@ -106,11 +98,7 @@ export class ApoderadosService {
   async findAll(filtro?: FiltroApoderado): Promise<ApoderadoEntity[]> {
     const where: Prisma.apoderadoWhereInput = {
       fecha_eliminacion:
-        filtro?.activo !== undefined
-          ? filtro.activo
-            ? null
-            : { not: null }
-          : null,
+        filtro?.activo !== undefined ? (filtro.activo ? null : { not: null }) : null,
     };
 
     if (filtro?.buscar && filtro.buscar.trim().length > 0) {
@@ -157,10 +145,7 @@ export class ApoderadosService {
   /**
    * Actualiza los datos personales o vinculaciones de un apoderado
    */
-  async update(
-    id: string,
-    dto: DatosActualizacionApoderado,
-  ): Promise<ApoderadoEntity> {
+  async update(id: string, dto: DatosActualizacionApoderado): Promise<ApoderadoEntity> {
     const apoderadoActual = await this.findOne(id);
 
     // Validar DNI si cambia
@@ -169,9 +154,7 @@ export class ApoderadosService {
         where: { dni: dto.dni },
       });
       if (personaDuplicada) {
-        throw new ConflictException(
-          `Ya existe una persona registrada con el DNI '${dto.dni}'`,
-        );
+        throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
       }
     }
 
@@ -181,29 +164,39 @@ export class ApoderadosService {
         where: { id: dto.estudianteId },
       });
       if (!estudianteExistente || estudianteExistente.fecha_eliminacion !== null) {
-        throw new NotFoundException(
-          `El estudiante con ID '${dto.estudianteId}' no existe`,
-        );
+        throw new NotFoundException(`El estudiante con ID '${dto.estudianteId}' no existe`);
       }
     }
 
     await this.prisma.$transaction(async (tx) => {
       const personaUpdateData: Prisma.personaUpdateInput = {};
-      if (dto.nombres !== undefined) personaUpdateData.nombres = dto.nombres.trim();
-      if (dto.apellidoPaterno !== undefined)
+      if (dto.nombres !== undefined) {
+        personaUpdateData.nombres = dto.nombres.trim();
+      }
+      if (dto.apellidoPaterno !== undefined) {
         personaUpdateData.apellido_paterno = dto.apellidoPaterno.trim();
-      if (dto.apellidoMaterno !== undefined)
+      }
+      if (dto.apellidoMaterno !== undefined) {
         personaUpdateData.apellido_materno = dto.apellidoMaterno?.trim() ?? null;
-      if (dto.dni !== undefined) personaUpdateData.dni = dto.dni.trim();
-      if (dto.fechaNacimiento !== undefined)
+      }
+      if (dto.dni !== undefined) {
+        personaUpdateData.dni = dto.dni.trim();
+      }
+      if (dto.fechaNacimiento !== undefined) {
         personaUpdateData.fecha_nacimiento = dto.fechaNacimiento;
-      if (dto.genero !== undefined) personaUpdateData.genero = dto.genero.trim();
-      if (dto.direccion !== undefined)
+      }
+      if (dto.genero !== undefined) {
+        personaUpdateData.genero = dto.genero.trim();
+      }
+      if (dto.direccion !== undefined) {
         personaUpdateData.direccion = dto.direccion?.trim() ?? null;
-      if (dto.telefono !== undefined)
+      }
+      if (dto.telefono !== undefined) {
         personaUpdateData.telefono = dto.telefono?.trim() ?? null;
-      if (dto.correo !== undefined)
+      }
+      if (dto.correo !== undefined) {
         personaUpdateData.correo = dto.correo?.trim().toLowerCase() ?? null;
+      }
 
       if (Object.keys(personaUpdateData).length > 0) {
         await tx.persona.update({

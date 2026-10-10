@@ -29,9 +29,7 @@ export class GradosService {
    */
   private validateEdades(edadInferior: number, edadSuperior: number): void {
     if (edadInferior > edadSuperior) {
-      throw new BadRequestException(
-        'La edad inferior debe ser menor o igual a la edad superior',
-      );
+      throw new BadRequestException('La edad inferior debe ser menor o igual a la edad superior');
     }
   }
 
@@ -49,9 +47,7 @@ export class GradosService {
       },
     });
     if (existingName) {
-      throw new ConflictException(
-        `El nombre de grado '${datos.nombre}' ya está registrado`,
-      );
+      throw new ConflictException(`El nombre de grado '${datos.nombre}' ya está registrado`);
     }
 
     try {
@@ -65,13 +61,8 @@ export class GradosService {
       });
       return GradoEntity.fromPrisma(record);
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          `El nombre de grado '${datos.nombre}' ya está registrado`,
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException(`El nombre de grado '${datos.nombre}' ya está registrado`);
       }
       throw error;
     }
@@ -90,9 +81,7 @@ export class GradosService {
         where: { id: filtro.anioEscolarId },
       });
       if (!anio) {
-        throw new NotFoundException(
-          `Año escolar con id '${filtro.anioEscolarId}' no encontrado`,
-        );
+        throw new NotFoundException(`Año escolar con id '${filtro.anioEscolarId}' no encontrado`);
       }
     }
 
@@ -156,10 +145,7 @@ export class GradosService {
   /**
    * Actualiza los datos de un grado escolar validando CHECK de edades y unicidad de nombre
    */
-  async update(
-    id: string,
-    datos: DatosActualizacionGrado,
-  ): Promise<GradoEntity> {
+  async update(id: string, datos: DatosActualizacionGrado): Promise<GradoEntity> {
     const existing = await this.prisma.grado.findFirst({
       where: {
         id,
@@ -179,10 +165,7 @@ export class GradosService {
       this.validateEdades(edadInferiorEfectiva, edadSuperiorEfectiva);
     }
 
-    if (
-      datos.nombre &&
-      datos.nombre.toLowerCase() !== existing.nombre.toLowerCase()
-    ) {
+    if (datos.nombre && datos.nombre.toLowerCase() !== existing.nombre.toLowerCase()) {
       const duplicate = await this.prisma.grado.findFirst({
         where: {
           nombre: { equals: datos.nombre, mode: 'insensitive' },
@@ -191,17 +174,23 @@ export class GradosService {
         },
       });
       if (duplicate) {
-        throw new ConflictException(
-          `El nombre de grado '${datos.nombre}' ya está registrado`,
-        );
+        throw new ConflictException(`El nombre de grado '${datos.nombre}' ya está registrado`);
       }
     }
 
     const data: Prisma.gradoUpdateInput = {};
-    if (datos.nombre !== undefined) data.nombre = datos.nombre;
-    if (datos.edadInferior !== undefined) data.edad_inferior = datos.edadInferior;
-    if (datos.edadSuperior !== undefined) data.edad_superior = datos.edadSuperior;
-    if (datos.vigente !== undefined) data.vigente = datos.vigente;
+    if (datos.nombre !== undefined) {
+      data.nombre = datos.nombre;
+    }
+    if (datos.edadInferior !== undefined) {
+      data.edad_inferior = datos.edadInferior;
+    }
+    if (datos.edadSuperior !== undefined) {
+      data.edad_superior = datos.edadSuperior;
+    }
+    if (datos.vigente !== undefined) {
+      data.vigente = datos.vigente;
+    }
 
     try {
       const updated = await this.prisma.grado.update({
@@ -210,13 +199,8 @@ export class GradosService {
       });
       return GradoEntity.fromPrisma(updated);
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          `El nombre de grado '${datos.nombre}' ya está registrado`,
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException(`El nombre de grado '${datos.nombre}' ya está registrado`);
       }
       throw error;
     }

@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { InstitucionEntity } from '../dominio/institucion.entity.js';
@@ -74,10 +70,7 @@ export class InstitucionesService {
   /**
    * Actualiza los datos de una institución educativa
    */
-  async update(
-    id: string,
-    datos: DatosActualizacionInstitucion,
-  ): Promise<InstitucionEntity> {
+  async update(id: string, datos: DatosActualizacionInstitucion): Promise<InstitucionEntity> {
     const existing = await this.prisma.institucion.findUnique({
       where: { id },
     });
@@ -86,11 +79,21 @@ export class InstitucionesService {
     }
 
     const data: Prisma.institucionUpdateInput = {};
-    if (datos.nombre !== undefined) data.nombre = datos.nombre;
-    if (datos.codigoModular !== undefined) data.codigo_modular = datos.codigoModular;
-    if (datos.direccion !== undefined) data.direccion = datos.direccion;
-    if (datos.telefono !== undefined) data.telefono = datos.telefono;
-    if (datos.correo !== undefined) data.correo = datos.correo;
+    if (datos.nombre !== undefined) {
+      data.nombre = datos.nombre;
+    }
+    if (datos.codigoModular !== undefined) {
+      data.codigo_modular = datos.codigoModular;
+    }
+    if (datos.direccion !== undefined) {
+      data.direccion = datos.direccion;
+    }
+    if (datos.telefono !== undefined) {
+      data.telefono = datos.telefono;
+    }
+    if (datos.correo !== undefined) {
+      data.correo = datos.correo;
+    }
 
     try {
       const updated = await this.prisma.institucion.update({
