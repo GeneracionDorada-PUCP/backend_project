@@ -28,10 +28,10 @@ import { FilterGradoDto } from './dto/filter-grado.dto.js';
 import { UpdateGradoDto } from './dto/update-grado.dto.js';
 import { GradoService } from '../aplicacion/grado.service.js';
 import { GradoEntity } from '../dominio/grado.entity.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
-import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
-import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 /**
  * @description Controlador HTTP para gestión de grados académicos y consulta de sus aulas

@@ -23,10 +23,10 @@ import { CreatePeriodoAcademicoDto } from './dto/create-periodo-academico.dto.js
 import { UpdatePeriodoAcademicoDto } from './dto/update-periodo-academico.dto.js';
 import { PeriodoAcademicoEntity } from '../dominio/periodo-academico.entity.js';
 import { estado_periodo } from '../dominio/periodo-academico.types.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
-import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
-import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 @ApiTags('periodo-academico')
 @ApiBearerAuth()

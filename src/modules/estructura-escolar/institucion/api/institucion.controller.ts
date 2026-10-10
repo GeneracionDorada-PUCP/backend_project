@@ -22,10 +22,10 @@ import { InstitucionService } from '../aplicacion/institucion.service.js';
 import { CreateInstitucionDto } from './dto/create-institucion.dto.js';
 import { UpdateInstitucionDto } from './dto/update-institucion.dto.js';
 import { InstitucionEntity } from '../dominio/institucion.entity.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
-import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
-import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 @ApiTags('institucion')
 @ApiBearerAuth()

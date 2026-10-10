@@ -23,10 +23,10 @@ import { CreateEntregableDto } from './dto/create-entregable.dto.js';
 import { UpdateEntregableDto } from './dto/update-entregable.dto.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
 import { estado_entregable } from '../dominio/entregable.types.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
-import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
-import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 @ApiTags('entregable')
 @ApiBearerAuth()

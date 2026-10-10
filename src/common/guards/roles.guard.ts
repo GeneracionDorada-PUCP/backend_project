@@ -5,8 +5,8 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ROLES_KEY } from '../api/decorators/roles.decorator.js';
-import type { UsuarioAutenticado } from '../dominio/autenticacion.types.js';
+import { ROLES_KEY } from '../decorators/roles.decorator.js';
+import type { UsuarioAutenticado } from '../types/usuario-autenticado.js';
 
 /**
  * @description Guard de autorización RBAC (Role-Based Access Control).

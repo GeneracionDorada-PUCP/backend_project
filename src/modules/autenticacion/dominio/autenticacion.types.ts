@@ -1,3 +1,5 @@
+import type { UsuarioAutenticado } from '../../../common/types/usuario-autenticado.js';
+
 /**
  * @description Payload firmado dentro del token JWT
  */
@@ -10,17 +12,7 @@ export interface JwtPayload {
   roles: string[];
 }
 
-/**
- * @description Datos públicos del usuario autenticado (sin campos sensibles)
- */
-export interface UsuarioAutenticado {
-  id: string;
-  nombres: string;
-  apellidoPaterno: string;
-  apellidoMaterno: string | null;
-  correo: string;
-  roles: string[];
-}
+export type { UsuarioAutenticado };
 
 /**
  * @description Respuesta del endpoint de login

@@ -23,10 +23,10 @@ import { CreatePoliticaPromocionDto } from './dto/create-politica-promocion.dto.
 import { UpdatePoliticaPromocionDto } from './dto/update-politica-promocion.dto.js';
 import { PoliticaPromocionEntity } from '../dominio/politica-promocion.entity.js';
 import { estado_politica } from '../dominio/politica-promocion.types.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
-import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
-import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 @ApiTags('politica-promocion')
 @ApiBearerAuth()

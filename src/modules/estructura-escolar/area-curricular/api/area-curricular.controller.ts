@@ -22,10 +22,10 @@ import { AreaCurricularService } from '../aplicacion/area-curricular.service.js'
 import { CreateAreaCurricularDto } from './dto/create-area-curricular.dto.js';
 import { UpdateAreaCurricularDto } from './dto/update-area-curricular.dto.js';
 import { AreaCurricularEntity } from '../dominio/area-curricular.entity.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
-import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
-import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 @ApiTags('area-curricular')
 @ApiBearerAuth()

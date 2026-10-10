@@ -8,7 +8,7 @@ import {
 import { PersonasService } from '../aplicacion/personas.service.js';
 import { PersonaEntity } from '../dominio/persona.entity.js';
 import { FilterPersonaDto } from './dto/filter-persona.dto.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 
 /**
  * @author Claudia Fernanda Chauca Polanco
