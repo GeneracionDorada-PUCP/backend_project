@@ -28,10 +28,8 @@ import { FilterSeccionDisponibleDto } from './dto/filter-seccion-disponible.dto.
 import { FilterSeccionGradoAnioDto } from './dto/filter-seccion-grado-anio.dto.js';
 import { UpdateSeccionGradoAnioDto } from './dto/update-seccion-grado-anio.dto.js';
 import { SeccionGradoAnioService } from '../aplicacion/seccion-grado-anio.service.js';
-import {
-  SeccionGradoAnioEntity,
-  SeccionDisponibleEntity,
-} from '../dominio/seccion-grado-anio.entity.js';
+import { SeccionGradoAnioEntity } from '../dominio/seccion-grado-anio.entity.js';
+import { SeccionDisponibleEntity } from '../dominio/seccion-disponible.entity.js';
 import { SeccionDisponibleTutoriaResponse } from '../dominio/seccion-grado-anio.types.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';

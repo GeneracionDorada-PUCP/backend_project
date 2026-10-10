@@ -8,28 +8,7 @@ import {
 } from '@prisma/client';
 import { GradoEntity } from '../../grado/dominio/grado.entity.js';
 import { AnioEscolarEntity } from '../../anio-escolar/dominio/anio-escolar.entity.js';
-import { PersonaDocenteEntity } from '../../../usuarios/docentes/dominio/docente.entity.js';
-import { SeccionDisponibleTutoriaResponse } from './seccion-grado-anio.types.js';
-
-/**
- * @description Representación resumida del docente tutor de una sección
- */
-export class DocenteTutorResumenEntity {
-  @ApiProperty({ description: 'Identificador único del docente (UUID)' })
-  id: string;
-
-  @ApiProperty({ description: 'Código institucional del docente' })
-  codigoDocente: string;
-
-  @ApiProperty({ description: 'Indica si el docente se encuentra en estado activo' })
-  activo: boolean;
-
-  @ApiPropertyOptional({
-    description: 'Información personal del docente tutor',
-    type: PersonaDocenteEntity,
-  })
-  persona?: PersonaDocenteEntity;
-}
+import { DocenteTutorResumenEntity } from './docente-tutor-resumen.entity.js';
 
 export type PrismaSeccionWithRelations = PrismaSeccionGradoAnio & {
   grado?: PrismaGrado;
@@ -144,40 +123,4 @@ export class SeccionGradoAnioEntity {
       docente,
     });
   }
-}
-
-/**
- * @description Entidad para representar secciones disponibles para tutoría
- */
-export class SeccionDisponibleEntity implements SeccionDisponibleTutoriaResponse {
-  @ApiProperty({ description: 'Identificador único de la sección (UUID)' })
-  id: string;
-
-  @ApiProperty({ description: 'Nombre de la sección' })
-  nombre: string;
-
-  @ApiProperty({ description: 'Aforo máximo de la sección' })
-  aforo: number;
-
-  @ApiProperty({ description: 'Identificador UUID del año escolar' })
-  anioEscolarId: string;
-
-  @ApiProperty({ description: 'Identificador UUID del grado escolar' })
-  gradoId: string;
-
-  @ApiPropertyOptional({ description: 'Identificador del tutor (null)', nullable: true })
-  tutorDocenteId: string | null;
-
-  @ApiProperty({ description: 'Resumen del grado escolar' })
-  grado: {
-    id: string;
-    nombre: string;
-    nivel?: string | null;
-  };
-
-  @ApiProperty({ description: 'Resumen del año escolar' })
-  anioEscolar: {
-    id: string;
-    anio: number;
-  };
 }

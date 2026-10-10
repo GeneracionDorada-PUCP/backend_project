@@ -1,60 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { parentesco } from '@prisma/client';
-
-/**
- * @description Representa los datos personales de un estudiante o apoderado
- */
-export class PersonaEstudianteEntity {
-  @ApiProperty({ description: 'ID de la persona (UUID)' })
-  id: string;
-
-  @ApiProperty({ description: 'Nombres de la persona' })
-  nombres: string;
-
-  @ApiProperty({ description: 'Apellido paterno de la persona' })
-  apellidoPaterno: string;
-
-  @ApiPropertyOptional({ description: 'Apellido materno de la persona', nullable: true })
-  apellidoMaterno: string | null;
-
-  @ApiProperty({ description: 'Documento Nacional de Identidad' })
-  dni: string;
-
-  @ApiPropertyOptional({ description: 'Fecha de nacimiento', nullable: true })
-  fechaNacimiento?: Date | null;
-
-  @ApiPropertyOptional({ description: 'Género de la persona', nullable: true })
-  genero?: string | null;
-
-  @ApiPropertyOptional({ description: 'Dirección domiciliaria', nullable: true })
-  direccion?: string | null;
-
-  @ApiPropertyOptional({ description: 'Teléfono de contacto', nullable: true })
-  telefono?: string | null;
-
-  @ApiPropertyOptional({ description: 'Correo electrónico de contacto', nullable: true })
-  correo?: string | null;
-}
-
-/**
- * @description Representa la vinculación de un apoderado con el estudiante
- */
-export class ApoderadoEstudianteEntity {
-  @ApiProperty({ description: 'ID del apoderado (UUID)' })
-  id: string;
-
-  @ApiProperty({ description: 'Parentesco con el estudiante', enum: parentesco })
-  parentesco: parentesco;
-
-  @ApiProperty({ description: 'Indica si es el apoderado principal' })
-  esPrincipal: boolean;
-
-  @ApiPropertyOptional({
-    description: 'Información personal del apoderado',
-    type: PersonaEstudianteEntity,
-  })
-  persona?: PersonaEstudianteEntity;
-}
+import { PersonaEstudianteEntity } from './persona-estudiante.entity.js';
+import { ApoderadoEstudianteEntity } from './apoderado-estudiante.entity.js';
 
 export interface PrismaEstudianteRecord {
   id: string;

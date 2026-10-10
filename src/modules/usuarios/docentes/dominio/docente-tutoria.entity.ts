@@ -1,36 +1,6 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-
-/**
- * @description Representa el grado escolar de la sección tutelada
- */
-export class GradoTutoriaEntity {
-  @ApiProperty({ description: 'ID del grado escolar (UUID)' })
-  id: string;
-
-  @ApiProperty({ description: 'Nombre del grado', example: '1° Primaria' })
-  nombre: string;
-
-  @ApiPropertyOptional({
-    description: 'Nivel educativo deducido o asignado al grado',
-    example: 'Primaria',
-    nullable: true,
-  })
-  nivel?: string | null;
-}
-
-/**
- * @description Representa el año escolar de la sección tutelada
- */
-export class AnioEscolarTutoriaEntity {
-  @ApiProperty({ description: 'ID del año escolar (UUID)' })
-  id: string;
-
-  @ApiProperty({ description: 'Año numérico', example: 2026 })
-  anio: number;
-
-  @ApiProperty({ description: 'Estado del año escolar', example: 'activo' })
-  estado: string;
-}
+import { ApiProperty } from '@nestjs/swagger';
+import { GradoTutoriaEntity } from './grado-tutoria.entity.js';
+import { AnioEscolarTutoriaEntity } from './anio-escolar-tutoria.entity.js';
 
 export interface PrismaSeccionTutoriaInput {
   id: string;
