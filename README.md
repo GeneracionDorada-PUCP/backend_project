@@ -25,28 +25,98 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
-## Configuración General del proyecto
-La versión de node que se está utilizando es node v24.15.0
+## Instalación y ejecución local
+
+### 1. Requisitos previos:
+- **Node.js**: v20+ (verificar con `node --version`)
+- **npm**: v10+ (verificar con `npm --version`)
+- **Acceso al RDS de AWS**: endpoint, credenciales y archivo `.env`
+
+### 2. Pasos en orden:
+
+#### a) Clonar e instalar dependencias:
 ```bash
-node --version
+git clone https://github.com/GeneracionDorada-PUCP/backend_project.git
+cd backend_project
+npm install
 ```
-Después de realizar la clonación del repositorio, crear un archivo en la raíz del proyecto '.env'.
-Dentro de este archivo se colocará los datos de conexión a la base de datos.
+
+#### b) IMPORTANTE — Aprobar el script de bcrypt (npm 10+ lo bloquea por defecto):
+
+Si al hacer `npm install` aparece un warning como:
+`npm warn allow-scripts ... bcrypt ... not covered by allow-scripts`
+
+Ejecutar:
 ```bash
-DATABASE_URL="postgresql://USUARIO:CONTRASEÑA@HOST_AWS:5432/NOMBRE_BD?schema=public"
+npm approve-scripts bcrypt
 ```
-Para que se instalen las dependencias del proyecto ejecutar el siguiente comando en la terminal del proyecto.
+
+O si el comando anterior no existe en su versión de npm:
 ```bash
-npm ci
+npm config set allow-scripts bcrypt
 ```
-Luego para que se instancien las tablas colocar el comando siguiente en la terminal del proyecto.
+
+Alternativa (si nada de lo anterior funciona):
+```bash
+npm rebuild bcrypt
+```
+
+Si aún falla, instalar herramientas de compilación de Windows:
+```bash
+npm install --global windows-build-tools
+```
+Y luego:
+```bash
+npm rebuild bcrypt
+```
+
+#### c) Configurar variables de entorno:
+- Copiar `.env.example` a `.env`:
+  ```bash
+  cp .env.example .env
+  ```
+- Rellenar `DATABASE_URL` con el endpoint del RDS:
+  ```env
+  DATABASE_URL="postgresql://postgres:<password>@generacion-dorada-bd.ch8qdxvnxze7.us-east-1.rds.amazonaws.com:5432/colegio_db"
+  ```
+- Rellenar `JWT_SECRET` (generar con el siguiente comando):
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  ```
+- Rellenar `JWT_EXPIRES_IN=8h`
+- **NO subir el `.env` al repo** (ya está en `.gitignore`).
+
+#### d) Generar el cliente de Prisma:
 ```bash
 npx prisma generate
 ```
-Para ejecutar el proyecto
+
+#### e) Sincronizar el schema con la BD (solo si no está sincronizado):
+```bash
+npx prisma db pull
+npx prisma generate
+```
+
+#### f) Correr el backend:
 ```bash
 npm run start:dev
 ```
+
+Debe mostrar: `Nest application successfully started`  
+Swagger disponible en: [http://localhost:3000/docs](http://localhost:3000/docs)
+
+### 3. Comandos útiles para no romper nada:
+- `npm run build` → verifica que todo compila (0 errores)
+- `npm run lint` → verifica el estilo de código
+- `npx prisma studio` → interfaz web para inspeccionar la BD
+- `npx tsc --noEmit` → solo chequeo de tipos sin generar archivos
+
+### 4. Notas finales:
+- El backend escucha en el puerto 3000
+- Todas las rutas usan prefijo `/api` (excepto `/docs`)
+- Si un endpoint devuelve 401, el token expiró o no se envió
+- **NO commitear el archivo `.env`**
+
 
 ## Project setup
 
