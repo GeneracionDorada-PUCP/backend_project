@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { EntregableModule } from './entregable/entregable.module.js';
+import { EntregablesModule } from './entregables/entregables.module.js';
 import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
 
 /**
@@ -8,8 +8,8 @@ import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
 @Module({
   imports: [
     AutenticacionModule,
-    EntregableModule,
+    EntregablesModule,
   ],
-  exports: [EntregableModule],
+  exports: [EntregablesModule],
 })
 export class AcademicoModule {}

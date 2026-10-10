@@ -3,7 +3,7 @@ import {
   horario as PrismaHorario,
   estado_horario,
 } from '@prisma/client';
-import { SeccionGradoAnioEntity } from '../../../estructura-escolar/seccion-grado-anio/dominio/seccion-grado-anio.entity.js';
+import { SeccionGradoAnioEntity } from '../../../estructura-escolar/secciones-grado-anio/dominio/seccion-grado-anio.entity.js';
 
 export type PrismaHorarioWithRelations = PrismaHorario & {
   seccion_grado_anio?: any;

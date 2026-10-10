@@ -13,14 +13,16 @@ import bcrypt from 'bcrypt';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { PrismaCuentaUsuarioWithRelations } from '../dominio/entities/cuenta-usuario.entity.js';
 import {
-  BCRYPT_ROUNDS,
   CredencialesApoderadoResponse,
   JwtPayload,
   LoginResponse,
-  MAX_INTENTOS_FALLIDOS,
-  MINUTOS_BLOQUEO,
   UsuarioAutenticado,
 } from '../dominio/autenticacion.types.js';
+import {
+  BCRYPT_ROUNDS,
+  MAX_INTENTOS_FALLIDOS,
+  MINUTOS_BLOQUEO,
+} from '../autenticacion.constants.js';
 import { GenerarCredencialesApoderadoDto } from '../api/dto/generar-credenciales-apoderado.dto.js';
 import { Rol } from '../../../common/constants/roles.constants.js';
 

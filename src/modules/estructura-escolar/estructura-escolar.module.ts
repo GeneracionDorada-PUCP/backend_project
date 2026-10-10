@@ -1,15 +1,15 @@
 import { Module } from '@nestjs/common';
-import { AnioEscolarModule } from './anio-escolar/anio-escolar.module.js';
-import { AreaCurricularModule } from './area-curricular/area-curricular.module.js';
-import { CompetenciaModule } from './competencia/competencia.module.js';
-import { ComponenteCurricularModule } from './componente-curricular/componente-curricular.module.js';
-import { ComponenteGradoModule } from './componente-grado/componente-grado.module.js';
-import { DocenteComponenteModule } from './docente-componente/docente-componente.module.js';
-import { GradoModule } from './grado/grado.module.js';
-import { InstitucionModule } from './institucion/institucion.module.js';
-import { PeriodoAcademicoModule } from './periodo-academico/periodo-academico.module.js';
-import { PoliticaPromocionModule } from './politica-promocion/politica-promocion.module.js';
-import { SeccionGradoAnioModule } from './seccion-grado-anio/seccion-grado-anio.module.js';
+import { AniosEscolaresModule } from './anios-escolares/anios-escolares.module.js';
+import { AreasCurricularesModule } from './areas-curriculares/areas-curriculares.module.js';
+import { CompetenciasModule } from './competencias/competencias.module.js';
+import { ComponentesCurricularesModule } from './componentes-curriculares/componentes-curriculares.module.js';
+import { ComponentesGradoModule } from './componentes-grado/componentes-grado.module.js';
+import { DocentesComponentesModule } from './docentes-componentes/docentes-componentes.module.js';
+import { GradosModule } from './grados/grados.module.js';
+import { InstitucionesModule } from './instituciones/instituciones.module.js';
+import { PeriodosAcademicosModule } from './periodos-academicos/periodos-academicos.module.js';
+import { PoliticasPromocionModule } from './politicas-promocion/politicas-promocion.module.js';
+import { SeccionesGradoAnioModule } from './secciones-grado-anio/secciones-grado-anio.module.js';
 import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
 
 /**
@@ -18,30 +18,30 @@ import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
 @Module({
   imports: [
     AutenticacionModule,
-    InstitucionModule,
-    PoliticaPromocionModule,
-    AnioEscolarModule,
-    GradoModule,
-    SeccionGradoAnioModule,
-    AreaCurricularModule,
-    CompetenciaModule,
-    ComponenteCurricularModule,
-    ComponenteGradoModule,
-    PeriodoAcademicoModule,
-    DocenteComponenteModule,
+    InstitucionesModule,
+    PoliticasPromocionModule,
+    AniosEscolaresModule,
+    GradosModule,
+    SeccionesGradoAnioModule,
+    AreasCurricularesModule,
+    CompetenciasModule,
+    ComponentesCurricularesModule,
+    ComponentesGradoModule,
+    PeriodosAcademicosModule,
+    DocentesComponentesModule,
   ],
   exports: [
-    InstitucionModule,
-    PoliticaPromocionModule,
-    AnioEscolarModule,
-    GradoModule,
-    SeccionGradoAnioModule,
-    AreaCurricularModule,
-    CompetenciaModule,
-    ComponenteCurricularModule,
-    ComponenteGradoModule,
-    PeriodoAcademicoModule,
-    DocenteComponenteModule,
+    InstitucionesModule,
+    PoliticasPromocionModule,
+    AniosEscolaresModule,
+    GradosModule,
+    SeccionesGradoAnioModule,
+    AreasCurricularesModule,
+    CompetenciasModule,
+    ComponentesCurricularesModule,
+    ComponentesGradoModule,
+    PeriodosAcademicosModule,
+    DocentesComponentesModule,
   ],
 })
 export class EstructuraEscolarModule {}

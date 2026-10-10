@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { AsignacionCursoModule } from './asignacion-curso/asignacion-curso.module.js';
+import { AsignacionesCursoModule } from './asignaciones-curso/asignaciones-curso.module.js';
 import { HorarioModule } from './horario/horario.module.js';
 import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
 
@@ -10,11 +10,11 @@ import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
   imports: [
     AutenticacionModule,
     HorarioModule,
-    AsignacionCursoModule,
+    AsignacionesCursoModule,
   ],
   exports: [
     HorarioModule,
-    AsignacionCursoModule,
+    AsignacionesCursoModule,
   ],
 })
 export class HorariosModule {}
