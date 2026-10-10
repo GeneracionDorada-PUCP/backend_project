@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
+import { validarEntorno } from './common/config/validar-entorno.js';
 import { LoggerService } from './common/logger/logger.service.js';
 import { HttpExceptionFilter } from './common/filtros/http-exception.filter.js';
+import { LoggingInterceptor } from './common/interceptors/logging.interceptor.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { AcademicoModule } from './modules/academico/academico.module.js';
 import { AsistenciaModule } from './modules/asistencia/asistencia.module.js';
@@ -19,7 +21,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validarEntorno }),
     PrismaModule,
     AcademicoModule,
     AsistenciaModule,
@@ -39,6 +41,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       useFactory: (logger: LoggerService) => new HttpExceptionFilter(logger),
       inject: [LoggerService],
     },
+    { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   ],
 })
 export class AppModule {}

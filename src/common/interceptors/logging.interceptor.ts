@@ -1,35 +1,47 @@
 import {
-  Injectable,
-  NestInterceptor,
-  ExecutionContext,
   CallHandler,
+  ExecutionContext,
+  HttpException,
+  HttpStatus,
+  Injectable,
   Logger,
-} from "@nestjs/common";
-import { Observable } from "rxjs";
-import { tap } from "rxjs/operators";
+  NestInterceptor,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { Observable } from 'rxjs';
+import { tap } from 'rxjs/operators';
 
+const CONTEXTO_LOG = 'HTTP';
+
+/**
+ * @description Interceptor global que registra cada petición recibida con su método, ruta,
+ * código de respuesta y tiempo de atención (Estándar de programación 2.1.12).
+ * La ruta se registra sin los parámetros de consulta para no dejar en los logs datos
+ * personales usados como filtro (por ejemplo, un DNI en una búsqueda).
+ */
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
-  private readonly logger = new Logger("HTTP");
+  private readonly logger = new Logger(CONTEXTO_LOG);
 
-  intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
-    const request = context.switchToHttp().getRequest();
-    const { method, url } = request;
-    const startTime = Date.now();
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const http = context.switchToHttp();
+    const request = http.getRequest<Request>();
+    const ruta = request.originalUrl.split('?')[0];
+    const inicio = Date.now();
 
     return next.handle().pipe(
       tap({
         next: () => {
-          const response = context.switchToHttp().getResponse();
-          const statusCode = response.statusCode;
-          const duration = Date.now() - startTime;
-          this.logger.log(`${method} ${url} ${statusCode} - ${duration}ms`);
+          const estado = http.getResponse<Response>().statusCode;
+          this.logger.log(`${request.method} ${ruta} ${estado} - ${Date.now() - inicio}ms`);
         },
-        error: (error) => {
-          const duration = Date.now() - startTime;
-          const status = error.status || 500;
+        error: (error: unknown) => {
+          const estado =
+            error instanceof HttpException ? error.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+          const motivo = error instanceof Error ? error.message : String(error);
           this.logger.error(
-            `${method} ${url} ${status} - ${duration}ms - Error: ${error.message}`,
+            `${request.method} ${ruta} ${estado} - ${Date.now() - inicio}ms - ${motivo}`,
+            undefined,
           );
         },
       }),

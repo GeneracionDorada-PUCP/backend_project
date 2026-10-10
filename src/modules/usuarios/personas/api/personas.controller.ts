@@ -1,24 +1,24 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { PersonasService } from '../aplicacion/personas.service.js';
 import { PersonaEntity } from '../dominio/persona.entity.js';
 import { FilterPersonaDto } from './dto/filter-persona.dto.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 /**
  * @author Claudia Fernanda Chauca Polanco
  * @date 07/10/2026
  * @description Controlador HTTP para la recepcion de peticiones y consulta del recurso personas.
- * Protegido con JwtAuthGuard: cualquier usuario con sesión activa puede consultar el directorio de personas.
+ * El directorio expone DNI, correo y teléfono, por eso solo lo consulta el personal del colegio
+ * (director, administrador, docente y tutor); estudiantes y apoderados reciben 403.
  */
 @ApiTags('personas')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE, Rol.TUTOR)
 @Controller('/personas')
 export class PersonasController {
   constructor(private readonly personasService: PersonasService) {}
@@ -36,9 +36,11 @@ export class PersonasController {
     status: 401,
     description: 'No autenticado o token inválido',
   })
-  async listarPersonas(
-    @Query() filtro: FilterPersonaDto,
-  ): Promise<PersonaEntity[]> {
+  @ApiResponse({
+    status: 403,
+    description: 'El rol del usuario no permite consultar el directorio',
+  })
+  async listarPersonas(@Query() filtro: FilterPersonaDto): Promise<PersonaEntity[]> {
     return await this.personasService.listarPersonas(filtro);
   }
 }
