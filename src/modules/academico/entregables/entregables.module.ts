@@ -1,0 +1,13 @@
+import { Module } from '@nestjs/common';
+import { EntregablesController } from './api/entregables.controller.js';
+import { EntregablesService } from './aplicacion/entregables.service.js';
+
+/**
+ * @description Módulo de entregable que gestiona las tareas, evaluaciones y actividades académicas
+ */
+@Module({
+  controllers: [EntregablesController],
+  providers: [EntregablesService],
+  exports: [EntregablesService],
+})
+export class EntregablesModule {}
