@@ -4,15 +4,15 @@ import { APP_FILTER } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
 import { LoggerService } from './common/logger/logger.service.js';
 import { HttpExceptionFilter } from './common/filtros/http-exception.filter.js';
-import { PrismaModule } from './infrastructure/prisma/prisma.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
 import { AcademicoModule } from './modules/academico/academico.module.js';
+import { AsistenciaModule } from './modules/asistencia/asistencia.module.js';
+import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
 import { AutenticacionModule } from './modules/autenticacion/autenticacion.module.js';
 import { EstructuraEscolarModule } from './modules/estructura-escolar/estructura-escolar.module.js';
-import { EvaluacionModule } from './modules/evaluacion/evaluacion.module.js';
-import { FinanzasModule } from './modules/finanzas/finanzas.module.js';
+import { FinancieroModule } from './modules/financiero/financiero.module.js';
 import { HorariosModule } from './modules/horarios/horarios.module.js';
 import { MatriculaModule } from './modules/matricula/matricula.module.js';
-import { OperacionModule } from './modules/operacion/operacion.module.js';
 import { UsuariosModule } from './modules/usuarios/usuarios.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -22,13 +22,13 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     AcademicoModule,
+    AsistenciaModule,
+    AuditoriaModule,
     AutenticacionModule,
     EstructuraEscolarModule,
-    EvaluacionModule,
-    FinanzasModule,
+    FinancieroModule,
     HorariosModule,
     MatriculaModule,
-    OperacionModule,
     UsuariosModule,
   ],
   controllers: [],

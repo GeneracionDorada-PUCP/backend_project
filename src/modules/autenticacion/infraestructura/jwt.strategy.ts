@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { estado_cuenta } from '@prisma/client';
-import { PrismaService } from '../../../infrastructure/prisma/prisma.service.js';
+import { PrismaService } from '../../../prisma/prisma.service.js';
 import {
   JwtPayload,
   UsuarioAutenticado,

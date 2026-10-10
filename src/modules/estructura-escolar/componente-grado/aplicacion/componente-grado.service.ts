@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../infrastructure/prisma/prisma.service.js';
+import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { ComponenteGradoEntity } from '../dominio/componente-grado.entity.js';
 import {
   DatosRegistroComponenteGrado,

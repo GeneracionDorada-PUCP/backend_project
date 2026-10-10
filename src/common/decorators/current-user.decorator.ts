@@ -1,5 +1,5 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
-import { UsuarioAutenticado } from '../../dominio/autenticacion.types.js';
+import type { UsuarioAutenticado } from '../types/usuario-autenticado.js';
 
 export type { UsuarioAutenticado };
 

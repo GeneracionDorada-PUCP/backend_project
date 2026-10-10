@@ -5,8 +5,8 @@ import { PassportModule } from '@nestjs/passport';
 import { AutenticacionController } from './api/autenticacion.controller.js';
 import { AutenticacionService } from './aplicacion/autenticacion.service.js';
 import { JwtStrategy } from './infraestructura/jwt.strategy.js';
-import { JwtAuthGuard } from './infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from './infraestructura/roles.guard.js';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../common/guards/roles.guard.js';
 
 /**
  * @description Módulo transversal de autenticación (login con JWT, protección de endpoints y RBAC)

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../infrastructure/prisma/prisma.service.js';
+import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
 import {
   DatosRegistroEntregable,
@@ -338,7 +338,7 @@ export class EntregableService {
    * Realiza borrado lógico (soft delete) del entregable
    */
   async remove(id: string): Promise<EntregableEntity> {
-    const existing = await this.findOne(id);
+    await this.findOne(id);
 
     const evidenciaCount = await this.prisma.evidencia.count({
       where: { entregable_id: id },

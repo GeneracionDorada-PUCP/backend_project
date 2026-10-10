@@ -21,11 +21,11 @@ import type {
   LoginResponse,
   UsuarioAutenticado,
 } from '../dominio/autenticacion.types.js';
-import { JwtAuthGuard } from '../infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../infraestructura/roles.guard.js';
-import { CurrentUser } from './decorators/current-user.decorator.js';
-import { Roles } from './decorators/roles.decorator.js';
-import { Rol } from '../dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../common/guards/roles.guard.js';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import { Roles } from '../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../common/constants/roles.constants.js';
 
 @ApiTags('autenticacion')
 @Controller('auth')

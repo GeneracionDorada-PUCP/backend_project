@@ -21,10 +21,10 @@ import { EstudiantesService } from '../aplicacion/estudiantes.service.js';
 import { CreateEstudianteDto } from './dto/create-estudiante.dto.js';
 import { UpdateEstudianteDto } from './dto/update-estudiante.dto.js';
 import { EstudianteEntity } from '../dominio/estudiante.entity.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
-import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
-import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 /**
  * @description Controlador HTTP para la gestión del recurso estudiantes.

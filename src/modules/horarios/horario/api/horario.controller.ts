@@ -23,10 +23,10 @@ import { CreateHorarioDto } from './dto/create-horario.dto.js';
 import { UpdateHorarioDto } from './dto/update-horario.dto.js';
 import { HorarioEntity } from '../dominio/horario.entity.js';
 import { estado_horario } from '../dominio/horario.types.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
-import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
-import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 @ApiTags('horario')
 @ApiBearerAuth()

@@ -10,7 +10,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { estado_cuenta } from '@prisma/client';
 import bcrypt from 'bcrypt';
-import { PrismaService } from '../../../infrastructure/prisma/prisma.service.js';
+import { PrismaService } from '../../../prisma/prisma.service.js';
 import { PrismaCuentaUsuarioWithRelations } from '../dominio/entities/cuenta-usuario.entity.js';
 import {
   BCRYPT_ROUNDS,
@@ -22,7 +22,7 @@ import {
   UsuarioAutenticado,
 } from '../dominio/autenticacion.types.js';
 import { GenerarCredencialesApoderadoDto } from '../api/dto/generar-credenciales-apoderado.dto.js';
-import { Rol } from '../dominio/roles.constants.js';
+import { Rol } from '../../../common/constants/roles.constants.js';
 
 /** Mensaje genérico: no revela si falló el correo o la contraseña */
 const MENSAJE_CREDENCIALES = 'Credenciales incorrectas';

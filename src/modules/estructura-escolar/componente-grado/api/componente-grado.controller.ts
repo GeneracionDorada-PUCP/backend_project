@@ -22,10 +22,10 @@ import { ComponenteGradoService } from '../aplicacion/componente-grado.service.j
 import { CreateComponenteGradoDto } from './dto/create-componente-grado.dto.js';
 import { UpdateComponenteGradoDto } from './dto/update-componente-grado.dto.js';
 import { ComponenteGradoEntity } from '../dominio/componente-grado.entity.js';
-import { JwtAuthGuard } from '../../../autenticacion/infraestructura/jwt-auth.guard.js';
-import { RolesGuard } from '../../../autenticacion/infraestructura/roles.guard.js';
-import { Roles } from '../../../autenticacion/api/decorators/roles.decorator.js';
-import { Rol } from '../../../autenticacion/dominio/roles.constants.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 @ApiTags('componente-grado')
 @ApiBearerAuth()
