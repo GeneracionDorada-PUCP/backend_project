@@ -1,7 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { AreaCurricularEntity } from '../dominio/area-curricular.entity.js';
@@ -75,10 +72,7 @@ export class AreasCurricularesService {
   /**
    * Actualiza los datos de un área curricular
    */
-  async update(
-    id: string,
-    datos: DatosActualizacionAreaCurricular,
-  ): Promise<AreaCurricularEntity> {
+  async update(id: string, datos: DatosActualizacionAreaCurricular): Promise<AreaCurricularEntity> {
     const existing = await this.prisma.area_curricular.findFirst({
       where: {
         id,
@@ -90,9 +84,15 @@ export class AreasCurricularesService {
     }
 
     const data: Prisma.area_curricularUpdateInput = {};
-    if (datos.nombre !== undefined) data.nombre = datos.nombre;
-    if (datos.descripcion !== undefined) data.descripcion = datos.descripcion;
-    if (datos.vigencia !== undefined) data.vigencia = datos.vigencia;
+    if (datos.nombre !== undefined) {
+      data.nombre = datos.nombre;
+    }
+    if (datos.descripcion !== undefined) {
+      data.descripcion = datos.descripcion;
+    }
+    if (datos.vigencia !== undefined) {
+      data.vigencia = datos.vigencia;
+    }
 
     const updated = await this.prisma.area_curricular.update({
       where: { id },

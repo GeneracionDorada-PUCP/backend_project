@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
@@ -44,9 +40,7 @@ export class EstudiantesService {
       where: { dni: dto.dni },
     });
     if (personaExistente) {
-      throw new ConflictException(
-        `Ya existe una persona registrada con el DNI '${dto.dni}'`,
-      );
+      throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
     }
 
     // 2. Validar que el código de estudiante no exista
@@ -65,9 +59,7 @@ export class EstudiantesService {
         where: { id: dto.apoderadoId },
       });
       if (!apoderadoExistente) {
-        throw new NotFoundException(
-          `El apoderado con ID '${dto.apoderadoId}' no existe`,
-        );
+        throw new NotFoundException(`El apoderado con ID '${dto.apoderadoId}' no existe`);
       }
     }
 
@@ -117,11 +109,7 @@ export class EstudiantesService {
   async findAll(filtro?: FiltroEstudiante): Promise<EstudianteEntity[]> {
     const where: Prisma.estudianteWhereInput = {
       fecha_eliminacion:
-        filtro?.activo !== undefined
-          ? filtro.activo
-            ? null
-            : { not: null }
-          : null,
+        filtro?.activo !== undefined ? (filtro.activo ? null : { not: null }) : null,
     };
 
     if (filtro?.buscar && filtro.buscar.trim().length > 0) {
@@ -167,17 +155,11 @@ export class EstudiantesService {
   /**
    * Actualiza los datos de un estudiante
    */
-  async update(
-    id: string,
-    dto: DatosActualizacionEstudiante,
-  ): Promise<EstudianteEntity> {
+  async update(id: string, dto: DatosActualizacionEstudiante): Promise<EstudianteEntity> {
     const estudianteActual = await this.findOne(id);
 
     // Validar código si cambia
-    if (
-      dto.codigoEstudiante &&
-      dto.codigoEstudiante !== estudianteActual.codigoEstudiante
-    ) {
+    if (dto.codigoEstudiante && dto.codigoEstudiante !== estudianteActual.codigoEstudiante) {
       const codigoDuplicado = await this.prisma.estudiante.findFirst({
         where: { codigo_estudiante: dto.codigoEstudiante },
       });
@@ -194,9 +176,7 @@ export class EstudiantesService {
         where: { dni: dto.dni },
       });
       if (personaDuplicada) {
-        throw new ConflictException(
-          `Ya existe una persona registrada con el DNI '${dto.dni}'`,
-        );
+        throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
       }
     }
 
@@ -206,29 +186,39 @@ export class EstudiantesService {
         where: { id: dto.apoderadoId },
       });
       if (!apoderadoExistente) {
-        throw new NotFoundException(
-          `El apoderado con ID '${dto.apoderadoId}' no existe`,
-        );
+        throw new NotFoundException(`El apoderado con ID '${dto.apoderadoId}' no existe`);
       }
     }
 
     await this.prisma.$transaction(async (tx) => {
       const personaUpdateData: Prisma.personaUpdateInput = {};
-      if (dto.nombres !== undefined) personaUpdateData.nombres = dto.nombres.trim();
-      if (dto.apellidoPaterno !== undefined)
+      if (dto.nombres !== undefined) {
+        personaUpdateData.nombres = dto.nombres.trim();
+      }
+      if (dto.apellidoPaterno !== undefined) {
         personaUpdateData.apellido_paterno = dto.apellidoPaterno.trim();
-      if (dto.apellidoMaterno !== undefined)
+      }
+      if (dto.apellidoMaterno !== undefined) {
         personaUpdateData.apellido_materno = dto.apellidoMaterno?.trim() ?? null;
-      if (dto.dni !== undefined) personaUpdateData.dni = dto.dni.trim();
-      if (dto.fechaNacimiento !== undefined)
+      }
+      if (dto.dni !== undefined) {
+        personaUpdateData.dni = dto.dni.trim();
+      }
+      if (dto.fechaNacimiento !== undefined) {
         personaUpdateData.fecha_nacimiento = dto.fechaNacimiento;
-      if (dto.genero !== undefined) personaUpdateData.genero = dto.genero.trim();
-      if (dto.direccion !== undefined)
+      }
+      if (dto.genero !== undefined) {
+        personaUpdateData.genero = dto.genero.trim();
+      }
+      if (dto.direccion !== undefined) {
         personaUpdateData.direccion = dto.direccion?.trim() ?? null;
-      if (dto.telefono !== undefined)
+      }
+      if (dto.telefono !== undefined) {
         personaUpdateData.telefono = dto.telefono?.trim() ?? null;
-      if (dto.correo !== undefined)
+      }
+      if (dto.correo !== undefined) {
         personaUpdateData.correo = dto.correo?.trim().toLowerCase() ?? null;
+      }
 
       if (Object.keys(personaUpdateData).length > 0) {
         await tx.persona.update({
@@ -238,8 +228,9 @@ export class EstudiantesService {
       }
 
       const estudianteUpdateData: Prisma.estudianteUpdateInput = {};
-      if (dto.codigoEstudiante !== undefined)
+      if (dto.codigoEstudiante !== undefined) {
         estudianteUpdateData.codigo_estudiante = dto.codigoEstudiante.trim();
+      }
 
       if (Object.keys(estudianteUpdateData).length > 0) {
         await tx.estudiante.update({

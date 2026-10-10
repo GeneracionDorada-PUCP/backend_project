@@ -21,9 +21,7 @@ export class PoliticasPromocionService {
   /**
    * Crea una nueva política de promoción verificando que la fecha de fin no sea anterior a la de inicio
    */
-  async create(
-    datos: DatosRegistroPoliticaPromocion,
-  ): Promise<PoliticaPromocionEntity> {
+  async create(datos: DatosRegistroPoliticaPromocion): Promise<PoliticaPromocionEntity> {
     const inicio = new Date(datos.fechaVigenciaInicio);
     const fin = datos.fechaVigenciaFin ? new Date(datos.fechaVigenciaFin) : null;
 
@@ -47,9 +45,7 @@ export class PoliticasPromocionService {
       return PoliticaPromocionEntity.fromPrisma(record);
     } catch (error: any) {
       if (error?.code === 'P2002') {
-        throw new ConflictException(
-          'Ya existe una política de promoción con estos datos únicos',
-        );
+        throw new ConflictException('Ya existe una política de promoción con estos datos únicos');
       }
       throw error;
     }
@@ -58,9 +54,7 @@ export class PoliticasPromocionService {
   /**
    * Obtiene la lista de políticas de promoción según filtros opcionales
    */
-  async findAll(
-    filtro?: FiltroPoliticaPromocion,
-  ): Promise<PoliticaPromocionEntity[]> {
+  async findAll(filtro?: FiltroPoliticaPromocion): Promise<PoliticaPromocionEntity[]> {
     const where: Prisma.politica_promocionWhereInput = {};
 
     if (filtro?.estado) {
@@ -86,9 +80,7 @@ export class PoliticasPromocionService {
       where: { id },
     });
     if (!record) {
-      throw new NotFoundException(
-        `Política de promoción con id '${id}' no encontrada`,
-      );
+      throw new NotFoundException(`Política de promoción con id '${id}' no encontrada`);
     }
     return PoliticaPromocionEntity.fromPrisma(record);
   }
@@ -104,9 +96,7 @@ export class PoliticasPromocionService {
       where: { id },
     });
     if (!existing) {
-      throw new NotFoundException(
-        `Política de promoción con id '${id}' no encontrada`,
-      );
+      throw new NotFoundException(`Política de promoción con id '${id}' no encontrada`);
     }
 
     const fechaInicioEfectiva =
@@ -128,8 +118,12 @@ export class PoliticasPromocionService {
     }
 
     const data: Prisma.politica_promocionUpdateInput = {};
-    if (datos.nombre !== undefined) data.nombre = datos.nombre;
-    if (datos.version !== undefined) data.version = datos.version;
+    if (datos.nombre !== undefined) {
+      data.nombre = datos.nombre;
+    }
+    if (datos.version !== undefined) {
+      data.version = datos.version;
+    }
     if (datos.fechaVigenciaInicio !== undefined) {
       data.fecha_vigencia_inicio = fechaInicioEfectiva;
     }
@@ -151,9 +145,7 @@ export class PoliticasPromocionService {
       return PoliticaPromocionEntity.fromPrisma(updated);
     } catch (error: any) {
       if (error?.code === 'P2002') {
-        throw new ConflictException(
-          'Conflicto de unicidad al actualizar la política de promoción',
-        );
+        throw new ConflictException('Conflicto de unicidad al actualizar la política de promoción');
       }
       throw error;
     }
@@ -167,9 +159,7 @@ export class PoliticasPromocionService {
       where: { id },
     });
     if (!existing) {
-      throw new NotFoundException(
-        `Política de promoción con id '${id}' no encontrada`,
-      );
+      throw new NotFoundException(`Política de promoción con id '${id}' no encontrada`);
     }
 
     const updated = await this.prisma.politica_promocion.update({

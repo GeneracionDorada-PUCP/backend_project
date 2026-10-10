@@ -10,14 +10,17 @@ import { FiltroDocente } from '../../dominio/docente.types.js';
  */
 export class FilterDocenteDto implements FiltroDocente {
   @ApiPropertyOptional({
-    description:
-      'Filtro por estado de actividad del docente (true: activo, false: inactivo)',
+    description: 'Filtro por estado de actividad del docente (true: activo, false: inactivo)',
     example: true,
   })
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
+    if (value === 'true' || value === true) {
+      return true;
+    }
+    if (value === 'false' || value === false) {
+      return false;
+    }
     return value;
   })
   @IsBoolean({ message: 'El campo activo debe ser un valor booleano' })

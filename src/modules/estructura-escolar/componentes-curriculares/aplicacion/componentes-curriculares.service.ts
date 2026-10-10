@@ -28,9 +28,7 @@ export class ComponentesCurricularesService {
       },
     });
     if (!area) {
-      throw new BadRequestException(
-        `Área curricular con id '${id}' no existe o ha sido eliminada`,
-      );
+      throw new BadRequestException(`Área curricular con id '${id}' no existe o ha sido eliminada`);
     }
   }
 
@@ -39,30 +37,22 @@ export class ComponentesCurricularesService {
    */
   private validateHoras(horas: number): void {
     if (horas <= 0) {
-      throw new BadRequestException(
-        'El número de horas semanales debe ser mayor a 0',
-      );
+      throw new BadRequestException('El número de horas semanales debe ser mayor a 0');
     }
   }
 
   /**
    * Registra un nuevo componente curricular
    */
-  async create(
-    datos: DatosRegistroComponenteCurricular,
-  ): Promise<ComponenteCurricularEntity> {
+  async create(datos: DatosRegistroComponenteCurricular): Promise<ComponenteCurricularEntity> {
     const areaId = datos.areaCurricularId ?? datos.area_curricular_id;
     if (!areaId) {
-      throw new BadRequestException(
-        'El identificador del área curricular es obligatorio',
-      );
+      throw new BadRequestException('El identificador del área curricular es obligatorio');
     }
 
     const horas = datos.horasSemanas ?? datos.horas_semanas;
     if (horas === undefined || horas === null) {
-      throw new BadRequestException(
-        'El número de horas semanales es obligatorio',
-      );
+      throw new BadRequestException('El número de horas semanales es obligatorio');
     }
     this.validateHoras(horas);
 
@@ -87,9 +77,7 @@ export class ComponentesCurricularesService {
   /**
    * Obtiene la lista de componentes curriculares según filtros opcionales
    */
-  async findAll(
-    filtro?: FiltroComponenteCurricular,
-  ): Promise<ComponenteCurricularEntity[]> {
+  async findAll(filtro?: FiltroComponenteCurricular): Promise<ComponenteCurricularEntity[]> {
     const where: Prisma.componente_curricularWhereInput = {};
 
     if (filtro?.areaCurricularId) {
@@ -113,9 +101,7 @@ export class ComponentesCurricularesService {
       orderBy: [{ codigo: 'asc' }, { nombre: 'asc' }],
     });
 
-    return records.map((record) =>
-      ComponenteCurricularEntity.fromPrisma(record),
-    );
+    return records.map((record) => ComponenteCurricularEntity.fromPrisma(record));
   }
 
   /**
@@ -130,9 +116,7 @@ export class ComponentesCurricularesService {
     });
 
     if (!record) {
-      throw new NotFoundException(
-        `Componente curricular con id '${id}' no encontrado`,
-      );
+      throw new NotFoundException(`Componente curricular con id '${id}' no encontrado`);
     }
 
     return ComponenteCurricularEntity.fromPrisma(record);
@@ -150,9 +134,7 @@ export class ComponentesCurricularesService {
     });
 
     if (!existing) {
-      throw new NotFoundException(
-        `Componente curricular con id '${id}' no encontrado`,
-      );
+      throw new NotFoundException(`Componente curricular con id '${id}' no encontrado`);
     }
 
     const areaId = datos.areaCurricularId ?? datos.area_curricular_id;
@@ -169,10 +151,18 @@ export class ComponentesCurricularesService {
     if (areaId) {
       data.area_curricular = { connect: { id: areaId } };
     }
-    if (datos.nombre !== undefined) data.nombre = datos.nombre;
-    if (datos.codigo !== undefined) data.codigo = datos.codigo;
-    if (horas !== undefined) data.horas_semanas = horas;
-    if (datos.descripcion !== undefined) data.descripcion = datos.descripcion;
+    if (datos.nombre !== undefined) {
+      data.nombre = datos.nombre;
+    }
+    if (datos.codigo !== undefined) {
+      data.codigo = datos.codigo;
+    }
+    if (horas !== undefined) {
+      data.horas_semanas = horas;
+    }
+    if (datos.descripcion !== undefined) {
+      data.descripcion = datos.descripcion;
+    }
 
     const updated = await this.prisma.componente_curricular.update({
       where: { id },
@@ -197,23 +187,20 @@ export class ComponentesCurricularesService {
     });
 
     if (!existing) {
-      throw new NotFoundException(
-        `Componente curricular con id '${id}' no encontrado`,
-      );
+      throw new NotFoundException(`Componente curricular con id '${id}' no encontrado`);
     }
 
-    const [docentesCount, gradosCount, asignacionesCount] =
-      await Promise.all([
-        this.prisma.docente_componente.count({
-          where: { componente_curricular_id: id },
-        }),
-        this.prisma.componente_grado.count({
-          where: { componente_curricular_id: id },
-        }),
-        this.prisma.asignacion_curso.count({
-          where: { componente_curricular_id: id },
-        }),
-      ]);
+    const [docentesCount, gradosCount, asignacionesCount] = await Promise.all([
+      this.prisma.docente_componente.count({
+        where: { componente_curricular_id: id },
+      }),
+      this.prisma.componente_grado.count({
+        where: { componente_curricular_id: id },
+      }),
+      this.prisma.asignacion_curso.count({
+        where: { componente_curricular_id: id },
+      }),
+    ]);
 
     if (docentesCount > 0) {
       throw new ConflictException(

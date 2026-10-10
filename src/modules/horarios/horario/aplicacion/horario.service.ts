@@ -26,9 +26,7 @@ export class HorarioService {
       where: { id },
     });
     if (!seccion) {
-      throw new NotFoundException(
-        `Sección grado año con id '${id}' no existe`,
-      );
+      throw new NotFoundException(`Sección grado año con id '${id}' no existe`);
     }
   }
 
@@ -36,14 +34,14 @@ export class HorarioService {
    * Verifica la existencia de la cuenta de usuario aprobador
    */
   private async ensureAprobadorExists(id?: string | null): Promise<void> {
-    if (!id) return;
+    if (!id) {
+      return;
+    }
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
       where: { id },
     });
     if (!cuenta) {
-      throw new NotFoundException(
-        `Cuenta de usuario con id '${id}' no existe`,
-      );
+      throw new NotFoundException(`Cuenta de usuario con id '${id}' no existe`);
     }
   }
 
@@ -56,15 +54,11 @@ export class HorarioService {
   ): void {
     if (estado === estado_horario.PUBLICADO) {
       if (!fechaPublicacion) {
-        throw new BadRequestException(
-          'fecha_publicacion es requerida cuando estado = PUBLICADO',
-        );
+        throw new BadRequestException('fecha_publicacion es requerida cuando estado = PUBLICADO');
       }
     } else if (estado === estado_horario.BORRADOR) {
       if (fechaPublicacion) {
-        throw new BadRequestException(
-          'fecha_publicacion debe ser null cuando estado = BORRADOR',
-        );
+        throw new BadRequestException('fecha_publicacion debe ser null cuando estado = BORRADOR');
       }
     }
   }
@@ -73,22 +67,15 @@ export class HorarioService {
    * Registra un nuevo horario escolar
    */
   async create(datos: DatosRegistroHorario): Promise<HorarioEntity> {
-    const seccionId =
-      datos.seccionGradoAnioId ?? datos.seccion_grado_anio_id;
+    const seccionId = datos.seccionGradoAnioId ?? datos.seccion_grado_anio_id;
     const aprobadoPorId =
-      datos.aprobadoPorId !== undefined
-        ? datos.aprobadoPorId
-        : datos.aprobado_por_id;
+      datos.aprobadoPorId !== undefined ? datos.aprobadoPorId : datos.aprobado_por_id;
     const estado = datos.estado ?? estado_horario.BORRADOR;
     let fechaPublicacion =
-      datos.fechaPublicacion !== undefined
-        ? datos.fechaPublicacion
-        : datos.fecha_publicacion;
+      datos.fechaPublicacion !== undefined ? datos.fechaPublicacion : datos.fecha_publicacion;
 
     if (!seccionId) {
-      throw new BadRequestException(
-        'El ID de la sección grado año es obligatorio',
-      );
+      throw new BadRequestException('El ID de la sección grado año es obligatorio');
     }
 
     if (estado === estado_horario.PUBLICADO && !fechaPublicacion) {
@@ -105,9 +92,7 @@ export class HorarioService {
           seccion_grado_anio_id: seccionId,
           aprobado_por_id: aprobadoPorId,
           estado,
-          fecha_publicacion: fechaPublicacion
-            ? new Date(fechaPublicacion)
-            : null,
+          fecha_publicacion: fechaPublicacion ? new Date(fechaPublicacion) : null,
         },
         include: {
           seccion_grado_anio: true,
@@ -116,13 +101,8 @@ export class HorarioService {
 
       return HorarioEntity.fromPrisma(record);
     } catch (err: any) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          'Ya existe un horario registrado para la sección indicada',
-        );
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException('Ya existe un horario registrado para la sección indicada');
       }
       throw err;
     }
@@ -181,9 +161,7 @@ export class HorarioService {
     });
 
     if (!record) {
-      throw new NotFoundException(
-        `Horario para la sección con id '${seccionId}' no encontrado`,
-      );
+      throw new NotFoundException(`Horario para la sección con id '${seccionId}' no encontrado`);
     }
 
     return HorarioEntity.fromPrisma(record);
@@ -192,21 +170,15 @@ export class HorarioService {
   /**
    * Actualiza los datos de un horario escolar existente
    */
-  async update(
-    id: string,
-    datos: DatosActualizacionHorario,
-  ): Promise<HorarioEntity> {
+  async update(id: string, datos: DatosActualizacionHorario): Promise<HorarioEntity> {
     const existing = await this.prisma.horario.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException(`Horario con id '${id}' no encontrado`);
     }
 
-    const seccionId =
-      datos.seccionGradoAnioId ?? datos.seccion_grado_anio_id;
+    const seccionId = datos.seccionGradoAnioId ?? datos.seccion_grado_anio_id;
     const aprobadoPorId =
-      datos.aprobadoPorId !== undefined
-        ? datos.aprobadoPorId
-        : datos.aprobado_por_id;
+      datos.aprobadoPorId !== undefined ? datos.aprobadoPorId : datos.aprobado_por_id;
     const estado = datos.estado ?? existing.estado;
     const fechaPublicacion =
       datos.fechaPublicacion !== undefined
@@ -231,9 +203,7 @@ export class HorarioService {
           seccion_grado_anio_id: seccionId,
           aprobado_por_id: aprobadoPorId,
           estado,
-          fecha_publicacion: fechaPublicacion
-            ? new Date(fechaPublicacion)
-            : null,
+          fecha_publicacion: fechaPublicacion ? new Date(fechaPublicacion) : null,
         },
         include: {
           seccion_grado_anio: true,
@@ -242,10 +212,7 @@ export class HorarioService {
 
       return HorarioEntity.fromPrisma(record);
     } catch (err: any) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === 'P2002'
-      ) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         throw new ConflictException(
           'Violación de restricción única: la sección ya tiene un horario asignado',
         );
