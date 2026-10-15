@@ -26,7 +26,12 @@ import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
+import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 
+/**
+ * @description Endpoints de componentes curriculares (AC-H22). El Director registra los cursos
+ * propios de la institución; el catálogo de áreas y competencias del MINEDU no se modifica aquí.
+ */
 @ApiTags('componente-curricular')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -38,6 +43,7 @@ export class ComponentesCurricularesController {
 
   @Post()
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @Auditar('CREAR_COMPONENTE_CURRICULAR', 'componente_curricular')
   @ApiOperation({ summary: 'Registrar un nuevo componente curricular' })
   @ApiResponse({
     status: 201,
@@ -46,7 +52,11 @@ export class ComponentesCurricularesController {
   })
   @ApiResponse({
     status: 400,
-    description: 'Datos inválidos o área curricular inexistente',
+    description: 'Datos inválidos, área curricular o grados inexistentes',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'El código interno ya está registrado',
   })
   create(
     @Body() createDto: CreateComponenteCurricularDto,
@@ -62,6 +72,11 @@ export class ComponentesCurricularesController {
     description: 'Filtrar por ID del área curricular (UUID)',
   })
   @ApiQuery({
+    name: 'gradoId',
+    required: false,
+    description: 'Filtrar por ID del grado en el que se aplica (UUID)',
+  })
+  @ApiQuery({
     name: 'buscar',
     required: false,
     description: 'Búsqueda por nombre, código o descripción',
@@ -73,10 +88,12 @@ export class ComponentesCurricularesController {
   })
   findAll(
     @Query('areaCurricularId') areaCurricularId?: string,
+    @Query('gradoId') gradoId?: string,
     @Query('buscar') buscar?: string,
   ): Promise<ComponenteCurricularEntity[]> {
     return this.componenteCurricularService.findAll({
       areaCurricularId,
+      gradoId,
       buscar,
     });
   }
@@ -101,6 +118,7 @@ export class ComponentesCurricularesController {
 
   @Patch(':id')
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @Auditar('ACTUALIZAR_COMPONENTE_CURRICULAR', 'componente_curricular')
   @ApiOperation({ summary: 'Actualizar un componente curricular' })
   @ApiParam({ name: 'id', description: 'ID del componente curricular (UUID)' })
   @ApiResponse({
@@ -110,11 +128,15 @@ export class ComponentesCurricularesController {
   })
   @ApiResponse({
     status: 400,
-    description: 'Datos inválidos o área curricular inexistente',
+    description: 'Datos inválidos, área curricular o grados inexistentes',
   })
   @ApiResponse({
     status: 404,
     description: 'Componente curricular no encontrado',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'El código interno ya está registrado en otro componente',
   })
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -125,6 +147,7 @@ export class ComponentesCurricularesController {
 
   @Delete(':id')
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @Auditar('ELIMINAR_COMPONENTE_CURRICULAR', 'componente_curricular')
   @ApiOperation({ summary: 'Eliminar físicamente un componente curricular' })
   @ApiParam({ name: 'id', description: 'ID del componente curricular (UUID)' })
   @ApiResponse({

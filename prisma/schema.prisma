@@ -113,12 +113,12 @@ model competencia {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model componente_curricular {
   id                 String               @id(map: "pk_componente_curricular") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  area_curricular_id String               @db.Uuid
-  horas_semanas      Int
+  area_curricular_id String?              @db.Uuid
+  horas_semanas      Int?
   descripcion        String?
   nombre             String               @db.VarChar(100)
-  codigo             String               @db.VarChar(30)
-  area_curricular    area_curricular      @relation(fields: [area_curricular_id], references: [id], onUpdate: NoAction, map: "fk_componente_curricular_area_curricular")
+  codigo             String               @unique(map: "uq_componente_curricular_codigo") @db.VarChar(30)
+  area_curricular    area_curricular?     @relation(fields: [area_curricular_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_componente_curricular_area_curricular")
   componente_grado   componente_grado[]
   docente_componente docente_componente[]
 
