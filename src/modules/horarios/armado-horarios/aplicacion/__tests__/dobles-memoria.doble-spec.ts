@@ -1,0 +1,168 @@
+import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
+import { Horario } from '../../dominio/modelo/horario.js';
+import { Jornada } from '../../dominio/modelo/jornada.js';
+import { ConsultaDocentes } from '../../dominio/puertos/consulta-docentes.js';
+import { ConsultaEstructura } from '../../dominio/puertos/consulta-estructura.js';
+import { ConsultaJornada } from '../../dominio/puertos/consulta-jornada.js';
+import { ConsultaOcupacionDocente } from '../../dominio/puertos/consulta-ocupacion-docente.js';
+import { RepositorioHorario } from '../../dominio/puertos/repositorio-horario.js';
+import type { DocenteResumen, SeccionResumen } from '../../dominio/tipos/consultas.types.js';
+import type { CursoDelGrado, OcupacionDocente } from '../../dominio/tipos/horario.types.js';
+import { AprobacionHorarioService } from '../aprobacion-horario.service.js';
+import { ArmadoHorarioService } from '../armado-horario.service.js';
+import { ConsultaHorarioService } from '../consulta-horario.service.js';
+import { ContextoHorarioService } from '../contexto-horario.service.js';
+
+/**
+ * Dobles en memoria de los puertos, usados solo por las pruebas de la capa de aplicación.
+ */
+
+export class RepositorioHorarioMemoria extends RepositorioHorario {
+  readonly horarios = new Map<string, Horario>();
+  guardados = 0;
+
+  buscarPorSeccion(seccionId: string): Promise<Horario | null> {
+    return Promise.resolve(this.horarios.get(seccionId) ?? null);
+  }
+
+  crear(seccionId: string): Promise<Horario> {
+    const horario = new Horario({ id: `h-${seccionId}`, seccionId });
+    this.horarios.set(seccionId, horario);
+    return Promise.resolve(horario);
+  }
+
+  guardar(horario: Horario): Promise<void> {
+    this.horarios.set(horario.seccionId, horario);
+    this.guardados += 1;
+    return Promise.resolve();
+  }
+
+  estadosPorSecciones(seccionIds: readonly string[]): Promise<ReadonlyMap<string, EstadoHorario>> {
+    const estados = new Map<string, EstadoHorario>();
+    for (const seccionId of seccionIds) {
+      const horario = this.horarios.get(seccionId);
+      if (horario) {
+        estados.set(seccionId, horario.estado);
+      }
+    }
+    return Promise.resolve(estados);
+  }
+}
+
+export class ConsultaJornadaMemoria extends ConsultaJornada {
+  readonly jornadas = new Map<string, Jornada>();
+
+  obtenerPorAnio(anioEscolarId: string): Promise<Jornada | null> {
+    return Promise.resolve(this.jornadas.get(anioEscolarId) ?? null);
+  }
+}
+
+export class ConsultaOcupacionDocenteMemoria extends ConsultaOcupacionDocente {
+  ocupaciones: OcupacionDocente[] = [];
+
+  deDocentes(
+    docenteIds: readonly string[],
+    _anioEscolarId: string,
+    excluirSeccionId: string,
+  ): Promise<OcupacionDocente[]> {
+    return Promise.resolve(
+      this.ocupaciones.filter(
+        (ocupacion) =>
+          docenteIds.includes(ocupacion.docenteId) && ocupacion.seccionId !== excluirSeccionId,
+      ),
+    );
+  }
+}
+
+export class ConsultaEstructuraMemoria extends ConsultaEstructura {
+  secciones: SeccionResumen[] = [];
+  readonly cursos = new Map<string, CursoDelGrado[]>();
+
+  obtenerSeccion(seccionId: string): Promise<SeccionResumen | null> {
+    return Promise.resolve(this.secciones.find((s) => s.id === seccionId) ?? null);
+  }
+
+  listarSecciones(anioEscolarId: string, gradoId?: string): Promise<SeccionResumen[]> {
+    return Promise.resolve(
+      this.secciones.filter(
+        (s) => s.anioEscolarId === anioEscolarId && (!gradoId || s.gradoId === gradoId),
+      ),
+    );
+  }
+
+  cursosDelGrado(gradoId: string): Promise<CursoDelGrado[]> {
+    return Promise.resolve(this.cursos.get(gradoId) ?? []);
+  }
+}
+
+export class ConsultaDocentesMemoria extends ConsultaDocentes {
+  readonly todos: DocenteResumen[] = [];
+  readonly habilitados = new Map<string, DocenteResumen[]>();
+
+  habilitadosPara(componenteId: string): Promise<DocenteResumen[]> {
+    return Promise.resolve(this.habilitados.get(componenteId) ?? []);
+  }
+
+  resumenes(docenteIds: readonly string[]): Promise<DocenteResumen[]> {
+    return Promise.resolve(this.todos.filter((docente) => docenteIds.includes(docente.id)));
+  }
+}
+
+/**
+ * Arma un escenario de ejemplo: un año con jornada de 8 franjas, dos secciones de un mismo grado,
+ * dos cursos (Matemática de 2 horas y Comunicación de 1) y tres docentes habilitados.
+ */
+export function crearEscenario() {
+  const horarios = new RepositorioHorarioMemoria();
+  const jornadas = new ConsultaJornadaMemoria();
+  const ocupacion = new ConsultaOcupacionDocenteMemoria();
+  const estructura = new ConsultaEstructuraMemoria();
+  const docentes = new ConsultaDocentesMemoria();
+
+  jornadas.jornadas.set(
+    'a1',
+    new Jornada(
+      Array.from({ length: 8 }, (_, indice) => ({
+        id: `f${indice + 1}`,
+        orden: indice + 1,
+        horaInicio: '08:00',
+        horaFin: '08:45',
+      })),
+      [{ despuesDeHora: 4, duracionMin: 30 }],
+    ),
+  );
+
+  const seccion = (id: string, nombre: string): SeccionResumen => ({
+    id,
+    nombre,
+    gradoId: 'g1',
+    gradoNombre: '1° Secundaria',
+    anioEscolarId: 'a1',
+    estadoAnio: 'POR_ABRIR',
+    aforo: 30,
+  });
+  estructura.secciones = [seccion('s1', 'A'), seccion('s2', 'B')];
+  estructura.cursos.set('g1', [
+    { componenteId: 'mat', nombre: 'Matemática', horasSemanales: 2 },
+    { componenteId: 'com', nombre: 'Comunicación', horasSemanales: 1 },
+  ]);
+
+  const docente = (id: string, nombre: string): DocenteResumen => ({ id, nombre });
+  docentes.todos.push(docente('d1', 'Docente Uno'), docente('d2', 'Docente Dos'));
+  docentes.todos.push(docente('d3', 'Docente Tres'));
+  docentes.habilitados.set('mat', [docente('d1', 'Docente Uno'), docente('d2', 'Docente Dos')]);
+  docentes.habilitados.set('com', [docente('d2', 'Docente Dos'), docente('d3', 'Docente Tres')]);
+
+  const contexto = new ContextoHorarioService(horarios, jornadas, estructura);
+
+  return {
+    horarios,
+    jornadas,
+    ocupacion,
+    estructura,
+    docentes,
+    consulta: new ConsultaHorarioService(contexto, horarios, estructura, docentes, ocupacion),
+    armado: new ArmadoHorarioService(contexto, horarios, jornadas, estructura, docentes, ocupacion),
+    aprobacion: new AprobacionHorarioService(contexto, horarios, ocupacion),
+  };
+}

@@ -1,0 +1,16 @@
+/**
+ * @description Motivos por los que el dominio rechaza una operación sobre un horario. La capa de
+ * aplicación los traduce a respuestas HTTP.
+ */
+export enum CodigoErrorHorario {
+  HORARIO_NO_EDITABLE = 'HORARIO_NO_EDITABLE',
+  ESTADO_INVALIDO = 'ESTADO_INVALIDO',
+  FRANJA_INVALIDA = 'FRANJA_INVALIDA',
+  BLOQUES_NO_CONTIGUOS = 'BLOQUES_NO_CONTIGUOS',
+  DOCENTE_DISTINTO = 'DOCENTE_DISTINTO',
+  ASIGNACION_INEXISTENTE = 'ASIGNACION_INEXISTENTE',
+  CELDA_VACIA = 'CELDA_VACIA',
+  CRUCE = 'CRUCE',
+  HORAS_EXCEDIDAS = 'HORAS_EXCEDIDAS',
+  HORARIO_INCOMPLETO = 'HORARIO_INCOMPLETO',
+}
