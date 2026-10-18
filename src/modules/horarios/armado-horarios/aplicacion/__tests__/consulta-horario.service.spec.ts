@@ -143,3 +143,66 @@ describe('ConsultaHorarioService.consultarDisponibilidad', () => {
     ]);
   });
 });
+
+describe('ConsultaHorarioService.consultarDocentesDeCurso', () => {
+  it('ofrece todos los habilitados aunque el curso ya tenga docente', async () => {
+    const { armado, consulta } = crearEscenario();
+    await armado.crearBorrador('s1');
+    await armado.colocarClase('s1', {
+      componenteId: 'mat',
+      docenteId: 'd1',
+      dia: DiaSemana.LUNES,
+      franjaIds: ['f1'],
+    });
+
+    const vista = await consulta.consultarDocentesDeCurso('s1', 'mat');
+
+    expect(vista.docenteActualId).toBe('d1');
+    expect(vista.docentes.map((d) => d.docente.id)).toEqual(['d1', 'd2']);
+  });
+
+  it('indica los cruces del docente con cualquiera de las clases del curso', async () => {
+    const { armado, consulta, ocupacion } = crearEscenario();
+    await armado.crearBorrador('s1');
+    await armado.colocarClase('s1', {
+      componenteId: 'mat',
+      docenteId: 'd1',
+      dia: DiaSemana.LUNES,
+      franjaIds: ['f1'],
+    });
+    await armado.colocarClase('s1', {
+      componenteId: 'mat',
+      docenteId: 'd1',
+      dia: DiaSemana.MARTES,
+      franjaIds: ['f2'],
+    });
+    ocupacion.ocupaciones = [
+      { docenteId: 'd2', seccionId: 's2', dia: DiaSemana.MARTES, franjaId: 'f2' },
+    ];
+
+    const vista = await consulta.consultarDocentesDeCurso('s1', 'mat');
+
+    expect(vista.docentes.map((d) => [d.docente.id, d.cruces.length])).toEqual([
+      ['d1', 0],
+      ['d2', 1],
+    ]);
+  });
+
+  it('un curso sin clases no tiene docente actual y nadie tiene cruces', async () => {
+    const { armado, consulta } = crearEscenario();
+    await armado.crearBorrador('s1');
+
+    const vista = await consulta.consultarDocentesDeCurso('s1', 'mat');
+
+    expect(vista.docenteActualId).toBeNull();
+    expect(vista.docentes.every((d) => d.cruces.length === 0)).toBe(true);
+  });
+
+  it('rechaza una sección que aún no tiene horario', async () => {
+    const { consulta } = crearEscenario();
+
+    await expect(consulta.consultarDocentesDeCurso('s1', 'mat')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+});

@@ -36,3 +36,13 @@ export interface VistaDisponibilidad {
   crucesSeccion: readonly Cruce[];
   docentes: readonly DisponibilidadDocente[];
 }
+
+/**
+ * Docentes que podrían dictar un curso ya asignado en el horario, para poder cambiar el docente:
+ * los habilitados para el curso y, por cada uno, los cruces que tendría en todas las clases del
+ * curso en esta sección.
+ */
+export interface VistaDocentesCurso {
+  docenteActualId: string | null;
+  docentes: readonly DisponibilidadDocente[];
+}

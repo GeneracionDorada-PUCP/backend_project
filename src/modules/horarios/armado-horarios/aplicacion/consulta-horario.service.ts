@@ -11,6 +11,7 @@ import type {
   DisponibilidadDocente,
   SeccionConEstadoHorario,
   VistaDisponibilidad,
+  VistaDocentesCurso,
   VistaHorario,
 } from './vista-horario.types.js';
 
@@ -117,6 +118,35 @@ export class ConsultaHorarioService {
       docenteFijoId,
       crucesSeccion: this.detector.detectarDeSeccion(dia, franjaIds, bloquesSeccion),
       docentes,
+    };
+  }
+
+  /**
+   * Lista los docentes habilitados para un curso con los cruces que tendría cada uno en todas las
+   * clases que el curso ya tiene en el horario. Sirve para elegir el nuevo docente al cambiarlo: a
+   * diferencia de la disponibilidad para una clase nueva, no se limita al docente actual.
+   */
+  async consultarDocentesDeCurso(
+    seccionId: string,
+    componenteId: string,
+  ): Promise<VistaDocentesCurso> {
+    const { seccion, horario } = await this.contexto.cargarParaEscritura(seccionId);
+
+    const habilitados = await this.docentes.habilitadosPara(componenteId);
+    const asignacion = horario.buscarAsignacion(componenteId);
+    const bloquesDelCurso = asignacion?.bloques ?? [];
+    const ocupacion = await this.ocupacion.deDocentes(
+      habilitados.map((docente) => docente.id),
+      seccion.anioEscolarId,
+      seccionId,
+    );
+
+    return {
+      docenteActualId: asignacion?.docenteId ?? null,
+      docentes: habilitados.map((docente) => ({
+        docente,
+        cruces: this.detector.detectarDeDocente(docente.id, bloquesDelCurso, ocupacion),
+      })),
     };
   }
 }

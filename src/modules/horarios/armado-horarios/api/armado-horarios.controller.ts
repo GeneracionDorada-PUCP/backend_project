@@ -43,6 +43,7 @@ import { ReasignarDocenteDto } from './dto/reasignar-docente.dto.js';
 import { ErrorApiRespuesta } from './respuestas/error-api.respuesta.js';
 import { SeccionConEstadoHorarioRespuesta } from './respuestas/seccion-con-estado-horario.respuesta.js';
 import { VistaDisponibilidadRespuesta } from './respuestas/vista-disponibilidad.respuesta.js';
+import { VistaDocentesCursoRespuesta } from './respuestas/vista-docentes-curso.respuesta.js';
 import { VistaHorarioRespuesta } from './respuestas/vista-horario.respuesta.js';
 
 const ENTIDAD_AUDITADA = 'horario_seccion';
@@ -146,6 +147,36 @@ export class ArmadoHorariosController {
       filtro.dia,
       filtro.franjaIds,
     );
+  }
+
+  @Get(':id/cursos/:componenteId/docentes')
+  @Roles(Rol.ADMINISTRADOR)
+  @ApiOperation({
+    summary: 'Consultar los docentes a los que se puede cambiar un curso',
+    description:
+      'Lista los docentes habilitados para el curso e indica, por cada uno, los cruces que tendría en todas las clases que el curso ya tiene en esta sección. A diferencia de la disponibilidad para una clase nueva, no se limita al docente actual. Rol: Administrador.',
+  })
+  @ApiParam(PARAMETRO_SECCION)
+  @ApiParam({
+    name: 'componenteId',
+    description: 'Identificador del curso (componente curricular, UUID)',
+    format: 'uuid',
+  })
+  @ApiOkResponse({ description: 'Docentes del curso', type: VistaDocentesCursoRespuesta })
+  @ApiBadRequestResponse({ description: 'Algún id no es un UUID', type: ErrorApiRespuesta })
+  @ApiNotFoundResponse({
+    description: 'La sección no existe o aún no tiene horario',
+    type: ErrorApiRespuesta,
+  })
+  @ApiConflictResponse({
+    description: 'El año está cerrado o no tiene la jornada configurada',
+    type: ErrorApiRespuesta,
+  })
+  docentesDeCurso(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('componenteId', ParseUUIDPipe) componenteId: string,
+  ): Promise<VistaDocentesCursoRespuesta> {
+    return this.consulta.consultarDocentesDeCurso(id, componenteId);
   }
 
   @Post(':id')
