@@ -5,10 +5,9 @@ import {
 } from '@prisma/client';
 import { AreaCurricularEntity } from '../../areas-curriculares/dominio/area-curricular.entity.js';
 
-export type PrismaComponenteCurricularWithRelations =
-  PrismaComponenteCurricular & {
-    area_curricular?: PrismaAreaCurricular | null;
-  };
+export type PrismaComponenteCurricularWithRelations = PrismaComponenteCurricular & {
+  area_curricular?: PrismaAreaCurricular | null;
+};
 
 /**
  * @description Entidad de dominio que representa un componente curricular
@@ -21,10 +20,11 @@ export class ComponenteCurricularEntity {
   id: string;
 
   @ApiProperty({
-    description: 'Identificador del área curricular asociada (UUID)',
+    description: 'Identificador del área curricular asociada (UUID); nulo si aún no se asignó',
     example: '123e4567-e89b-12d3-a456-426614174000',
+    nullable: true,
   })
-  areaCurricularId: string;
+  areaCurricularId: string | null;
 
   @ApiProperty({
     description: 'Nombre del componente curricular',
@@ -39,10 +39,11 @@ export class ComponenteCurricularEntity {
   codigo: string;
 
   @ApiProperty({
-    description: 'Horas pedagógicas semanales (mayor a 0)',
+    description: 'Horas pedagógicas semanales (mayor a 0); nulo si aún no se definieron',
     example: 4,
+    nullable: true,
   })
-  horasSemanas: number;
+  horasSemanas: number | null;
 
   @ApiPropertyOptional({
     description: 'Descripción detallada del componente curricular',
@@ -66,9 +67,7 @@ export class ComponenteCurricularEntity {
   /**
    * Mapea un registro Prisma a ComponenteCurricularEntity
    */
-  static fromPrisma(
-    record: PrismaComponenteCurricularWithRelations,
-  ): ComponenteCurricularEntity {
+  static fromPrisma(record: PrismaComponenteCurricularWithRelations): ComponenteCurricularEntity {
     return new ComponenteCurricularEntity({
       id: record.id,
       areaCurricularId: record.area_curricular_id,

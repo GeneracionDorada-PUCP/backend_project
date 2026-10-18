@@ -13,7 +13,7 @@ export interface PrismaAsignacionCursoInput {
       id: string;
       nombre: string;
       codigo: string;
-      horas_semanas: number;
+      horas_semanas: number | null;
     };
   };
   horario: {
