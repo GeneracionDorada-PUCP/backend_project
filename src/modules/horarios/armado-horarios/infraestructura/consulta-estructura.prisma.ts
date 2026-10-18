@@ -1,0 +1,69 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { ConsultaEstructura } from '../dominio/puertos/consulta-estructura.js';
+import type { SeccionResumen } from '../dominio/tipos/consultas.types.js';
+import type { CursoDelGrado } from '../dominio/tipos/horario.types.js';
+
+const INCLUDE_SECCION = {
+  grado: { select: { nombre: true } },
+  anio_escolar: { select: { activo: true } },
+} satisfies Prisma.seccion_grado_anioInclude;
+
+type SeccionConRelaciones = Prisma.seccion_grado_anioGetPayload<{
+  include: typeof INCLUDE_SECCION;
+}>;
+
+function aSeccionResumen(seccion: SeccionConRelaciones): SeccionResumen {
+  return {
+    id: seccion.id,
+    nombre: seccion.nombre,
+    gradoId: seccion.grado_id,
+    gradoNombre: seccion.grado.nombre,
+    anioEscolarId: seccion.anio_escolar_id,
+    estadoAnio: seccion.anio_escolar.activo,
+    aforo: seccion.aforo,
+  };
+}
+
+/**
+ * @description Lee de la estructura escolar las secciones y los cursos de cada grado con sus
+ * horas semanales.
+ */
+@Injectable()
+export class ConsultaEstructuraPrisma implements ConsultaEstructura {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async obtenerSeccion(seccionId: string): Promise<SeccionResumen | null> {
+    const seccion = await this.prisma.seccion_grado_anio.findUnique({
+      where: { id: seccionId },
+      include: INCLUDE_SECCION,
+    });
+    return seccion ? aSeccionResumen(seccion) : null;
+  }
+
+  async listarSecciones(anioEscolarId: string, gradoId?: string): Promise<SeccionResumen[]> {
+    const secciones = await this.prisma.seccion_grado_anio.findMany({
+      where: { anio_escolar_id: anioEscolarId, ...(gradoId ? { grado_id: gradoId } : {}) },
+      include: INCLUDE_SECCION,
+      orderBy: [{ grado: { nombre: 'asc' } }, { nombre: 'asc' }],
+    });
+    return secciones.map(aSeccionResumen);
+  }
+
+  async cursosDelGrado(gradoId: string): Promise<CursoDelGrado[]> {
+    const registros = await this.prisma.componente_grado.findMany({
+      where: { grado_id: gradoId },
+      include: {
+        componente_curricular: { select: { id: true, nombre: true, horas_semanas: true } },
+      },
+      orderBy: { componente_curricular: { nombre: 'asc' } },
+    });
+
+    return registros.map((registro) => ({
+      componenteId: registro.componente_curricular.id,
+      nombre: registro.componente_curricular.nombre,
+      horasSemanales: registro.componente_curricular.horas_semanas,
+    }));
+  }
+}

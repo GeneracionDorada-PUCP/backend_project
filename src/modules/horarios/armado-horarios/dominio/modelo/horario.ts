@@ -1,0 +1,295 @@
+import { AsignacionCurso } from './asignacion-curso.js';
+import { BloqueHorario } from './bloque-horario.js';
+import { CodigoErrorHorario } from '../errores/codigo-error-horario.js';
+import { DetectorCruces } from '../reglas/detector-cruces.js';
+import { DiaSemana } from './dia-semana.js';
+import { ErrorHorario } from '../errores/error-horario.js';
+import { EstadoHorario } from './estado-horario.js';
+import type {
+  ClaseSolicitada,
+  ContextoColocacion,
+  Cruce,
+  CursoDelGrado,
+  OcupacionDocente,
+  ResultadoCompletitud,
+} from '../tipos/horario.types.js';
+import type { Jornada } from './jornada.js';
+import { ReglaCompletitud } from '../reglas/regla-completitud.js';
+
+export interface DatosHorario {
+  id?: string;
+  seccionId: string;
+  estado?: EstadoHorario;
+  asignaciones?: readonly AsignacionCurso[];
+  aprobadoPorId?: string | null;
+  fechaAprobacion?: Date | null;
+  /** Marca de la última modificación guardada; sirve para detectar ediciones simultáneas. */
+  version?: string;
+}
+
+/**
+ * @description Horario semanal de una sección. Reúne los cursos asignados con sus bloques y
+ * aplica las reglas de armado: solo se edita en borrador, sin cruces de docente ni de sección, sin
+ * pasar las horas semanales de cada curso, y solo se aprueba cuando está completo.
+ */
+export class Horario {
+  readonly id?: string;
+  readonly seccionId: string;
+  readonly version?: string;
+
+  private estadoActual: EstadoHorario;
+  private readonly asignacionesActuales: AsignacionCurso[];
+  private aprobadorActual: string | null;
+  private fechaAprobacionActual: Date | null;
+
+  private readonly detector = new DetectorCruces();
+  private readonly reglaCompletitud = new ReglaCompletitud();
+
+  constructor(datos: DatosHorario) {
+    this.id = datos.id;
+    this.seccionId = datos.seccionId;
+    this.version = datos.version;
+    this.estadoActual = datos.estado ?? EstadoHorario.BORRADOR;
+    this.asignacionesActuales = [...(datos.asignaciones ?? [])];
+    this.aprobadorActual = datos.aprobadoPorId ?? null;
+    this.fechaAprobacionActual = datos.fechaAprobacion ?? null;
+  }
+
+  get estado(): EstadoHorario {
+    return this.estadoActual;
+  }
+
+  get asignaciones(): readonly AsignacionCurso[] {
+    return this.asignacionesActuales;
+  }
+
+  get aprobadoPorId(): string | null {
+    return this.aprobadorActual;
+  }
+
+  get fechaAprobacion(): Date | null {
+    return this.fechaAprobacionActual;
+  }
+
+  estaEnBorrador(): boolean {
+    return this.estadoActual === EstadoHorario.BORRADOR;
+  }
+
+  buscarAsignacion(componenteId: string): AsignacionCurso | undefined {
+    return this.asignacionesActuales.find((asignacion) => asignacion.componenteId === componenteId);
+  }
+
+  /**
+   * Coloca una clase: un curso con su docente en franjas consecutivas de un día. Si el curso aún
+   * no estaba en el horario, lo agrega. Si hay conflictos, lanza un error con todos los cruces.
+   */
+  colocarClase(clase: ClaseSolicitada, contexto: ContextoColocacion): AsignacionCurso {
+    this.exigirBorrador();
+    this.validarFranjas(clase.franjaIds, contexto.jornada);
+
+    const existente = this.buscarAsignacion(clase.componenteId);
+    if (existente && existente.docenteId !== clase.docenteId) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.DOCENTE_DISTINTO,
+        'El curso ya está asignado a otro docente en este horario',
+        { docenteActualId: existente.docenteId },
+      );
+    }
+
+    const cruces = this.detector.detectar(
+      { docenteId: clase.docenteId, dia: clase.dia, franjaIds: clase.franjaIds },
+      this.bloquesDeLaSeccion(),
+      contexto.ocupacionDocente,
+    );
+    if (cruces.length > 0) {
+      throw this.errorDeCruces(cruces);
+    }
+
+    const horasActuales = existente?.cantidadBloques ?? 0;
+    if (
+      contexto.horasSemanales !== null &&
+      horasActuales + clase.franjaIds.length > contexto.horasSemanales
+    ) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.HORAS_EXCEDIDAS,
+        'La clase supera las horas semanales del curso',
+        {
+          horasSemanales: contexto.horasSemanales,
+          horasActuales,
+          horasSolicitadas: clase.franjaIds.length,
+        },
+      );
+    }
+
+    const asignacion = existente ?? this.agregarAsignacion(clase);
+    asignacion.agregarBloques(
+      clase.franjaIds.map((franjaId) => new BloqueHorario(clase.dia, franjaId)),
+    );
+    return asignacion;
+  }
+
+  /**
+   * Libera las franjas indicadas de un día. Falla si alguna ya estaba vacía.
+   */
+  quitarClase(dia: DiaSemana, franjaIds: readonly string[]): void {
+    this.exigirBorrador();
+
+    const vacias = franjaIds.filter((franjaId) => !this.asignacionEn(dia, franjaId));
+    if (vacias.length > 0) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.CELDA_VACIA,
+        'Alguna de las franjas indicadas no tiene clase',
+        { franjaIds: vacias },
+      );
+    }
+
+    for (const franjaId of franjaIds) {
+      this.asignacionEn(dia, franjaId)?.retirarBloque(dia, franjaId);
+    }
+  }
+
+  /**
+   * Cambia el docente de un curso en todos sus bloques. Revisa los cruces del nuevo docente con
+   * cada uno de ellos.
+   */
+  reasignarDocente(
+    componenteId: string,
+    nuevoDocenteId: string,
+    ocupacionDocente: readonly OcupacionDocente[],
+  ): void {
+    this.exigirBorrador();
+
+    const asignacion = this.buscarAsignacion(componenteId);
+    if (!asignacion) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.ASIGNACION_INEXISTENTE,
+        'El curso no está asignado en este horario',
+      );
+    }
+    if (asignacion.docenteId === nuevoDocenteId) {
+      return;
+    }
+
+    const cruces = this.detector.detectarDeDocente(
+      nuevoDocenteId,
+      asignacion.bloques,
+      ocupacionDocente,
+    );
+    if (cruces.length > 0) {
+      throw this.errorDeCruces(cruces);
+    }
+
+    asignacion.reasignarDocente(nuevoDocenteId);
+  }
+
+  evaluarCompletitud(cursos: readonly CursoDelGrado[]): ResultadoCompletitud {
+    return this.reglaCompletitud.evaluar(this.asignacionesActuales, cursos);
+  }
+
+  /**
+   * Aprueba el horario. Exige que esté en borrador y completo, y vuelve a revisar que ningún
+   * docente se cruce con otras secciones.
+   */
+  aprobar(
+    aprobadorId: string,
+    ahora: Date,
+    cursos: readonly CursoDelGrado[],
+    ocupacionDocente: readonly OcupacionDocente[],
+  ): void {
+    if (!this.estaEnBorrador()) {
+      throw new ErrorHorario(CodigoErrorHorario.ESTADO_INVALIDO, 'El horario ya está aprobado');
+    }
+
+    const completitud = this.evaluarCompletitud(cursos);
+    if (!completitud.completo) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.HORARIO_INCOMPLETO,
+        'No se puede aprobar: el horario está incompleto',
+        completitud.cursos.filter((curso) => curso.estado !== 'COMPLETO'),
+      );
+    }
+
+    const cruces = this.asignacionesActuales.flatMap((asignacion) =>
+      this.detector.detectarDeDocente(asignacion.docenteId, asignacion.bloques, ocupacionDocente),
+    );
+    if (cruces.length > 0) {
+      throw this.errorDeCruces(cruces);
+    }
+
+    this.estadoActual = EstadoHorario.PUBLICADO;
+    this.aprobadorActual = aprobadorId;
+    this.fechaAprobacionActual = ahora;
+  }
+
+  /**
+   * Devuelve un horario aprobado a borrador para poder editarlo, y limpia los datos de aprobación.
+   */
+  reabrir(): void {
+    if (this.estadoActual !== EstadoHorario.PUBLICADO) {
+      throw new ErrorHorario(CodigoErrorHorario.ESTADO_INVALIDO, 'El horario no está aprobado');
+    }
+
+    this.estadoActual = EstadoHorario.BORRADOR;
+    this.aprobadorActual = null;
+    this.fechaAprobacionActual = null;
+  }
+
+  private exigirBorrador(): void {
+    if (!this.estaEnBorrador()) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.HORARIO_NO_EDITABLE,
+        'El horario está aprobado; reábralo para editarlo',
+      );
+    }
+  }
+
+  private validarFranjas(franjaIds: readonly string[], jornada: Jornada): void {
+    if (franjaIds.length === 0) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.FRANJA_INVALIDA,
+        'Debe indicar al menos una franja',
+      );
+    }
+    if (new Set(franjaIds).size !== franjaIds.length) {
+      throw new ErrorHorario(CodigoErrorHorario.FRANJA_INVALIDA, 'Hay franjas repetidas');
+    }
+
+    const desconocidas = franjaIds.filter((franjaId) => !jornada.contiene(franjaId));
+    if (desconocidas.length > 0) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.FRANJA_INVALIDA,
+        'Alguna franja no pertenece a la jornada del año',
+        { franjaIds: desconocidas },
+      );
+    }
+
+    if (!jornada.sonConsecutivas(franjaIds)) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.BLOQUES_NO_CONTIGUOS,
+        'Las franjas de una clase deben ser consecutivas',
+      );
+    }
+  }
+
+  private bloquesDeLaSeccion(): BloqueHorario[] {
+    return this.asignacionesActuales.flatMap((asignacion) => [...asignacion.bloques]);
+  }
+
+  private asignacionEn(dia: DiaSemana, franjaId: string): AsignacionCurso | undefined {
+    return this.asignacionesActuales.find((asignacion) => asignacion.ocupa(dia, franjaId));
+  }
+
+  private agregarAsignacion(clase: ClaseSolicitada): AsignacionCurso {
+    const asignacion = new AsignacionCurso(clase.componenteId, clase.docenteId);
+    this.asignacionesActuales.push(asignacion);
+    return asignacion;
+  }
+
+  private errorDeCruces(cruces: readonly Cruce[]): ErrorHorario {
+    return new ErrorHorario(
+      CodigoErrorHorario.CRUCE,
+      'Hay cruces de docente o de sección en las franjas elegidas',
+      cruces,
+    );
+  }
+}

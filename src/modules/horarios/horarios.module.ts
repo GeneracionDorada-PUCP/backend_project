@@ -1,20 +1,12 @@
 import { Module } from '@nestjs/common';
-import { AsignacionesCursoModule } from './asignaciones-curso/asignaciones-curso.module.js';
-import { HorarioModule } from './horario/horario.module.js';
-import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
+import { ArmadoHorariosModule } from './armado-horarios/armado-horarios.module.js';
 
 /**
- * @description Módulo agregador del dominio de horarios
+ * @description Módulo agregador del dominio de horarios. El armado de horarios por sección vive en
+ * `armado-horarios`.
  */
 @Module({
-  imports: [
-    AutenticacionModule,
-    HorarioModule,
-    AsignacionesCursoModule,
-  ],
-  exports: [
-    HorarioModule,
-    AsignacionesCursoModule,
-  ],
+  imports: [ArmadoHorariosModule],
+  exports: [ArmadoHorariosModule],
 })
 export class HorariosModule {}

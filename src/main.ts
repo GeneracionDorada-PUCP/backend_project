@@ -3,6 +3,11 @@ import { AppModule } from './app.module.js';
 import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { LoggerService } from './common/logger/logger.service.js';
+import {
+  agruparEsquemasPorEtiqueta,
+  ordenarEsquemasPorGrupos,
+} from './common/swagger/agrupar-esquemas.js';
+import { crearScriptAgrupacion } from './common/swagger/crear-script-agrupacion.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -14,13 +19,25 @@ async function bootstrap() {
   });
 
   const config = new DocumentBuilder()
-    .setTitle('Peticiones Colegio')
-    .setDescription('Colegio API description')
+    .setTitle('API del Sistema de Gestión Escolar')
+    .setDescription(
+      'API REST del colegio de secundaria. Para probar los endpoints, inicie sesión en POST /api/auth/login y pegue el access_token en el botón Authorize. Los errores de negocio incluyen un codigo estable y, cuando aplica, un detalle del conflicto.',
+    )
     .setVersion('1.0')
     .addBearerAuth()
     .build();
-  const documentFactory = () => SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('docs', app, documentFactory);
+  const documento = SwaggerModule.createDocument(app, config);
+  const gruposDeEsquemas = agruparEsquemasPorEtiqueta(documento);
+  if (documento.components?.schemas) {
+    documento.components.schemas = ordenarEsquemasPorGrupos(
+      documento.components.schemas,
+      gruposDeEsquemas,
+    );
+  }
+  SwaggerModule.setup('docs', app, documento, {
+    swaggerOptions: { tagsSorter: 'alpha', docExpansion: 'none', filter: true },
+    customJsStr: crearScriptAgrupacion(gruposDeEsquemas),
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({
