@@ -263,6 +263,78 @@ describe('Horario.reasignarDocente', () => {
   });
 });
 
+describe('Horario: docente de un curso sin clases', () => {
+  const claseDe = (docenteId: string, franjaId: string) => ({
+    componenteId: 'mat',
+    docenteId,
+    dia: DiaSemana.LUNES,
+    franjaIds: [franjaId],
+  });
+
+  it('mientras el curso tenga clases, otro docente se rechaza', () => {
+    const horario = new HorarioEntity({ seccionId: 's1' });
+    horario.colocarClase(claseDe('d1', 'f1'), contexto());
+
+    const error = capturarError(() => horario.colocarClase(claseDe('d2', 'f2'), contexto()));
+
+    expect(error.codigo).toBe(CodigoErrorHorario.DOCENTE_DISTINTO);
+    expect(error.detalle).toEqual({ docenteActualId: 'd1' });
+  });
+
+  it('al liberar la última clase el curso queda libre para otro docente', () => {
+    const horario = new HorarioEntity({ seccionId: 's1' });
+    horario.colocarClase(claseDe('d1', 'f1'), contexto());
+    horario.quitarClase(DiaSemana.LUNES, ['f1']);
+
+    horario.colocarClase(claseDe('d2', 'f2'), contexto());
+
+    const asignacion = horario.buscarAsignacion('mat');
+    expect(asignacion?.docenteId).toBe('d2');
+    expect(asignacion?.cantidadBloques).toBe(1);
+  });
+
+  it('liberar solo una de varias clases no libera al docente', () => {
+    const horario = new HorarioEntity({ seccionId: 's1' });
+    horario.colocarClase(claseDe('d1', 'f1'), contexto());
+    horario.colocarClase(claseDe('d1', 'f2'), contexto());
+    horario.quitarClase(DiaSemana.LUNES, ['f1']);
+
+    const error = capturarError(() => horario.colocarClase(claseDe('d2', 'f3'), contexto()));
+
+    expect(error.codigo).toBe(CodigoErrorHorario.DOCENTE_DISTINTO);
+  });
+
+  it('el docente nuevo de un curso sin clases también se revisa por cruces', () => {
+    const horario = new HorarioEntity({ seccionId: 's1' });
+    horario.colocarClase(claseDe('d1', 'f1'), contexto());
+    horario.quitarClase(DiaSemana.LUNES, ['f1']);
+
+    const error = capturarError(() =>
+      horario.colocarClase(
+        claseDe('d2', 'f2'),
+        contexto({
+          ocupacionDocente: [
+            { docenteId: 'd2', seccionId: 's9', dia: DiaSemana.LUNES, franjaId: 'f2' },
+          ],
+        }),
+      ),
+    );
+
+    expect(error.codigo).toBe(CodigoErrorHorario.CRUCE);
+    expect(horario.buscarAsignacion('mat')?.docenteId).toBe('d1');
+  });
+
+  it('un curso sin clases no tiene docente fijo', () => {
+    const horario = new HorarioEntity({ seccionId: 's1' });
+    horario.colocarClase(claseDe('d1', 'f1'), contexto());
+    expect(horario.buscarAsignacion('mat')?.docenteFijo).toBe('d1');
+
+    horario.quitarClase(DiaSemana.LUNES, ['f1']);
+
+    expect(horario.buscarAsignacion('mat')?.docenteFijo).toBeNull();
+  });
+});
+
 describe('Horario.aprobar y reabrir', () => {
   const ahora = new Date('2026-10-18T10:00:00Z');
 

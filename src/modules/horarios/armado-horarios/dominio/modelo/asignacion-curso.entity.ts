@@ -2,8 +2,9 @@ import { BloqueHorarioEntity, claveCelda } from './bloque-horario.entity.js';
 import { DiaSemana } from './dia-semana.js';
 
 /**
- * @description Curso de la sección con su docente y los bloques que ocupa en la semana. Hay un
- * solo docente por curso en cada horario.
+ * @description Curso de la sección con su docente y los bloques que ocupa en la semana. Mientras
+ * el curso tenga clases, todas son con el mismo docente; sin clases, el docente puede elegirse de
+ * nuevo.
  */
 export class AsignacionCursoEntity {
   private docenteActual: string;
@@ -25,6 +26,14 @@ export class AsignacionCursoEntity {
 
   get bloques(): readonly BloqueHorarioEntity[] {
     return this.bloquesActuales;
+  }
+
+  /**
+   * Docente que condiciona al curso: solo lo hay mientras el curso tenga clases. Al liberar la
+   * última, el curso queda libre para elegir otro docente aunque la fila conserve el anterior.
+   */
+  get docenteFijo(): string | null {
+    return this.bloquesActuales.length > 0 ? this.docenteActual : null;
   }
 
   get cantidadBloques(): number {

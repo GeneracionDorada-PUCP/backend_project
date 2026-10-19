@@ -89,11 +89,12 @@ export class HorarioEntity {
     this.validarFranjas(clase.franjaIds, contexto.jornada);
 
     const existente = this.buscarAsignacion(clase.componenteId);
-    if (existente && existente.docenteId !== clase.docenteId) {
+    const docenteFijoId = existente?.docenteFijo ?? null;
+    if (docenteFijoId !== null && docenteFijoId !== clase.docenteId) {
       throw new ErrorHorario(
         CodigoErrorHorario.DOCENTE_DISTINTO,
         'El curso ya está asignado a otro docente en este horario',
-        { docenteActualId: existente.docenteId },
+        { docenteActualId: docenteFijoId },
       );
     }
 
@@ -123,6 +124,10 @@ export class HorarioEntity {
     }
 
     const asignacion = existente ?? this.agregarAsignacion(clase);
+    // Un curso sin clases no tiene docente fijo: al colocar la primera, queda con el que se eligió.
+    if (asignacion.docenteId !== clase.docenteId) {
+      asignacion.reasignarDocente(clase.docenteId);
+    }
     asignacion.agregarBloques(
       clase.franjaIds.map((franjaId) => new BloqueHorarioEntity(clase.dia, franjaId)),
     );

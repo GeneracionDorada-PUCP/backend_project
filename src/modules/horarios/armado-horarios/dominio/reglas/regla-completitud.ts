@@ -35,7 +35,7 @@ export class ReglaCompletitud {
       nombre: curso.nombre,
       horasRequeridas: curso.horasSemanales,
       horasAsignadas,
-      docenteId: asignacion?.docenteId ?? null,
+      docenteId: asignacion?.docenteFijo ?? null,
       estado: this.estadoDelCurso(curso.horasSemanales, horasAsignadas),
     };
   }
