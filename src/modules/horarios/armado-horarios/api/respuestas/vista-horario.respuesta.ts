@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
+import { AdvertenciaRespuesta } from './advertencia.respuesta.js';
 import { AvanceCursoRespuesta } from './avance-curso.respuesta.js';
 import { DocenteResumenRespuesta } from './docente-resumen.respuesta.js';
 import { MatrizRespuesta } from './matriz.respuesta.js';
@@ -58,6 +59,13 @@ export class VistaHorarioRespuesta {
     type: () => [DocenteResumenRespuesta],
   })
   docentes: readonly DocenteResumenRespuesta[];
+
+  @ApiProperty({
+    description:
+      'Cambios de configuración que dejaron el horario desactualizado (docente no disponible, curso fuera del grado, horas modificadas); vacío si todo está al día',
+    type: () => [AdvertenciaRespuesta],
+  })
+  advertencias: readonly AdvertenciaRespuesta[];
 
   @ApiProperty({
     description:

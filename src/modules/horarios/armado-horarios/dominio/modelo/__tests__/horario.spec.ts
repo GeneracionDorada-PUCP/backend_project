@@ -305,6 +305,31 @@ describe('Horario.aprobar y reabrir', () => {
     expect(horario.estado).toBe(EstadoHorario.BORRADOR);
   });
 
+  it('rechaza aprobar un horario con inconsistencias, aunque esté completo', () => {
+    const horario = horarioCompleto();
+
+    const error = capturarError(() =>
+      horario.aprobar(
+        'admin1',
+        ahora,
+        CURSOS,
+        [],
+        [
+          {
+            codigo: 'DOCENTE_NO_DISPONIBLE',
+            mensaje: 'El docente ya no está disponible',
+            componenteId: 'mat',
+            docenteId: 'd1',
+          },
+        ],
+      ),
+    );
+
+    expect(error.codigo).toBe(CodigoErrorHorario.HORARIO_INCONSISTENTE);
+    expect(error.detalle).toEqual([expect.objectContaining({ componenteId: 'mat' })]);
+    expect(horario.estado).toBe(EstadoHorario.BORRADOR);
+  });
+
   it('rechaza aprobar un horario que ya está aprobado', () => {
     const horario = horarioCompleto();
     horario.aprobar('admin1', ahora, CURSOS, []);

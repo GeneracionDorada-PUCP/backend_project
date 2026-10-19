@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ArmadoHorariosController } from './api/armado-horarios.controller.js';
+import { AdvertenciasHorarioService } from './aplicacion/advertencias-horario.service.js';
 import { AprobacionHorarioService } from './aplicacion/aprobacion-horario.service.js';
 import { ArmadoHorarioService } from './aplicacion/armado-horario.service.js';
 import { ConsultaHorarioService } from './aplicacion/consulta-horario.service.js';
@@ -23,6 +24,7 @@ import { RepositorioHorarioPrisma } from './infraestructura/repositorio-horario.
   controllers: [ArmadoHorariosController],
   providers: [
     ContextoHorarioService,
+    AdvertenciasHorarioService,
     ConsultaHorarioService,
     ArmadoHorarioService,
     AprobacionHorarioService,

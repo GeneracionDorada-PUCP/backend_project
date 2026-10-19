@@ -28,6 +28,7 @@ export class ConsultaDocentesPrisma implements ConsultaDocentes {
       .map((registro) => ({
         id: registro.docente.id,
         nombre: nombreCompleto(registro.docente.persona),
+        disponible: true,
       }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre));
   }
@@ -44,6 +45,7 @@ export class ConsultaDocentesPrisma implements ConsultaDocentes {
     return docentes.map((docente) => ({
       id: docente.id,
       nombre: nombreCompleto(docente.persona),
+      disponible: docente.activo && docente.persona.fecha_eliminacion === null,
     }));
   }
 }

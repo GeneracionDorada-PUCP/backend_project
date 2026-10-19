@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-docente.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
+import { AdvertenciasHorarioService } from './advertencias-horario.service.js';
 import { ContextoHorarioService } from './contexto-horario.service.js';
 import { traducirErrorHorario } from './traducir-error-horario.js';
 
@@ -13,6 +14,7 @@ export class AprobacionHorarioService {
     private readonly contexto: ContextoHorarioService,
     private readonly horarios: RepositorioHorario,
     private readonly ocupacion: ConsultaOcupacionDocente,
+    private readonly advertencias: AdvertenciasHorarioService,
   ) {}
 
   /**
@@ -29,8 +31,12 @@ export class AprobacionHorarioService {
       seccionId,
     );
 
+    const inconsistencias = this.advertencias.bloqueantes(
+      await this.advertencias.evaluar(horario, cursos),
+    );
+
     try {
-      horario.aprobar(aprobadorId, ahora, cursos, ocupacionDocente);
+      horario.aprobar(aprobadorId, ahora, cursos, ocupacionDocente, inconsistencias);
     } catch (error) {
       throw traducirErrorHorario(error);
     }

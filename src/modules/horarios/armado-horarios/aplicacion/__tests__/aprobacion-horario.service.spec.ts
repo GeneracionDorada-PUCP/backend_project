@@ -105,3 +105,59 @@ describe('AprobacionHorarioService', () => {
     expect(error.getResponse()).toMatchObject({ codigo: 'ESTADO_INVALIDO' });
   });
 });
+
+describe('AprobacionHorarioService: inconsistencias con la configuración', () => {
+  it('no aprueba si un docente del horario dejó de estar disponible', async () => {
+    const escenario = crearEscenario();
+    await armarHorarioCompleto(escenario);
+    escenario.docentes.desactivar('d1');
+
+    const error = await capturar(escenario.aprobacion.aprobar('s1', 'admin1', AHORA));
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(error.getResponse()).toMatchObject({
+      codigo: 'HORARIO_INCONSISTENTE',
+      detalle: [expect.objectContaining({ codigo: 'DOCENTE_NO_DISPONIBLE', docenteId: 'd1' })],
+    });
+    expect(escenario.horarios.horarios.get('s1')?.estado).toBe(EstadoHorario.BORRADOR);
+  });
+
+  it('se puede aprobar después de cambiar el docente no disponible', async () => {
+    const escenario = crearEscenario();
+    await armarHorarioCompleto(escenario);
+    escenario.docentes.desactivar('d1');
+    await escenario.armado.reasignarDocente('s1', 'mat', 'd2');
+
+    await escenario.aprobacion.aprobar('s1', 'admin1', AHORA);
+
+    expect(escenario.horarios.horarios.get('s1')?.estado).toBe(EstadoHorario.PUBLICADO);
+  });
+
+  it('no aprueba si un curso con clases ya no corresponde al grado', async () => {
+    const escenario = crearEscenario();
+    await armarHorarioCompleto(escenario);
+    escenario.estructura.cursos.set('g1', [
+      { componenteId: 'com', nombre: 'Comunicación', horasSemanales: 1 },
+    ]);
+
+    const error = await capturar(escenario.aprobacion.aprobar('s1', 'admin1', AHORA));
+
+    expect(error.getResponse()).toMatchObject({
+      codigo: 'HORARIO_INCONSISTENTE',
+      detalle: [expect.objectContaining({ codigo: 'CURSO_FUERA_DEL_GRADO', componenteId: 'mat' })],
+    });
+  });
+
+  it('un horario aprobado que quedó desactualizado se reabre y se corrige', async () => {
+    const escenario = crearEscenario();
+    await armarHorarioCompleto(escenario);
+    await escenario.aprobacion.aprobar('s1', 'admin1', AHORA);
+    escenario.docentes.desactivar('d1');
+
+    await escenario.aprobacion.reabrir('s1');
+    await escenario.armado.reasignarDocente('s1', 'mat', 'd2');
+    await escenario.aprobacion.aprobar('s1', 'admin1', AHORA);
+
+    expect(escenario.horarios.horarios.get('s1')?.estado).toBe(EstadoHorario.PUBLICADO);
+  });
+});

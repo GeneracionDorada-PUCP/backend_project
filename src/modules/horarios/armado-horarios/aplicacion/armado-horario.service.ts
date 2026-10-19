@@ -58,10 +58,7 @@ export class ArmadoHorarioService {
     const { seccion, horario, jornada, cursos } =
       await this.contexto.cargarParaEscritura(seccionId);
 
-    const curso = cursos.find((candidato) => candidato.componenteId === clase.componenteId);
-    if (!curso) {
-      throw new BadRequestException('El curso no corresponde al grado de la sección');
-    }
+    const curso = this.contexto.exigirCursoDelGrado(cursos, clase.componenteId);
     await this.exigirDocenteHabilitado(clase.docenteId, clase.componenteId);
 
     const ocupacionDocente = await this.ocupacion.deDocentes(
@@ -130,8 +127,18 @@ export class ArmadoHorarioService {
 
   private async exigirDocenteHabilitado(docenteId: string, componenteId: string): Promise<void> {
     const habilitados = await this.docentes.habilitadosPara(componenteId);
-    if (!habilitados.some((docente) => docente.id === docenteId)) {
-      throw new BadRequestException('El docente no está habilitado para dictar este curso');
+    if (habilitados.some((docente) => docente.id === docenteId)) {
+      return;
     }
+
+    // Un docente desactivado deja de figurar entre los habilitados: se avisa el motivo real.
+    const [docente] = await this.docentes.resumenes([docenteId]);
+    if (docente && !docente.disponible) {
+      throw new BadRequestException({
+        message: 'El docente no se encuentra disponible; elija otro docente',
+        codigo: 'DOCENTE_NO_DISPONIBLE',
+      });
+    }
+    throw new BadRequestException('El docente no está habilitado para dictar este curso');
   }
 }

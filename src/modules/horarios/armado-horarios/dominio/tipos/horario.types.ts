@@ -75,6 +75,21 @@ export interface AvanceCurso {
   estado: EstadoCurso;
 }
 
+/**
+ * Situaciones que dejan un horario desactualizado respecto de la configuración: un docente que ya
+ * no está disponible, un curso que ya no es del grado, o horas semanales que cambiaron.
+ */
+export type CodigoAdvertencia =
+  'DOCENTE_NO_DISPONIBLE' | 'CURSO_FUERA_DEL_GRADO' | 'HORAS_MODIFICADAS';
+
+/** Aviso sobre un curso del horario que requiere revisión; no impide ver el horario. */
+export interface Advertencia {
+  codigo: CodigoAdvertencia;
+  mensaje: string;
+  componenteId: string;
+  docenteId?: string;
+}
+
 export interface ResultadoCompletitud {
   completo: boolean;
   cursos: readonly AvanceCurso[];

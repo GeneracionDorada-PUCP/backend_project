@@ -6,6 +6,7 @@ import { DiaSemana } from './dia-semana.js';
 import { ErrorHorario } from '../errores/error-horario.js';
 import { EstadoHorario } from './estado-horario.js';
 import type {
+  Advertencia,
   ClaseSolicitada,
   ContextoColocacion,
   Cruce,
@@ -187,17 +188,27 @@ export class Horario {
   }
 
   /**
-   * Aprueba el horario. Exige que esté en borrador y completo, y vuelve a revisar que ningún
-   * docente se cruce con otras secciones.
+   * Aprueba el horario. Exige que esté en borrador, sin inconsistencias con la configuración (un
+   * docente que ya no está disponible o un curso que dejó de ser del grado) y completo, y vuelve a
+   * revisar que ningún docente se cruce con otras secciones.
    */
   aprobar(
     aprobadorId: string,
     ahora: Date,
     cursos: readonly CursoDelGrado[],
     ocupacionDocente: readonly OcupacionDocente[],
+    inconsistencias: readonly Advertencia[] = [],
   ): void {
     if (!this.estaEnBorrador()) {
       throw new ErrorHorario(CodigoErrorHorario.ESTADO_INVALIDO, 'El horario ya está aprobado');
+    }
+
+    if (inconsistencias.length > 0) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.HORARIO_INCONSISTENTE,
+        'No se puede aprobar: hay docentes no disponibles o cursos que ya no corresponden al grado',
+        inconsistencias,
+      );
     }
 
     const completitud = this.evaluarCompletitud(cursos);

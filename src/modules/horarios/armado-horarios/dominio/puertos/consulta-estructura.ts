@@ -11,4 +11,7 @@ export abstract class ConsultaEstructura {
   abstract listarSecciones(anioEscolarId: string, gradoId?: string): Promise<SeccionResumen[]>;
 
   abstract cursosDelGrado(gradoId: string): Promise<CursoDelGrado[]>;
+
+  /** Nombre de cada curso indicado, aunque ya no pertenezca al grado; clave: id del curso. */
+  abstract nombresDeCursos(componenteIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }

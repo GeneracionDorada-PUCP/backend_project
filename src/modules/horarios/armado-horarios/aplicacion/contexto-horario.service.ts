@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Horario } from '../dominio/modelo/horario.js';
 import { Jornada } from '../dominio/modelo/jornada.js';
 import { ConsultaEstructura } from '../dominio/puertos/consulta-estructura.js';
@@ -63,6 +68,17 @@ export class ContextoHorarioService {
       throw new NotFoundException('La sección aún no tiene horario; créelo primero');
     }
     return { ...contexto, horario: contexto.horario };
+  }
+
+  /**
+   * Devuelve el curso indicado si corresponde al grado de la sección; si no, rechaza la operación.
+   */
+  exigirCursoDelGrado(cursos: readonly CursoDelGrado[], componenteId: string): CursoDelGrado {
+    const curso = cursos.find((candidato) => candidato.componenteId === componenteId);
+    if (!curso) {
+      throw new BadRequestException('El curso no corresponde al grado de la sección');
+    }
+    return curso;
   }
 
   exigirAnioAbierto(seccion: SeccionResumen): void {

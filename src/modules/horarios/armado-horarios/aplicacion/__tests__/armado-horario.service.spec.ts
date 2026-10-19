@@ -238,3 +238,47 @@ describe('ArmadoHorarioService.quitarClase y reasignarDocente', () => {
     );
   });
 });
+
+describe('ArmadoHorarioService: docente no disponible', () => {
+  const clase = {
+    componenteId: 'mat',
+    docenteId: 'd1',
+    dia: DiaSemana.LUNES,
+    franjaIds: ['f1'],
+  };
+
+  it('al colocar con un docente desactivado dice que no se encuentra disponible', async () => {
+    const { armado, docentes } = crearEscenario();
+    await armado.crearBorrador('s1');
+    docentes.desactivar('d1');
+
+    const error = await capturar(armado.colocarClase('s1', clase));
+
+    expect(error.getResponse()).toMatchObject({
+      codigo: 'DOCENTE_NO_DISPONIBLE',
+      message: 'El docente no se encuentra disponible; elija otro docente',
+    });
+  });
+
+  it('un docente activo pero no habilitado sigue recibiendo el mensaje de siempre', async () => {
+    const { armado } = crearEscenario();
+    await armado.crearBorrador('s1');
+
+    const error = await capturar(armado.colocarClase('s1', { ...clase, docenteId: 'd3' }));
+
+    expect(error.getResponse()).toMatchObject({
+      message: 'El docente no está habilitado para dictar este curso',
+    });
+  });
+
+  it('se puede cambiar el docente desactivado por otro disponible', async () => {
+    const { armado, docentes, horarios } = crearEscenario();
+    await armado.crearBorrador('s1');
+    await armado.colocarClase('s1', clase);
+    docentes.desactivar('d1');
+
+    await armado.reasignarDocente('s1', 'mat', 'd2');
+
+    expect(horarios.horarios.get('s1')?.buscarAsignacion('mat')?.docenteId).toBe('d2');
+  });
+});

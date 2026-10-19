@@ -16,4 +16,6 @@ export interface SeccionResumen {
 export interface DocenteResumen {
   id: string;
   nombre: string;
+  /** False cuando el docente fue desactivado o dado de baja: ya no puede dictar clases. */
+  disponible: boolean;
 }
