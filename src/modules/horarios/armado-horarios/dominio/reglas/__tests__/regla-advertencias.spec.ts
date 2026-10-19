@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AsignacionCurso } from '../../modelo/asignacion-curso.js';
-import { BloqueHorario } from '../../modelo/bloque-horario.js';
+import { AsignacionCursoEntity } from '../../modelo/asignacion-curso.entity.js';
+import { BloqueHorarioEntity } from '../../modelo/bloque-horario.entity.js';
 import { DiaSemana } from '../../modelo/dia-semana.js';
 import { EstadoHorario } from '../../modelo/estado-horario.js';
 import type { DocenteResumen } from '../../tipos/consultas.types.js';
@@ -9,12 +9,12 @@ import { ReglaAdvertencias, type EntradaAdvertencias } from '../regla-advertenci
 
 const regla = new ReglaAdvertencias();
 
-function asignacion(componenteId: string, docenteId: string, horas: number): AsignacionCurso {
+function asignacion(componenteId: string, docenteId: string, horas: number): AsignacionCursoEntity {
   const bloques = Array.from(
     { length: horas },
-    (_, indice) => new BloqueHorario(DiaSemana.LUNES, `f${indice + 1}`),
+    (_, indice) => new BloqueHorarioEntity(DiaSemana.LUNES, `f${indice + 1}`),
   );
-  return new AsignacionCurso(componenteId, docenteId, bloques);
+  return new AsignacionCursoEntity(componenteId, docenteId, bloques);
 }
 
 function avance(parcial: Partial<AvanceCurso> & { componenteId: string }): AvanceCurso {

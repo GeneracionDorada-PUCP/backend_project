@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { AsignacionCurso } from '../asignacion-curso.js';
-import { BloqueHorario } from '../bloque-horario.js';
+import { AsignacionCursoEntity } from '../asignacion-curso.entity.js';
+import { BloqueHorarioEntity } from '../bloque-horario.entity.js';
 import { CodigoErrorHorario } from '../../errores/codigo-error-horario.js';
 import { DiaSemana } from '../dia-semana.js';
 import { ErrorHorario } from '../../errores/error-horario.js';
 import { EstadoHorario } from '../estado-horario.js';
-import { Horario } from '../horario.js';
+import { HorarioEntity } from '../horario.entity.js';
 import type {
   ContextoColocacion,
   CursoDelGrado,
@@ -44,22 +44,22 @@ const CURSOS: CursoDelGrado[] = [
   { componenteId: 'com', nombre: 'Comunicación', horasSemanales: 1 },
 ];
 
-function horarioCompleto(): Horario {
-  return new Horario({
+function horarioCompleto(): HorarioEntity {
+  return new HorarioEntity({
     seccionId: 's1',
     asignaciones: [
-      new AsignacionCurso('mat', 'd1', [
-        new BloqueHorario(DiaSemana.LUNES, 'f1'),
-        new BloqueHorario(DiaSemana.LUNES, 'f2'),
+      new AsignacionCursoEntity('mat', 'd1', [
+        new BloqueHorarioEntity(DiaSemana.LUNES, 'f1'),
+        new BloqueHorarioEntity(DiaSemana.LUNES, 'f2'),
       ]),
-      new AsignacionCurso('com', 'd2', [new BloqueHorario(DiaSemana.MARTES, 'f1')]),
+      new AsignacionCursoEntity('com', 'd2', [new BloqueHorarioEntity(DiaSemana.MARTES, 'f1')]),
     ],
   });
 }
 
 describe('Horario.colocarClase', () => {
   it('crea la asignación y sus bloques la primera vez que se coloca un curso', () => {
-    const horario = new Horario({ seccionId: 's1' });
+    const horario = new HorarioEntity({ seccionId: 's1' });
 
     const asignacion = horario.colocarClase(
       { componenteId: 'mat', docenteId: 'd1', dia: DiaSemana.LUNES, franjaIds: ['f1', 'f2'] },
@@ -72,7 +72,7 @@ describe('Horario.colocarClase', () => {
   });
 
   it('agrega bloques al mismo curso en otro día sin duplicar la asignación', () => {
-    const horario = new Horario({ seccionId: 's1' });
+    const horario = new HorarioEntity({ seccionId: 's1' });
     const clase = { componenteId: 'mat', docenteId: 'd1' };
 
     horario.colocarClase({ ...clase, dia: DiaSemana.LUNES, franjaIds: ['f1'] }, contexto());
@@ -83,7 +83,7 @@ describe('Horario.colocarClase', () => {
   });
 
   it('rechaza editar un horario aprobado', () => {
-    const horario = new Horario({ seccionId: 's1', estado: EstadoHorario.PUBLICADO });
+    const horario = new HorarioEntity({ seccionId: 's1', estado: EstadoHorario.PUBLICADO });
 
     const error = capturarError(() =>
       horario.colocarClase(
@@ -96,7 +96,7 @@ describe('Horario.colocarClase', () => {
   });
 
   it('rechaza franjas desconocidas, repetidas o ninguna', () => {
-    const horario = new Horario({ seccionId: 's1' });
+    const horario = new HorarioEntity({ seccionId: 's1' });
     const base = { componenteId: 'mat', docenteId: 'd1', dia: DiaSemana.LUNES };
 
     for (const franjaIds of [['f99'], ['f1', 'f1'], []]) {
@@ -106,7 +106,7 @@ describe('Horario.colocarClase', () => {
   });
 
   it('rechaza franjas que no son consecutivas', () => {
-    const horario = new Horario({ seccionId: 's1' });
+    const horario = new HorarioEntity({ seccionId: 's1' });
 
     const error = capturarError(() =>
       horario.colocarClase(
@@ -119,7 +119,7 @@ describe('Horario.colocarClase', () => {
   });
 
   it('acepta franjas consecutivas a ambos lados del receso', () => {
-    const horario = new Horario({ seccionId: 's1' });
+    const horario = new HorarioEntity({ seccionId: 's1' });
 
     const asignacion = horario.colocarClase(
       { componenteId: 'mat', docenteId: 'd1', dia: DiaSemana.LUNES, franjaIds: ['f4', 'f5'] },
@@ -158,7 +158,7 @@ describe('Horario.colocarClase', () => {
   });
 
   it('rechaza el cruce de docente con otra sección', () => {
-    const horario = new Horario({ seccionId: 's1' });
+    const horario = new HorarioEntity({ seccionId: 's1' });
     const ocupacionDocente: OcupacionDocente[] = [
       { docenteId: 'd1', seccionId: 's2', dia: DiaSemana.LUNES, franjaId: 'f1' },
     ];
@@ -175,7 +175,7 @@ describe('Horario.colocarClase', () => {
   });
 
   it('rechaza pasar las horas semanales del curso', () => {
-    const horario = new Horario({ seccionId: 's1' });
+    const horario = new HorarioEntity({ seccionId: 's1' });
     const clase = { componenteId: 'mat', docenteId: 'd1' };
     horario.colocarClase(
       { ...clase, dia: DiaSemana.LUNES, franjaIds: ['f1', 'f2'] },
@@ -194,7 +194,7 @@ describe('Horario.colocarClase', () => {
   });
 
   it('permite colocar un curso cuyas horas semanales no están definidas', () => {
-    const horario = new Horario({ seccionId: 's1' });
+    const horario = new HorarioEntity({ seccionId: 's1' });
 
     const asignacion = horario.colocarClase(
       { componenteId: 'mat', docenteId: 'd1', dia: DiaSemana.LUNES, franjaIds: ['f1', 'f2'] },
@@ -224,7 +224,7 @@ describe('Horario.quitarClase', () => {
   });
 
   it('rechaza editar un horario aprobado', () => {
-    const horario = new Horario({ seccionId: 's1', estado: EstadoHorario.PUBLICADO });
+    const horario = new HorarioEntity({ seccionId: 's1', estado: EstadoHorario.PUBLICADO });
 
     expect(capturarError(() => horario.quitarClase(DiaSemana.LUNES, ['f1'])).codigo).toBe(
       CodigoErrorHorario.HORARIO_NO_EDITABLE,
@@ -255,7 +255,7 @@ describe('Horario.reasignarDocente', () => {
   });
 
   it('falla si el curso no está en el horario', () => {
-    const horario = new Horario({ seccionId: 's1' });
+    const horario = new HorarioEntity({ seccionId: 's1' });
 
     expect(capturarError(() => horario.reasignarDocente('mat', 'd3', [])).codigo).toBe(
       CodigoErrorHorario.ASIGNACION_INEXISTENTE,
@@ -277,9 +277,11 @@ describe('Horario.aprobar y reabrir', () => {
   });
 
   it('rechaza aprobar un horario incompleto e indica los cursos que faltan', () => {
-    const horario = new Horario({
+    const horario = new HorarioEntity({
       seccionId: 's1',
-      asignaciones: [new AsignacionCurso('mat', 'd1', [new BloqueHorario(DiaSemana.LUNES, 'f1')])],
+      asignaciones: [
+        new AsignacionCursoEntity('mat', 'd1', [new BloqueHorarioEntity(DiaSemana.LUNES, 'f1')]),
+      ],
     });
 
     const error = capturarError(() => horario.aprobar('admin1', ahora, CURSOS, []));

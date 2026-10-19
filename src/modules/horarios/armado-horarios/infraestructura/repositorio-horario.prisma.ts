@@ -1,11 +1,11 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { dia_semana, estado_horario, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import type { AsignacionCurso } from '../dominio/modelo/asignacion-curso.js';
-import type { BloqueHorario } from '../dominio/modelo/bloque-horario.js';
-import { claveCelda } from '../dominio/modelo/bloque-horario.js';
+import type { AsignacionCursoEntity } from '../dominio/modelo/asignacion-curso.entity.js';
+import type { BloqueHorarioEntity } from '../dominio/modelo/bloque-horario.entity.js';
+import { claveCelda } from '../dominio/modelo/bloque-horario.entity.js';
 import { EstadoHorario } from '../dominio/modelo/estado-horario.js';
-import { Horario } from '../dominio/modelo/horario.js';
+import { HorarioEntity } from '../dominio/modelo/horario.entity.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import type { Cruce } from '../dominio/tipos/horario.types.js';
 import { aDiaSemana, aHorario, INCLUDE_HORARIO, type HorarioConRelaciones } from './mapeadores.js';
@@ -23,10 +23,10 @@ type HorarioParaEscribir = Prisma.horarioGetPayload<{ include: typeof INCLUDE_ES
 type AsignacionPrevia = HorarioConRelaciones['asignacion_curso'][number];
 
 interface CambioAsignacion {
-  asignacion: AsignacionCurso;
+  asignacion: AsignacionCursoEntity;
   previa: AsignacionPrevia | undefined;
   docenteCambio: boolean;
-  bloquesACrear: BloqueHorario[];
+  bloquesACrear: BloqueHorarioEntity[];
   idsBloquesABorrar: string[];
 }
 
@@ -40,7 +40,7 @@ interface CambioAsignacion {
 export class RepositorioHorarioPrisma implements RepositorioHorario {
   constructor(private readonly prisma: PrismaService) {}
 
-  async buscarPorSeccion(seccionId: string): Promise<Horario | null> {
+  async buscarPorSeccion(seccionId: string): Promise<HorarioEntity | null> {
     const registro = await this.prisma.horario.findUnique({
       where: { seccion_grado_anio_id: seccionId },
       include: INCLUDE_HORARIO,
@@ -48,7 +48,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     return registro ? aHorario(registro) : null;
   }
 
-  async crear(seccionId: string): Promise<Horario> {
+  async crear(seccionId: string): Promise<HorarioEntity> {
     try {
       const registro = await this.prisma.horario.create({
         data: { seccion_grado_anio_id: seccionId },
@@ -75,7 +75,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     );
   }
 
-  async guardar(horario: Horario): Promise<void> {
+  async guardar(horario: HorarioEntity): Promise<void> {
     const horarioId = horario.id;
     if (!horarioId) {
       throw new Error('El horario debe existir en la base antes de guardarlo');
@@ -121,7 +121,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
   }
 
   private exigirSinModificacionesAjenas(
-    horario: Horario,
+    horario: HorarioEntity,
     actual: HorarioParaEscribir | null,
   ): asserts actual is HorarioParaEscribir {
     if (!actual) {
@@ -135,7 +135,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     }
   }
 
-  private calcularCambios(horario: Horario, actual: HorarioParaEscribir): CambioAsignacion[] {
+  private calcularCambios(horario: HorarioEntity, actual: HorarioParaEscribir): CambioAsignacion[] {
     const previas = new Map(actual.asignacion_curso.map((a) => [a.componente_curricular_id, a]));
 
     return horario.asignaciones.map((asignacion) => {
@@ -163,7 +163,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     });
   }
 
-  private bloquesAVerificar(cambio: CambioAsignacion): readonly BloqueHorario[] {
+  private bloquesAVerificar(cambio: CambioAsignacion): readonly BloqueHorarioEntity[] {
     return cambio.docenteCambio ? cambio.asignacion.bloques : cambio.bloquesACrear;
   }
 
@@ -268,7 +268,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     tx: Prisma.TransactionClient,
     horarioId: string,
     asignacionId: string,
-    bloques: readonly BloqueHorario[],
+    bloques: readonly BloqueHorarioEntity[],
   ): Promise<void> {
     try {
       await tx.bloque_horario.createMany({

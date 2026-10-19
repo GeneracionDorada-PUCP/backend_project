@@ -1,6 +1,6 @@
 import { AgrupadorSesiones } from './agrupador-sesiones.js';
-import type { AsignacionCurso } from '../modelo/asignacion-curso.js';
-import { claveCelda } from '../modelo/bloque-horario.js';
+import type { AsignacionCursoEntity } from '../modelo/asignacion-curso.entity.js';
+import { claveCelda } from '../modelo/bloque-horario.entity.js';
 import { DIAS_LECTIVOS, DiaSemana } from '../modelo/dia-semana.js';
 import { sumarMinutos } from './hora.js';
 import type { Franja } from '../tipos/horario.types.js';
@@ -15,7 +15,7 @@ import type { CeldaMatriz, FilaMatriz, Matriz } from '../tipos/matriz.types.js';
 export class ConstructorMatriz {
   private readonly agrupador = new AgrupadorSesiones();
 
-  construir(asignaciones: readonly AsignacionCurso[], jornada: Jornada): Matriz {
+  construir(asignaciones: readonly AsignacionCursoEntity[], jornada: Jornada): Matriz {
     const celdasPorClave = this.indexarCeldas(asignaciones, jornada);
     const filas: FilaMatriz[] = [];
 
@@ -42,7 +42,7 @@ export class ConstructorMatriz {
   }
 
   private indexarCeldas(
-    asignaciones: readonly AsignacionCurso[],
+    asignaciones: readonly AsignacionCursoEntity[],
     jornada: Jornada,
   ): Map<string, CeldaMatriz> {
     const celdas = new Map<string, CeldaMatriz>();

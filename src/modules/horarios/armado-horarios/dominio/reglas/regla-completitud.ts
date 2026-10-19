@@ -1,4 +1,4 @@
-import type { AsignacionCurso } from '../modelo/asignacion-curso.js';
+import type { AsignacionCursoEntity } from '../modelo/asignacion-curso.entity.js';
 import type {
   AvanceCurso,
   CursoDelGrado,
@@ -13,7 +13,7 @@ import type {
  */
 export class ReglaCompletitud {
   evaluar(
-    asignaciones: readonly AsignacionCurso[],
+    asignaciones: readonly AsignacionCursoEntity[],
     cursos: readonly CursoDelGrado[],
   ): ResultadoCompletitud {
     const avances = cursos.map((curso) => this.evaluarCurso(curso, asignaciones));
@@ -23,7 +23,7 @@ export class ReglaCompletitud {
 
   private evaluarCurso(
     curso: CursoDelGrado,
-    asignaciones: readonly AsignacionCurso[],
+    asignaciones: readonly AsignacionCursoEntity[],
   ): AvanceCurso {
     const asignacion = asignaciones.find(
       (candidata) => candidata.componenteId === curso.componenteId,

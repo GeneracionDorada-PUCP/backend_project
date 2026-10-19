@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Horario } from '../dominio/modelo/horario.js';
+import { HorarioEntity } from '../dominio/modelo/horario.entity.js';
 import { Jornada } from '../dominio/modelo/jornada.js';
 import { ConsultaEstructura } from '../dominio/puertos/consulta-estructura.js';
 import { ConsultaJornada } from '../dominio/puertos/consulta-jornada.js';
@@ -14,13 +14,13 @@ import type { CursoDelGrado } from '../dominio/tipos/horario.types.js';
 
 export interface ContextoHorario {
   seccion: SeccionResumen;
-  horario: Horario | null;
+  horario: HorarioEntity | null;
   jornada: Jornada;
   cursos: CursoDelGrado[];
 }
 
 export interface ContextoEscritura extends ContextoHorario {
-  horario: Horario;
+  horario: HorarioEntity;
 }
 
 /**

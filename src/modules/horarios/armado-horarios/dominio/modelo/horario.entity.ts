@@ -1,5 +1,5 @@
-import { AsignacionCurso } from './asignacion-curso.js';
-import { BloqueHorario } from './bloque-horario.js';
+import { AsignacionCursoEntity } from './asignacion-curso.entity.js';
+import { BloqueHorarioEntity } from './bloque-horario.entity.js';
 import { CodigoErrorHorario } from '../errores/codigo-error-horario.js';
 import { DetectorCruces } from '../reglas/detector-cruces.js';
 import { DiaSemana } from './dia-semana.js';
@@ -21,7 +21,7 @@ export interface DatosHorario {
   id?: string;
   seccionId: string;
   estado?: EstadoHorario;
-  asignaciones?: readonly AsignacionCurso[];
+  asignaciones?: readonly AsignacionCursoEntity[];
   aprobadoPorId?: string | null;
   fechaAprobacion?: Date | null;
   /** Marca de la última modificación guardada; sirve para detectar ediciones simultáneas. */
@@ -33,13 +33,13 @@ export interface DatosHorario {
  * aplica las reglas de armado: solo se edita en borrador, sin cruces de docente ni de sección, sin
  * pasar las horas semanales de cada curso, y solo se aprueba cuando está completo.
  */
-export class Horario {
+export class HorarioEntity {
   readonly id?: string;
   readonly seccionId: string;
   readonly version?: string;
 
   private estadoActual: EstadoHorario;
-  private readonly asignacionesActuales: AsignacionCurso[];
+  private readonly asignacionesActuales: AsignacionCursoEntity[];
   private aprobadorActual: string | null;
   private fechaAprobacionActual: Date | null;
 
@@ -60,7 +60,7 @@ export class Horario {
     return this.estadoActual;
   }
 
-  get asignaciones(): readonly AsignacionCurso[] {
+  get asignaciones(): readonly AsignacionCursoEntity[] {
     return this.asignacionesActuales;
   }
 
@@ -76,7 +76,7 @@ export class Horario {
     return this.estadoActual === EstadoHorario.BORRADOR;
   }
 
-  buscarAsignacion(componenteId: string): AsignacionCurso | undefined {
+  buscarAsignacion(componenteId: string): AsignacionCursoEntity | undefined {
     return this.asignacionesActuales.find((asignacion) => asignacion.componenteId === componenteId);
   }
 
@@ -84,7 +84,7 @@ export class Horario {
    * Coloca una clase: un curso con su docente en franjas consecutivas de un día. Si el curso aún
    * no estaba en el horario, lo agrega. Si hay conflictos, lanza un error con todos los cruces.
    */
-  colocarClase(clase: ClaseSolicitada, contexto: ContextoColocacion): AsignacionCurso {
+  colocarClase(clase: ClaseSolicitada, contexto: ContextoColocacion): AsignacionCursoEntity {
     this.exigirBorrador();
     this.validarFranjas(clase.franjaIds, contexto.jornada);
 
@@ -124,7 +124,7 @@ export class Horario {
 
     const asignacion = existente ?? this.agregarAsignacion(clase);
     asignacion.agregarBloques(
-      clase.franjaIds.map((franjaId) => new BloqueHorario(clase.dia, franjaId)),
+      clase.franjaIds.map((franjaId) => new BloqueHorarioEntity(clase.dia, franjaId)),
     );
     return asignacion;
   }
@@ -282,16 +282,16 @@ export class Horario {
     }
   }
 
-  private bloquesDeLaSeccion(): BloqueHorario[] {
+  private bloquesDeLaSeccion(): BloqueHorarioEntity[] {
     return this.asignacionesActuales.flatMap((asignacion) => [...asignacion.bloques]);
   }
 
-  private asignacionEn(dia: DiaSemana, franjaId: string): AsignacionCurso | undefined {
+  private asignacionEn(dia: DiaSemana, franjaId: string): AsignacionCursoEntity | undefined {
     return this.asignacionesActuales.find((asignacion) => asignacion.ocupa(dia, franjaId));
   }
 
-  private agregarAsignacion(clase: ClaseSolicitada): AsignacionCurso {
-    const asignacion = new AsignacionCurso(clase.componenteId, clase.docenteId);
+  private agregarAsignacion(clase: ClaseSolicitada): AsignacionCursoEntity {
+    const asignacion = new AsignacionCursoEntity(clase.componenteId, clase.docenteId);
     this.asignacionesActuales.push(asignacion);
     return asignacion;
   }

@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { AsignacionCurso } from '../../modelo/asignacion-curso.js';
-import { BloqueHorario } from '../../modelo/bloque-horario.js';
+import { AsignacionCursoEntity } from '../../modelo/asignacion-curso.entity.js';
+import { BloqueHorarioEntity } from '../../modelo/bloque-horario.entity.js';
 import { DiaSemana } from '../../modelo/dia-semana.js';
 import { ReglaCompletitud } from '../regla-completitud.js';
 
 const regla = new ReglaCompletitud();
 
-function asignacionConBloques(componenteId: string, cantidad: number): AsignacionCurso {
+function asignacionConBloques(componenteId: string, cantidad: number): AsignacionCursoEntity {
   const bloques = Array.from(
     { length: cantidad },
-    (_, indice) => new BloqueHorario(DiaSemana.LUNES, `f${indice + 1}`),
+    (_, indice) => new BloqueHorarioEntity(DiaSemana.LUNES, `f${indice + 1}`),
   );
-  return new AsignacionCurso(componenteId, 'd1', bloques);
+  return new AsignacionCursoEntity(componenteId, 'd1', bloques);
 }
 
 describe('ReglaCompletitud', () => {

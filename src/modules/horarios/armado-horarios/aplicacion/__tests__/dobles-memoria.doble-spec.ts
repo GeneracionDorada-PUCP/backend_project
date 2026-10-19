@@ -1,5 +1,5 @@
 import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
-import { Horario } from '../../dominio/modelo/horario.js';
+import { HorarioEntity } from '../../dominio/modelo/horario.entity.js';
 import { Jornada } from '../../dominio/modelo/jornada.js';
 import { ConsultaDocentes } from '../../dominio/puertos/consulta-docentes.js';
 import { ConsultaEstructura } from '../../dominio/puertos/consulta-estructura.js';
@@ -19,20 +19,20 @@ import { ContextoHorarioService } from '../contexto-horario.service.js';
  */
 
 export class RepositorioHorarioMemoria extends RepositorioHorario {
-  readonly horarios = new Map<string, Horario>();
+  readonly horarios = new Map<string, HorarioEntity>();
   guardados = 0;
 
-  buscarPorSeccion(seccionId: string): Promise<Horario | null> {
+  buscarPorSeccion(seccionId: string): Promise<HorarioEntity | null> {
     return Promise.resolve(this.horarios.get(seccionId) ?? null);
   }
 
-  crear(seccionId: string): Promise<Horario> {
-    const horario = new Horario({ id: `h-${seccionId}`, seccionId });
+  crear(seccionId: string): Promise<HorarioEntity> {
+    const horario = new HorarioEntity({ id: `h-${seccionId}`, seccionId });
     this.horarios.set(seccionId, horario);
     return Promise.resolve(horario);
   }
 
-  guardar(horario: Horario): Promise<void> {
+  guardar(horario: HorarioEntity): Promise<void> {
     this.horarios.set(horario.seccionId, horario);
     this.guardados += 1;
     return Promise.resolve();

@@ -1,9 +1,9 @@
 import type { Prisma } from '@prisma/client';
-import { AsignacionCurso } from '../dominio/modelo/asignacion-curso.js';
-import { BloqueHorario } from '../dominio/modelo/bloque-horario.js';
+import { AsignacionCursoEntity } from '../dominio/modelo/asignacion-curso.entity.js';
+import { BloqueHorarioEntity } from '../dominio/modelo/bloque-horario.entity.js';
 import { DiaSemana } from '../dominio/modelo/dia-semana.js';
 import { EstadoHorario } from '../dominio/modelo/estado-horario.js';
-import { Horario } from '../dominio/modelo/horario.js';
+import { HorarioEntity } from '../dominio/modelo/horario.entity.js';
 import { Jornada } from '../dominio/modelo/jornada.js';
 
 /** Datos que se leen de Prisma para reconstruir un horario completo. */
@@ -28,8 +28,8 @@ export function aDiaSemana(dia: string): DiaSemana {
   return DiaSemana[dia as keyof typeof DiaSemana];
 }
 
-export function aHorario(registro: HorarioConRelaciones): Horario {
-  return new Horario({
+export function aHorario(registro: HorarioConRelaciones): HorarioEntity {
+  return new HorarioEntity({
     id: registro.id,
     seccionId: registro.seccion_grado_anio_id,
     estado: EstadoHorario[registro.estado],
@@ -38,12 +38,16 @@ export function aHorario(registro: HorarioConRelaciones): Horario {
     version: registro.fecha_modificacion.toISOString(),
     asignaciones: registro.asignacion_curso.map(
       (asignacion) =>
-        new AsignacionCurso(
+        new AsignacionCursoEntity(
           asignacion.componente_curricular_id,
           asignacion.docente_id,
           asignacion.bloque_horario.map(
             (bloque) =>
-              new BloqueHorario(aDiaSemana(bloque.dia_semana), bloque.franja_horaria_id, bloque.id),
+              new BloqueHorarioEntity(
+                aDiaSemana(bloque.dia_semana),
+                bloque.franja_horaria_id,
+                bloque.id,
+              ),
           ),
           asignacion.id,
         ),
