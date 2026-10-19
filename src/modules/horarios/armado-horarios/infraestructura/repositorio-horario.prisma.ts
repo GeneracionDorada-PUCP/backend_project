@@ -254,14 +254,44 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
         await tx.bloque_horario.deleteMany({ where: { id: { in: cambio.idsBloquesABorrar } } });
       }
       if (cambio.bloquesACrear.length > 0) {
-        await tx.bloque_horario.createMany({
-          data: cambio.bloquesACrear.map((bloque) => ({
-            asignacion_curso_id: asignacionId,
-            franja_horaria_id: bloque.franjaId,
-            dia_semana: dia_semana[bloque.dia],
+        await this.crearBloques(tx, horarioId, asignacionId, cambio.bloquesACrear);
+      }
+    }
+  }
+
+  /**
+   * Inserta los bloques nuevos. La base impide que dos clases ocupen la misma celda de un horario
+   * (UNIQUE por horario, día y franja): si alguien llegó a ocuparla por fuera de este repositorio,
+   * se responde como un cruce de sección en vez de un error interno.
+   */
+  private async crearBloques(
+    tx: Prisma.TransactionClient,
+    horarioId: string,
+    asignacionId: string,
+    bloques: readonly BloqueHorario[],
+  ): Promise<void> {
+    try {
+      await tx.bloque_horario.createMany({
+        data: bloques.map((bloque) => ({
+          horario_id: horarioId,
+          asignacion_curso_id: asignacionId,
+          franja_horaria_id: bloque.franjaId,
+          dia_semana: dia_semana[bloque.dia],
+        })),
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException({
+          message: 'Alguna de las franjas ya tiene una clase en esta sección',
+          codigo: 'CRUCE',
+          detalle: bloques.map((bloque) => ({
+            tipo: 'SECCION' as const,
+            dia: bloque.dia,
+            franjaId: bloque.franjaId,
           })),
         });
       }
+      throw error;
     }
   }
 
