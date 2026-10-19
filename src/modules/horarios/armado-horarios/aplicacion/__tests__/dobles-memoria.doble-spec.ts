@@ -8,6 +8,7 @@ import { ConsultaOcupacionDocente } from '../../dominio/puertos/consulta-ocupaci
 import { RepositorioHorario } from '../../dominio/puertos/repositorio-horario.js';
 import type { DocenteResumen, SeccionResumen } from '../../dominio/tipos/consultas.types.js';
 import type { CursoDelGrado, OcupacionDocente } from '../../dominio/tipos/horario.types.js';
+import { AdvertenciasHorarioService } from '../advertencias-horario.service.js';
 import { AprobacionHorarioService } from '../aprobacion-horario.service.js';
 import { ArmadoHorarioService } from '../armado-horario.service.js';
 import { ConsultaHorarioService } from '../consulta-horario.service.js';
@@ -77,6 +78,8 @@ export class ConsultaOcupacionDocenteMemoria extends ConsultaOcupacionDocente {
 export class ConsultaEstructuraMemoria extends ConsultaEstructura {
   secciones: SeccionResumen[] = [];
   readonly cursos = new Map<string, CursoDelGrado[]>();
+  /** Nombres de cursos que ya no pertenecen a ningún grado, para las advertencias. */
+  readonly nombresExtra = new Map<string, string>();
 
   obtenerSeccion(seccionId: string): Promise<SeccionResumen | null> {
     return Promise.resolve(this.secciones.find((s) => s.id === seccionId) ?? null);
@@ -93,6 +96,19 @@ export class ConsultaEstructuraMemoria extends ConsultaEstructura {
   cursosDelGrado(gradoId: string): Promise<CursoDelGrado[]> {
     return Promise.resolve(this.cursos.get(gradoId) ?? []);
   }
+
+  nombresDeCursos(componenteIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const nombres = new Map<string, string>();
+    for (const id of componenteIds) {
+      const nombre =
+        this.nombresExtra.get(id) ??
+        [...this.cursos.values()].flat().find((curso) => curso.componenteId === id)?.nombre;
+      if (nombre) {
+        nombres.set(id, nombre);
+      }
+    }
+    return Promise.resolve(nombres);
+  }
 }
 
 export class ConsultaDocentesMemoria extends ConsultaDocentes {
@@ -105,6 +121,24 @@ export class ConsultaDocentesMemoria extends ConsultaDocentes {
 
   resumenes(docenteIds: readonly string[]): Promise<DocenteResumen[]> {
     return Promise.resolve(this.todos.filter((docente) => docenteIds.includes(docente.id)));
+  }
+
+  /**
+   * Imita a un docente desactivado: deja de figurar entre los habilitados de cualquier curso, pero
+   * su resumen sigue existiendo, marcado como no disponible.
+   */
+  desactivar(docenteId: string): void {
+    for (const docente of this.todos) {
+      if (docente.id === docenteId) {
+        docente.disponible = false;
+      }
+    }
+    for (const [componenteId, lista] of this.habilitados) {
+      this.habilitados.set(
+        componenteId,
+        lista.filter((docente) => docente.id !== docenteId),
+      );
+    }
   }
 }
 
@@ -147,13 +181,18 @@ export function crearEscenario() {
     { componenteId: 'com', nombre: 'Comunicación', horasSemanales: 1 },
   ]);
 
-  const docente = (id: string, nombre: string): DocenteResumen => ({ id, nombre });
+  const docente = (id: string, nombre: string): DocenteResumen => ({
+    id,
+    nombre,
+    disponible: true,
+  });
   docentes.todos.push(docente('d1', 'Docente Uno'), docente('d2', 'Docente Dos'));
   docentes.todos.push(docente('d3', 'Docente Tres'));
   docentes.habilitados.set('mat', [docente('d1', 'Docente Uno'), docente('d2', 'Docente Dos')]);
   docentes.habilitados.set('com', [docente('d2', 'Docente Dos'), docente('d3', 'Docente Tres')]);
 
   const contexto = new ContextoHorarioService(horarios, jornadas, estructura);
+  const advertencias = new AdvertenciasHorarioService(docentes, estructura);
 
   return {
     horarios,
@@ -161,8 +200,15 @@ export function crearEscenario() {
     ocupacion,
     estructura,
     docentes,
-    consulta: new ConsultaHorarioService(contexto, horarios, estructura, docentes, ocupacion),
+    consulta: new ConsultaHorarioService(
+      contexto,
+      horarios,
+      estructura,
+      docentes,
+      ocupacion,
+      advertencias,
+    ),
     armado: new ArmadoHorarioService(contexto, horarios, jornadas, estructura, docentes, ocupacion),
-    aprobacion: new AprobacionHorarioService(contexto, horarios, ocupacion),
+    aprobacion: new AprobacionHorarioService(contexto, horarios, ocupacion, advertencias),
   };
 }

@@ -66,4 +66,15 @@ export class ConsultaEstructuraPrisma implements ConsultaEstructura {
       horasSemanales: registro.componente_curricular.horas_semanas,
     }));
   }
+
+  async nombresDeCursos(componenteIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    if (componenteIds.length === 0) {
+      return new Map();
+    }
+    const cursos = await this.prisma.componente_curricular.findMany({
+      where: { id: { in: [...componenteIds] } },
+      select: { id: true, nombre: true },
+    });
+    return new Map(cursos.map((curso) => [curso.id, curso.nombre]));
+  }
 }

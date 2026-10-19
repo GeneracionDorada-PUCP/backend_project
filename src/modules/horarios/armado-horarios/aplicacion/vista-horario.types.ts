@@ -1,6 +1,6 @@
 import type { EstadoHorario } from '../dominio/modelo/estado-horario.js';
 import type { DocenteResumen, SeccionResumen } from '../dominio/tipos/consultas.types.js';
-import type { AvanceCurso, Cruce } from '../dominio/tipos/horario.types.js';
+import type { Advertencia, AvanceCurso, Cruce } from '../dominio/tipos/horario.types.js';
 import type { Matriz } from '../dominio/tipos/matriz.types.js';
 
 /** Sección con el estado de su horario; null si todavía no tiene uno. */
@@ -19,6 +19,8 @@ export interface VistaHorario {
   matriz: Matriz | null;
   cursos: readonly AvanceCurso[];
   docentes: readonly DocenteResumen[];
+  /** Cambios de configuración que dejaron el horario desactualizado; vacío si todo está al día. */
+  advertencias: readonly Advertencia[];
   completo: boolean;
 }
 

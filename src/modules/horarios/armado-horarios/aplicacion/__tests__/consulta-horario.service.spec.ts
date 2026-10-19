@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { DiaSemana } from '../../dominio/modelo/dia-semana.js';
 import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
@@ -65,7 +65,7 @@ describe('ConsultaHorarioService.obtenerMatriz', () => {
       ['mat', 'COMPLETO'],
       ['com', 'INCOMPLETO'],
     ]);
-    expect(vista.docentes).toEqual([{ id: 'd1', nombre: 'Docente Uno' }]);
+    expect(vista.docentes).toEqual([{ id: 'd1', nombre: 'Docente Uno', disponible: true }]);
     const primeraFila = vista.matriz?.filas[0] as FilaFranja;
     expect(primeraFila.celdas[DiaSemana.LUNES]).toMatchObject({ tipo: 'INICIO', alto: 2 });
   });
@@ -203,6 +203,127 @@ describe('ConsultaHorarioService.consultarDocentesDeCurso', () => {
 
     await expect(consulta.consultarDocentesDeCurso('s1', 'mat')).rejects.toBeInstanceOf(
       NotFoundException,
+    );
+  });
+});
+
+describe('ConsultaHorarioService: advertencias', () => {
+  async function conClasesDeMatematica() {
+    const escenario = crearEscenario();
+    await escenario.armado.crearBorrador('s1');
+    await escenario.armado.colocarClase('s1', {
+      componenteId: 'mat',
+      docenteId: 'd1',
+      dia: DiaSemana.LUNES,
+      franjaIds: ['f1', 'f2'],
+    });
+    return escenario;
+  }
+
+  it('no hay advertencias cuando el horario está al día', async () => {
+    const { consulta } = await conClasesDeMatematica();
+
+    expect((await consulta.obtenerMatriz('s1')).advertencias).toEqual([]);
+  });
+
+  it('un horario que no existe no tiene advertencias', async () => {
+    const { consulta } = crearEscenario();
+
+    expect((await consulta.obtenerMatriz('s1')).advertencias).toEqual([]);
+  });
+
+  it('avisa cuando el docente del curso dejó de estar disponible', async () => {
+    const { consulta, docentes } = await conClasesDeMatematica();
+    docentes.desactivar('d1');
+
+    const vista = await consulta.obtenerMatriz('s1');
+
+    expect(vista.advertencias).toEqual([
+      expect.objectContaining({
+        codigo: 'DOCENTE_NO_DISPONIBLE',
+        componenteId: 'mat',
+        docenteId: 'd1',
+      }),
+    ]);
+    expect(vista.advertencias[0]?.mensaje).toContain('Docente Uno');
+    expect(vista.docentes).toEqual([expect.objectContaining({ id: 'd1', disponible: false })]);
+  });
+
+  it('avisa cuando un curso con clases ya no es del grado, con su nombre', async () => {
+    const { consulta, estructura } = await conClasesDeMatematica();
+    estructura.cursos.set('g1', [
+      { componenteId: 'com', nombre: 'Comunicación', horasSemanales: 1 },
+    ]);
+    estructura.nombresExtra.set('mat', 'Matemática');
+
+    const vista = await consulta.obtenerMatriz('s1');
+
+    expect(vista.advertencias).toEqual([
+      expect.objectContaining({ codigo: 'CURSO_FUERA_DEL_GRADO', componenteId: 'mat' }),
+    ]);
+    expect(vista.advertencias[0]?.mensaje).toContain('Matemática');
+  });
+
+  it('avisa cuando se redujeron las horas de un curso y el horario tiene más', async () => {
+    const { consulta, estructura } = await conClasesDeMatematica();
+    estructura.cursos.set('g1', [
+      { componenteId: 'mat', nombre: 'Matemática', horasSemanales: 1 },
+      { componenteId: 'com', nombre: 'Comunicación', horasSemanales: 1 },
+    ]);
+
+    const vista = await consulta.obtenerMatriz('s1');
+
+    expect(vista.advertencias).toEqual([
+      expect.objectContaining({ codigo: 'HORAS_MODIFICADAS', componenteId: 'mat' }),
+    ]);
+  });
+
+  it('un horario aprobado avisa si después cambiaron las horas de un curso', async () => {
+    const escenario = crearEscenario();
+    await escenario.armado.crearBorrador('s1');
+    await escenario.armado.colocarClase('s1', {
+      componenteId: 'mat',
+      docenteId: 'd1',
+      dia: DiaSemana.LUNES,
+      franjaIds: ['f1', 'f2'],
+    });
+    await escenario.armado.colocarClase('s1', {
+      componenteId: 'com',
+      docenteId: 'd2',
+      dia: DiaSemana.MARTES,
+      franjaIds: ['f1'],
+    });
+    await escenario.aprobacion.aprobar('s1', 'admin1');
+    escenario.estructura.cursos.set('g1', [
+      { componenteId: 'mat', nombre: 'Matemática', horasSemanales: 3 },
+      { componenteId: 'com', nombre: 'Comunicación', horasSemanales: 1 },
+    ]);
+
+    const vista = await escenario.consulta.obtenerMatriz('s1');
+
+    expect(vista.estado).toBe(EstadoHorario.PUBLICADO);
+    expect(vista.advertencias.map((a) => [a.codigo, a.componenteId])).toEqual([
+      ['HORAS_MODIFICADAS', 'mat'],
+    ]);
+  });
+});
+
+describe('ConsultaHorarioService: el curso debe ser del grado', () => {
+  it('la disponibilidad rechaza un curso que no es del grado', async () => {
+    const { armado, consulta } = crearEscenario();
+    await armado.crearBorrador('s1');
+
+    await expect(
+      consulta.consultarDisponibilidad('s1', 'ajeno', DiaSemana.LUNES, ['f1']),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('los docentes de curso rechazan un curso que no es del grado', async () => {
+    const { armado, consulta } = crearEscenario();
+    await armado.crearBorrador('s1');
+
+    await expect(consulta.consultarDocentesDeCurso('s1', 'ajeno')).rejects.toBeInstanceOf(
+      BadRequestException,
     );
   });
 });

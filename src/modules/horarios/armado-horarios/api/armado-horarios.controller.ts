@@ -307,7 +307,7 @@ export class ArmadoHorariosController {
   @ApiOperation({
     summary: 'Aprobar el horario',
     description:
-      'Solo se aprueba un horario en borrador que esté completo: cada curso del grado debe tener exactamente sus horas semanales, y un curso sin horas definidas lo impide. También vuelve a revisar los cruces de docente. Guarda quién aprobó y cuándo; el estado pasa a PUBLICADO. Se registra en auditoría como APROBAR_HORARIO. Rol: Administrador.',
+      'Solo se aprueba un horario en borrador que esté al día con la configuración (sin docentes no disponibles ni cursos que ya no son del grado) y completo: cada curso del grado debe tener exactamente sus horas semanales, y un curso sin horas definidas lo impide. También vuelve a revisar los cruces de docente. Guarda quién aprobó y cuándo; el estado pasa a PUBLICADO. Se registra en auditoría como APROBAR_HORARIO. Rol: Administrador.',
   })
   @ApiParam(PARAMETRO_SECCION)
   @ApiOkResponse({ description: 'Horario aprobado', type: VistaHorarioRespuesta })
@@ -317,7 +317,7 @@ export class ArmadoHorariosController {
   })
   @ApiConflictResponse({
     description:
-      'HORARIO_INCOMPLETO (el detalle lista los cursos que faltan), CRUCE, ESTADO_INVALIDO (ya está aprobado), HORARIO_MODIFICADO o el año está cerrado',
+      'HORARIO_INCOMPLETO (el detalle lista los cursos que faltan), HORARIO_INCONSISTENTE (el detalle lista los docentes no disponibles o cursos fuera del grado), CRUCE, ESTADO_INVALIDO (ya está aprobado), HORARIO_MODIFICADO o el año está cerrado',
     type: ErrorApiRespuesta,
   })
   async aprobar(

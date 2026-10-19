@@ -6,6 +6,7 @@ import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import { ConstructorMatriz } from '../dominio/reglas/constructor-matriz.js';
 import { DetectorCruces } from '../dominio/reglas/detector-cruces.js';
+import { AdvertenciasHorarioService } from './advertencias-horario.service.js';
 import { ContextoHorarioService } from './contexto-horario.service.js';
 import type {
   DisponibilidadDocente,
@@ -30,6 +31,7 @@ export class ConsultaHorarioService {
     private readonly estructura: ConsultaEstructura,
     private readonly docentes: ConsultaDocentes,
     private readonly ocupacion: ConsultaOcupacionDocente,
+    private readonly advertencias: AdvertenciasHorarioService,
   ) {}
 
   /**
@@ -65,12 +67,14 @@ export class ConsultaHorarioService {
         matriz: null,
         cursos: [],
         docentes: [],
+        advertencias: [],
         completo: false,
       };
     }
 
     const completitud = horario.evaluarCompletitud(cursos);
     const docenteIds = [...new Set(horario.asignaciones.map((a) => a.docenteId))];
+    const docentes = await this.docentes.resumenes(docenteIds);
 
     return {
       seccion,
@@ -80,7 +84,8 @@ export class ConsultaHorarioService {
       fechaAprobacion: horario.fechaAprobacion,
       matriz: this.constructorMatriz.construir(horario.asignaciones, jornada),
       cursos: completitud.cursos,
-      docentes: await this.docentes.resumenes(docenteIds),
+      docentes,
+      advertencias: await this.advertencias.evaluar(horario, cursos, docentes),
       completo: completitud.completo,
     };
   }
@@ -94,7 +99,8 @@ export class ConsultaHorarioService {
     dia: DiaSemana,
     franjaIds: readonly string[],
   ): Promise<VistaDisponibilidad> {
-    const { seccion, horario } = await this.contexto.cargarParaEscritura(seccionId);
+    const { seccion, horario, cursos } = await this.contexto.cargarParaEscritura(seccionId);
+    this.contexto.exigirCursoDelGrado(cursos, componenteId);
 
     const habilitados = await this.docentes.habilitadosPara(componenteId);
     const docenteFijoId = horario.buscarAsignacion(componenteId)?.docenteId ?? null;
@@ -130,7 +136,8 @@ export class ConsultaHorarioService {
     seccionId: string,
     componenteId: string,
   ): Promise<VistaDocentesCurso> {
-    const { seccion, horario } = await this.contexto.cargarParaEscritura(seccionId);
+    const { seccion, horario, cursos } = await this.contexto.cargarParaEscritura(seccionId);
+    this.contexto.exigirCursoDelGrado(cursos, componenteId);
 
     const habilitados = await this.docentes.habilitadosPara(componenteId);
     const asignacion = horario.buscarAsignacion(componenteId);

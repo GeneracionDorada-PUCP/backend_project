@@ -12,4 +12,11 @@ export class DocenteResumenRespuesta {
 
   @ApiProperty({ description: 'Nombre a mostrar del docente', example: 'Carlos Mendoza' })
   nombre: string;
+
+  @ApiProperty({
+    description:
+      'False si el docente fue desactivado o dado de baja y ya no puede dictar clases; conviene cambiarlo',
+    example: true,
+  })
+  disponible: boolean;
 }
