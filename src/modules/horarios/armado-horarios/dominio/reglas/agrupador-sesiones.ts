@@ -1,4 +1,4 @@
-import type { AsignacionCurso } from '../modelo/asignacion-curso.js';
+import type { AsignacionCursoEntity } from '../modelo/asignacion-curso.entity.js';
 import { DIAS_LECTIVOS, DiaSemana } from '../modelo/dia-semana.js';
 import type { Sesion } from '../tipos/horario.types.js';
 import type { Jornada } from '../modelo/jornada.js';
@@ -13,7 +13,7 @@ interface FranjaConOrden {
  * consecutivas forman una sola clase. Los recesos no cortan una sesión.
  */
 export class AgrupadorSesiones {
-  agrupar(asignaciones: readonly AsignacionCurso[], jornada: Jornada): Sesion[] {
+  agrupar(asignaciones: readonly AsignacionCursoEntity[], jornada: Jornada): Sesion[] {
     const sesiones: Array<Sesion & { ordenInicio: number }> = [];
 
     for (const asignacion of asignaciones) {
@@ -46,7 +46,7 @@ export class AgrupadorSesiones {
   }
 
   private franjasDelDia(
-    asignacion: AsignacionCurso,
+    asignacion: AsignacionCursoEntity,
     dia: DiaSemana,
     jornada: Jornada,
   ): FranjaConOrden[] {

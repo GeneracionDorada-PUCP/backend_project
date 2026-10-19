@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgrupadorSesiones } from '../agrupador-sesiones.js';
-import { AsignacionCurso } from '../../modelo/asignacion-curso.js';
-import { BloqueHorario } from '../../modelo/bloque-horario.js';
+import { AsignacionCursoEntity } from '../../modelo/asignacion-curso.entity.js';
+import { BloqueHorarioEntity } from '../../modelo/bloque-horario.entity.js';
 import { DiaSemana } from '../../modelo/dia-semana.js';
 import { Jornada } from '../../modelo/jornada.js';
 
@@ -19,9 +19,9 @@ const agrupador = new AgrupadorSesiones();
 
 describe('AgrupadorSesiones', () => {
   it('junta bloques consecutivos del mismo día en una sola sesión', () => {
-    const asignacion = new AsignacionCurso('mat', 'd1', [
-      new BloqueHorario(DiaSemana.LUNES, 'f2'),
-      new BloqueHorario(DiaSemana.LUNES, 'f1'),
+    const asignacion = new AsignacionCursoEntity('mat', 'd1', [
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f2'),
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f1'),
     ]);
 
     expect(agrupador.agrupar([asignacion], jornada)).toEqual([
@@ -30,9 +30,9 @@ describe('AgrupadorSesiones', () => {
   });
 
   it('separa en sesiones distintas los bloques que no son consecutivos', () => {
-    const asignacion = new AsignacionCurso('mat', 'd1', [
-      new BloqueHorario(DiaSemana.LUNES, 'f1'),
-      new BloqueHorario(DiaSemana.LUNES, 'f3'),
+    const asignacion = new AsignacionCursoEntity('mat', 'd1', [
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f1'),
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f3'),
     ]);
 
     const sesiones = agrupador.agrupar([asignacion], jornada);
@@ -41,9 +41,9 @@ describe('AgrupadorSesiones', () => {
   });
 
   it('separa por día aunque la franja sea la misma', () => {
-    const asignacion = new AsignacionCurso('mat', 'd1', [
-      new BloqueHorario(DiaSemana.LUNES, 'f1'),
-      new BloqueHorario(DiaSemana.MARTES, 'f1'),
+    const asignacion = new AsignacionCursoEntity('mat', 'd1', [
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f1'),
+      new BloqueHorarioEntity(DiaSemana.MARTES, 'f1'),
     ]);
 
     expect(agrupador.agrupar([asignacion], jornada).map((sesion) => sesion.dia)).toEqual([
@@ -53,22 +53,24 @@ describe('AgrupadorSesiones', () => {
   });
 
   it('une franjas a ambos lados del receso', () => {
-    const asignacion = new AsignacionCurso('mat', 'd1', [
-      new BloqueHorario(DiaSemana.LUNES, 'f4'),
-      new BloqueHorario(DiaSemana.LUNES, 'f5'),
+    const asignacion = new AsignacionCursoEntity('mat', 'd1', [
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f4'),
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f5'),
     ]);
 
     expect(agrupador.agrupar([asignacion], jornada)[0].franjaIds).toEqual(['f4', 'f5']);
   });
 
   it('ordena las sesiones por día y hora entre varios cursos', () => {
-    const matematica = new AsignacionCurso('mat', 'd1', [
-      new BloqueHorario(DiaSemana.MARTES, 'f1'),
+    const matematica = new AsignacionCursoEntity('mat', 'd1', [
+      new BloqueHorarioEntity(DiaSemana.MARTES, 'f1'),
     ]);
-    const comunicacion = new AsignacionCurso('com', 'd2', [
-      new BloqueHorario(DiaSemana.LUNES, 'f2'),
+    const comunicacion = new AsignacionCursoEntity('com', 'd2', [
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f2'),
     ]);
-    const ingles = new AsignacionCurso('ing', 'd3', [new BloqueHorario(DiaSemana.LUNES, 'f1')]);
+    const ingles = new AsignacionCursoEntity('ing', 'd3', [
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f1'),
+    ]);
 
     const sesiones = agrupador.agrupar([matematica, comunicacion, ingles], jornada);
 
@@ -76,8 +78,8 @@ describe('AgrupadorSesiones', () => {
   });
 
   it('ignora bloques de franjas que no están en la jornada', () => {
-    const asignacion = new AsignacionCurso('mat', 'd1', [
-      new BloqueHorario(DiaSemana.LUNES, 'f99'),
+    const asignacion = new AsignacionCursoEntity('mat', 'd1', [
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f99'),
     ]);
 
     expect(agrupador.agrupar([asignacion], jornada)).toEqual([]);

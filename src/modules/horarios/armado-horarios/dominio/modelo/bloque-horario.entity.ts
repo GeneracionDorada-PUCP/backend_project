@@ -14,7 +14,7 @@ export function claveCelda(dia: DiaSemana, franjaId: string): string {
  * @description Una hora pedagógica ocupada por un curso en un día concreto. Una clase de varias
  * horas se guarda como varios bloques, cada uno con su franja.
  */
-export class BloqueHorario {
+export class BloqueHorarioEntity {
   constructor(
     readonly dia: DiaSemana,
     readonly franjaId: string,

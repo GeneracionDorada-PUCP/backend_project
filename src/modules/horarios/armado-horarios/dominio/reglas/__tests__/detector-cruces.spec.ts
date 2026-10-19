@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BloqueHorario } from '../../modelo/bloque-horario.js';
+import { BloqueHorarioEntity } from '../../modelo/bloque-horario.entity.js';
 import { DetectorCruces } from '../detector-cruces.js';
 import { DiaSemana } from '../../modelo/dia-semana.js';
 
@@ -9,7 +9,7 @@ describe('DetectorCruces.detectar', () => {
   it('no encuentra cruces cuando todo está libre', () => {
     const cruces = detector.detectar(
       { docenteId: 'd1', dia: DiaSemana.LUNES, franjaIds: ['f1', 'f2'] },
-      [new BloqueHorario(DiaSemana.MARTES, 'f1')],
+      [new BloqueHorarioEntity(DiaSemana.MARTES, 'f1')],
       [{ docenteId: 'd1', seccionId: 's2', dia: DiaSemana.LUNES, franjaId: 'f3' }],
     );
 
@@ -19,7 +19,7 @@ describe('DetectorCruces.detectar', () => {
   it('detecta el cruce de sección con un bloque ya ocupado el mismo día y franja', () => {
     const cruces = detector.detectar(
       { docenteId: 'd1', dia: DiaSemana.LUNES, franjaIds: ['f1', 'f2'] },
-      [new BloqueHorario(DiaSemana.LUNES, 'f2')],
+      [new BloqueHorarioEntity(DiaSemana.LUNES, 'f2')],
       [],
     );
 
@@ -54,7 +54,7 @@ describe('DetectorCruces.detectar', () => {
   it('reporta todos los cruces juntos', () => {
     const cruces = detector.detectar(
       { docenteId: 'd1', dia: DiaSemana.LUNES, franjaIds: ['f1', 'f2'] },
-      [new BloqueHorario(DiaSemana.LUNES, 'f1')],
+      [new BloqueHorarioEntity(DiaSemana.LUNES, 'f1')],
       [{ docenteId: 'd1', seccionId: 's2', dia: DiaSemana.LUNES, franjaId: 'f2' }],
     );
 
@@ -66,7 +66,10 @@ describe('DetectorCruces.detectarDeDocente', () => {
   it('encuentra los bloques en que el docente ya está ocupado', () => {
     const cruces = detector.detectarDeDocente(
       'd1',
-      [new BloqueHorario(DiaSemana.LUNES, 'f1'), new BloqueHorario(DiaSemana.MARTES, 'f2')],
+      [
+        new BloqueHorarioEntity(DiaSemana.LUNES, 'f1'),
+        new BloqueHorarioEntity(DiaSemana.MARTES, 'f2'),
+      ],
       [{ docenteId: 'd1', seccionId: 's2', dia: DiaSemana.MARTES, franjaId: 'f2' }],
     );
 

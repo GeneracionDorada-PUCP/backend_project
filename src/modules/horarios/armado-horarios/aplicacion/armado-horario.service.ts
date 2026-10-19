@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DiaSemana } from '../dominio/modelo/dia-semana.js';
-import { Horario } from '../dominio/modelo/horario.js';
+import { HorarioEntity } from '../dominio/modelo/horario.entity.js';
 import { ConsultaDocentes } from '../dominio/puertos/consulta-docentes.js';
 import { ConsultaEstructura } from '../dominio/puertos/consulta-estructura.js';
 import { ConsultaJornada } from '../dominio/puertos/consulta-jornada.js';
@@ -34,7 +34,7 @@ export class ArmadoHorarioService {
    * Crea el horario vacío, en borrador, de una sección. Exige que el año tenga jornada y no esté
    * cerrado, y que la sección no tenga ya un horario.
    */
-  async crearBorrador(seccionId: string): Promise<Horario> {
+  async crearBorrador(seccionId: string): Promise<HorarioEntity> {
     const seccion = await this.estructura.obtenerSeccion(seccionId);
     if (!seccion) {
       throw new NotFoundException(`La sección '${seccionId}' no existe`);

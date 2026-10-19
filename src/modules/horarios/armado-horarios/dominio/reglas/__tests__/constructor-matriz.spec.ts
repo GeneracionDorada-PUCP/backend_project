@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AsignacionCurso } from '../../modelo/asignacion-curso.js';
-import { BloqueHorario } from '../../modelo/bloque-horario.js';
+import { AsignacionCursoEntity } from '../../modelo/asignacion-curso.entity.js';
+import { BloqueHorarioEntity } from '../../modelo/bloque-horario.entity.js';
 import { ConstructorMatriz } from '../constructor-matriz.js';
 import { DiaSemana } from '../../modelo/dia-semana.js';
 import { Jornada } from '../../modelo/jornada.js';
@@ -64,9 +64,9 @@ describe('ConstructorMatriz', () => {
   });
 
   it('marca el inicio de una clase con su alto y las franjas siguientes como continuación', () => {
-    const asignacion = new AsignacionCurso('mat', 'd1', [
-      new BloqueHorario(DiaSemana.LUNES, 'f2'),
-      new BloqueHorario(DiaSemana.LUNES, 'f3'),
+    const asignacion = new AsignacionCursoEntity('mat', 'd1', [
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f2'),
+      new BloqueHorarioEntity(DiaSemana.LUNES, 'f3'),
     ]);
 
     const filas = filasDeFranja(constructor.construir([asignacion], crearJornada()));
@@ -87,9 +87,9 @@ describe('ConstructorMatriz', () => {
   });
 
   it('una clase que cruza el receso queda como una sola celda alta', () => {
-    const asignacion = new AsignacionCurso('mat', 'd1', [
-      new BloqueHorario(DiaSemana.VIERNES, 'f4'),
-      new BloqueHorario(DiaSemana.VIERNES, 'f5'),
+    const asignacion = new AsignacionCursoEntity('mat', 'd1', [
+      new BloqueHorarioEntity(DiaSemana.VIERNES, 'f4'),
+      new BloqueHorarioEntity(DiaSemana.VIERNES, 'f5'),
     ]);
 
     const filas = filasDeFranja(constructor.construir([asignacion], crearJornada()));

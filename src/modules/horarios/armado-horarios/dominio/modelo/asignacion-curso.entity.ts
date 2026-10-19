@@ -1,18 +1,18 @@
-import { BloqueHorario, claveCelda } from './bloque-horario.js';
+import { BloqueHorarioEntity, claveCelda } from './bloque-horario.entity.js';
 import { DiaSemana } from './dia-semana.js';
 
 /**
  * @description Curso de la sección con su docente y los bloques que ocupa en la semana. Hay un
  * solo docente por curso en cada horario.
  */
-export class AsignacionCurso {
+export class AsignacionCursoEntity {
   private docenteActual: string;
-  private readonly bloquesActuales: BloqueHorario[];
+  private readonly bloquesActuales: BloqueHorarioEntity[];
 
   constructor(
     readonly componenteId: string,
     docenteId: string,
-    bloques: readonly BloqueHorario[] = [],
+    bloques: readonly BloqueHorarioEntity[] = [],
     readonly id?: string,
   ) {
     this.docenteActual = docenteId;
@@ -23,7 +23,7 @@ export class AsignacionCurso {
     return this.docenteActual;
   }
 
-  get bloques(): readonly BloqueHorario[] {
+  get bloques(): readonly BloqueHorarioEntity[] {
     return this.bloquesActuales;
   }
 
@@ -36,7 +36,7 @@ export class AsignacionCurso {
     return this.bloquesActuales.some((bloque) => bloque.clave === clave);
   }
 
-  agregarBloques(nuevos: readonly BloqueHorario[]): void {
+  agregarBloques(nuevos: readonly BloqueHorarioEntity[]): void {
     this.bloquesActuales.push(...nuevos);
   }
 

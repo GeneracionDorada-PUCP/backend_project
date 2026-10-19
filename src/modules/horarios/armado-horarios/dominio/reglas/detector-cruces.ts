@@ -1,4 +1,4 @@
-import type { BloqueHorario } from '../modelo/bloque-horario.js';
+import type { BloqueHorarioEntity } from '../modelo/bloque-horario.entity.js';
 import { DiaSemana } from '../modelo/dia-semana.js';
 import type { Cruce, OcupacionDocente } from '../tipos/horario.types.js';
 
@@ -14,7 +14,7 @@ export class DetectorCruces {
    */
   detectar(
     propuesta: { docenteId: string; dia: DiaSemana; franjaIds: readonly string[] },
-    bloquesSeccion: readonly BloqueHorario[],
+    bloquesSeccion: readonly BloqueHorarioEntity[],
     ocupacionDocente: readonly OcupacionDocente[],
   ): Cruce[] {
     return [
@@ -34,7 +34,7 @@ export class DetectorCruces {
   detectarDeSeccion(
     dia: DiaSemana,
     franjaIds: readonly string[],
-    bloquesSeccion: readonly BloqueHorario[],
+    bloquesSeccion: readonly BloqueHorarioEntity[],
   ): Cruce[] {
     return franjaIds
       .filter((franjaId) =>
@@ -73,7 +73,7 @@ export class DetectorCruces {
    */
   detectarDeDocente(
     docenteId: string,
-    bloques: readonly BloqueHorario[],
+    bloques: readonly BloqueHorarioEntity[],
     ocupacionDocente: readonly OcupacionDocente[],
   ): Cruce[] {
     return bloques.flatMap((bloque) =>

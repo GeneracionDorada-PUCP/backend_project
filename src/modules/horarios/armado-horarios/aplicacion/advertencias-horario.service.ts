@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Horario } from '../dominio/modelo/horario.js';
+import type { HorarioEntity } from '../dominio/modelo/horario.entity.js';
 import { ConsultaDocentes } from '../dominio/puertos/consulta-docentes.js';
 import { ConsultaEstructura } from '../dominio/puertos/consulta-estructura.js';
 import { ReglaAdvertencias } from '../dominio/reglas/regla-advertencias.js';
@@ -24,7 +24,7 @@ export class AdvertenciasHorarioService {
    * horario, puede pasarlos para no consultarlos otra vez.
    */
   async evaluar(
-    horario: Horario,
+    horario: HorarioEntity,
     cursos: readonly CursoDelGrado[],
     docentesYaCargados?: readonly DocenteResumen[],
   ): Promise<Advertencia[]> {

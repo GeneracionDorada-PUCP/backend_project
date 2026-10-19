@@ -1,4 +1,4 @@
-import type { AsignacionCurso } from '../modelo/asignacion-curso.js';
+import type { AsignacionCursoEntity } from '../modelo/asignacion-curso.entity.js';
 import { EstadoHorario } from '../modelo/estado-horario.js';
 import type { DocenteResumen } from '../tipos/consultas.types.js';
 import type { Advertencia, AvanceCurso } from '../tipos/horario.types.js';
@@ -6,7 +6,7 @@ import type { Advertencia, AvanceCurso } from '../tipos/horario.types.js';
 /** Datos que la regla compara contra lo armado en el horario. */
 export interface EntradaAdvertencias {
   estado: EstadoHorario;
-  asignaciones: readonly AsignacionCurso[];
+  asignaciones: readonly AsignacionCursoEntity[];
   /** Avance de cada curso que hoy corresponde al grado, con sus horas actuales. */
   avances: readonly AvanceCurso[];
   /** Docentes de las asignaciones, con su disponibilidad actual. */
@@ -106,7 +106,7 @@ export class ReglaAdvertencias {
     });
   }
 
-  private conClases(entrada: EntradaAdvertencias): AsignacionCurso[] {
+  private conClases(entrada: EntradaAdvertencias): AsignacionCursoEntity[] {
     return entrada.asignaciones.filter((asignacion) => asignacion.cantidadBloques > 0);
   }
 
