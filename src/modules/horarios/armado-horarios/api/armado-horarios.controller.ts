@@ -121,7 +121,7 @@ export class ArmadoHorariosController {
   @ApiOperation({
     summary: 'Consultar qué docentes pueden dictar un curso en unas franjas',
     description:
-      'Lista los docentes habilitados para el curso e indica, por cada uno, en qué franjas ya está ocupado en otra sección. También informa las franjas que la sección ya tiene ocupadas. Si el curso ya tiene docente en este horario, solo se ofrece ese. Las franjas se envían separadas por comas. Rol: Administrador.',
+      'Lista los docentes habilitados para el curso e indica, por cada uno, en qué franjas ya está ocupado en otra sección. También informa las franjas que la sección ya tiene ocupadas. Si el curso ya tiene clases en este horario, solo se ofrece su docente; sin clases, se ofrecen todos los habilitados. Las franjas se envían separadas por comas. Rol: Administrador.',
   })
   @ApiParam(PARAMETRO_SECCION)
   @ApiOkResponse({ description: 'Disponibilidad de docentes', type: VistaDisponibilidadRespuesta })
@@ -238,7 +238,7 @@ export class ArmadoHorariosController {
   @ApiOperation({
     summary: 'Liberar franjas de un día del horario',
     description:
-      'Quita la clase de las franjas indicadas de un día. Falla si alguna ya estaba vacía. El curso conserva su docente aunque se queden sin clases. Se registra en auditoría como LIBERAR_CLASE. Rol: Administrador.',
+      'Quita la clase de las franjas indicadas de un día. Falla si alguna ya estaba vacía. Mientras al curso le queden clases conserva su docente; al liberar la última, queda libre para elegir otro. Se registra en auditoría como LIBERAR_CLASE. Rol: Administrador.',
   })
   @ApiParam(PARAMETRO_SECCION)
   @ApiOkResponse({ description: 'Horario actualizado', type: VistaHorarioRespuesta })

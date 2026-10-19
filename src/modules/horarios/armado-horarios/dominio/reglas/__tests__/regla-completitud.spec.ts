@@ -14,6 +14,26 @@ function asignacionConBloques(componenteId: string, cantidad: number): Asignacio
   return new AsignacionCursoEntity(componenteId, 'd1', bloques);
 }
 
+describe('ReglaCompletitud: docente del curso', () => {
+  it('un curso con clases muestra su docente', () => {
+    const resultado = regla.evaluar(
+      [asignacionConBloques('mat', 2)],
+      [{ componenteId: 'mat', nombre: 'Matemática', horasSemanales: 2 }],
+    );
+
+    expect(resultado.cursos[0]?.docenteId).toBe('d1');
+  });
+
+  it('un curso que se quedó sin clases ya no muestra docente', () => {
+    const resultado = regla.evaluar(
+      [asignacionConBloques('mat', 0)],
+      [{ componenteId: 'mat', nombre: 'Matemática', horasSemanales: 2 }],
+    );
+
+    expect(resultado.cursos[0]?.docenteId).toBeNull();
+  });
+});
+
 describe('ReglaCompletitud', () => {
   it('está completo cuando cada curso tiene exactamente sus horas semanales', () => {
     const resultado = regla.evaluar(

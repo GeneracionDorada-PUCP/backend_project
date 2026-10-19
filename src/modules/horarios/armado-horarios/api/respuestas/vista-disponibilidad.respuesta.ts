@@ -9,7 +9,8 @@ import { DisponibilidadDocenteRespuesta } from './disponibilidad-docente.respues
  */
 export class VistaDisponibilidadRespuesta {
   @ApiProperty({
-    description: 'Docente que ya dicta el curso en este horario; null si aún no tiene',
+    description:
+      'Docente que ya dicta el curso en este horario; null si el curso aún no tiene clases (o se quedó sin ellas)',
     nullable: true,
     example: null,
   })

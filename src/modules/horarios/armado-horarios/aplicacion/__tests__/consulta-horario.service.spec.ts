@@ -207,6 +207,61 @@ describe('ConsultaHorarioService.consultarDocentesDeCurso', () => {
   });
 });
 
+describe('ConsultaHorarioService: curso que se quedó sin clases', () => {
+  async function conClaseLiberada() {
+    const escenario = crearEscenario();
+    await escenario.armado.crearBorrador('s1');
+    await escenario.armado.colocarClase('s1', {
+      componenteId: 'mat',
+      docenteId: 'd1',
+      dia: DiaSemana.LUNES,
+      franjaIds: ['f1'],
+    });
+    await escenario.armado.quitarClase('s1', DiaSemana.LUNES, ['f1']);
+    return escenario;
+  }
+
+  it('la disponibilidad ofrece de nuevo a todos los habilitados', async () => {
+    const { consulta } = await conClaseLiberada();
+
+    const vista = await consulta.consultarDisponibilidad('s1', 'mat', DiaSemana.MARTES, ['f1']);
+
+    expect(vista.docenteFijoId).toBeNull();
+    expect(vista.docentes.map((d) => d.docente.id)).toEqual(['d1', 'd2']);
+  });
+
+  it('los docentes de curso no marcan a ninguno como actual', async () => {
+    const { consulta } = await conClaseLiberada();
+
+    const vista = await consulta.consultarDocentesDeCurso('s1', 'mat');
+
+    expect(vista.docenteActualId).toBeNull();
+  });
+
+  it('el avance del curso no muestra docente', async () => {
+    const { consulta } = await conClaseLiberada();
+
+    const vista = await consulta.obtenerMatriz('s1');
+
+    expect(vista.cursos.find((c) => c.componenteId === 'mat')?.docenteId).toBeNull();
+  });
+
+  it('se puede colocar una clase con otro docente y queda fijo ese', async () => {
+    const { armado, consulta } = await conClaseLiberada();
+
+    await armado.colocarClase('s1', {
+      componenteId: 'mat',
+      docenteId: 'd2',
+      dia: DiaSemana.MARTES,
+      franjaIds: ['f1'],
+    });
+
+    const vista = await consulta.consultarDisponibilidad('s1', 'mat', DiaSemana.MIERCOLES, ['f1']);
+    expect(vista.docenteFijoId).toBe('d2');
+    expect(vista.docentes.map((d) => d.docente.id)).toEqual(['d2']);
+  });
+});
+
 describe('ConsultaHorarioService: advertencias', () => {
   async function conClasesDeMatematica() {
     const escenario = crearEscenario();

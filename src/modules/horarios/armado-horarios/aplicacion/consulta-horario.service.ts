@@ -103,7 +103,7 @@ export class ConsultaHorarioService {
     this.contexto.exigirCursoDelGrado(cursos, componenteId);
 
     const habilitados = await this.docentes.habilitadosPara(componenteId);
-    const docenteFijoId = horario.buscarAsignacion(componenteId)?.docenteId ?? null;
+    const docenteFijoId = horario.buscarAsignacion(componenteId)?.docenteFijo ?? null;
     const candidatos = docenteFijoId
       ? habilitados.filter((docente) => docente.id === docenteFijoId)
       : habilitados;
@@ -149,7 +149,7 @@ export class ConsultaHorarioService {
     );
 
     return {
-      docenteActualId: asignacion?.docenteId ?? null,
+      docenteActualId: asignacion?.docenteFijo ?? null,
       docentes: habilitados.map((docente) => ({
         docente,
         cruces: this.detector.detectarDeDocente(docente.id, bloquesDelCurso, ocupacion),
