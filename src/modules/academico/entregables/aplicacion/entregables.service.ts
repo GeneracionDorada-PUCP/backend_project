@@ -109,10 +109,21 @@ export class EntregablesService {
           `Entregable padre con id '${entregablePadreId}' no encontrado o inactivo`,
         );
       }
-      if (padre.entregable_padre_id !== null) {
-        throw new BadRequestException(
-          'No se permite anidar más de un nivel de entregables (el padre seleccionado ya es un sub-entregable)',
-        );
+      // Detección de ciclos para evitar referencias circulares en el árbol
+      if (currentId) {
+        let ancestroId: string | null = padre.entregable_padre_id;
+        while (ancestroId) {
+          if (ancestroId === currentId) {
+            throw new BadRequestException(
+              'Referencia circular detectada: un entregable no puede tener como padre a uno de sus descendientes',
+            );
+          }
+          const ancestro = await this.prisma.entregable.findUnique({
+            where: { id: ancestroId },
+            select: { entregable_padre_id: true },
+          });
+          ancestroId = ancestro?.entregable_padre_id ?? null;
+        }
       }
       if (asignacionCursoId && padre.asignacion_curso_id !== asignacionCursoId) {
         throw new BadRequestException(
@@ -398,6 +409,50 @@ export class EntregablesService {
   }
 
   /**
+   * Mapea recursivamente los sub-entregables hijos calculando su porcentaje interno y su impacto efectivo en el curso
+   */
+  private mapearSubEntregables(
+    hijos: Array<{
+      id: string;
+      titulo: string;
+      peso_componente: Prisma.Decimal | number | null;
+      other_entregable?: any[];
+    }>,
+    porcentajePadreEnCurso: number,
+  ): ItemPonderacionSubEntregableEntity[] {
+    const totalPesoHijos = hijos.reduce(
+      (acc, h) => acc + (h.peso_componente ? Number(h.peso_componente) : 0),
+      0,
+    );
+
+    return hijos.map((hijo) => {
+      const pesoHijo = hijo.peso_componente
+        ? Number(hijo.peso_componente)
+        : 0;
+      const porcentajeEnPadre =
+        totalPesoHijos > 0
+          ? Number(((pesoHijo / totalPesoHijos) * 100).toFixed(2))
+          : 0;
+      const porcentajeEfectivoCurso = Number(
+        ((porcentajePadreEnCurso * porcentajeEnPadre) / 100).toFixed(2),
+      );
+
+      const nietos = hijo.other_entregable ?? [];
+      return {
+        id: hijo.id,
+        titulo: hijo.titulo,
+        pesoComponente: pesoHijo,
+        porcentajeEnPadre,
+        porcentajeEfectivoCurso,
+        subEntregables:
+          nietos.length > 0
+            ? this.mapearSubEntregables(nietos, porcentajeEfectivoCurso)
+            : undefined,
+      };
+    });
+  }
+
+  /**
    * Genera el resumen de ponderaciones y la fórmula matemática para un curso y periodo
    * @param asignacionCursoId Identificador UUID de la asignación de curso
    * @param periodoAcademicoId Identificador UUID del periodo académico (bimestre)
@@ -418,6 +473,12 @@ export class EntregablesService {
         other_entregable: {
           where: { fecha_eliminacion: null },
           orderBy: { fecha_creacion: 'asc' },
+          include: {
+            other_entregable: {
+              where: { fecha_eliminacion: null },
+              orderBy: { fecha_creacion: 'asc' },
+            },
+          },
         },
       },
       orderBy: { fecha_creacion: 'asc' },
@@ -444,29 +505,7 @@ export class EntregablesService {
         terminosFormula.push(`${pesoPadre}*${identificador}`);
 
         const hijos = padre.other_entregable ?? [];
-        const totalPesoHijos = hijos.reduce(
-          (acc, h) => acc + (h.peso_componente ? Number(h.peso_componente) : 0),
-          0,
-        );
-
-        const subItems: ItemPonderacionSubEntregableEntity[] = hijos.map(
-          (hijo) => {
-            const pesoHijo = hijo.peso_componente
-              ? Number(hijo.peso_componente)
-              : 0;
-            const porcentajeEnPadre =
-              totalPesoHijos > 0
-                ? Number(((pesoHijo / totalPesoHijos) * 100).toFixed(2))
-                : 0;
-
-            return {
-              id: hijo.id,
-              titulo: hijo.titulo,
-              pesoComponente: pesoHijo,
-              porcentajeEnPadre,
-            };
-          },
-        );
+        const subItems = this.mapearSubEntregables(hijos, porcentajeRelativo);
 
         return {
           id: padre.id,
@@ -474,7 +513,7 @@ export class EntregablesService {
           pesoComponente: pesoPadre,
           porcentajeRelativo,
           esPadre: true,
-          subEntregables: subItems,
+          subEntregables: subItems.length > 0 ? subItems : undefined,
         };
       },
     );

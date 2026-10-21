@@ -4,7 +4,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
  * @fileoverview Entidades de dominio para el resumen de ponderaciones y fórmula de entregables.
  * @author Franklin Muñoz Palomino / Generación Dorada
  * @date 02/10/2026
- * @description Modela la estructura de distribución de pesos relativos, porcentajes y fórmula de evaluación para un curso y periodo.
+ * @description Modela la estructura de distribución de pesos relativos, porcentajes e impacto en el curso sin límite de niveles.
  */
 
 export class ItemPonderacionSubEntregableEntity {
@@ -27,10 +27,22 @@ export class ItemPonderacionSubEntregableEntity {
   pesoComponente: number;
 
   @ApiProperty({
-    description: 'Porcentaje relativo de este hijo dentro de su entregable padre (0 - 100%)',
+    description: 'Porcentaje relativo de este hijo dentro de su entregable padre inmediato (0 - 100%)',
     example: 50.0,
   })
   porcentajeEnPadre: number;
+
+  @ApiProperty({
+    description: 'Porcentaje de impacto efectivo directo en la nota final del curso (0 - 100%)',
+    example: 12.5,
+  })
+  porcentajeEfectivoCurso: number;
+
+  @ApiPropertyOptional({
+    description: 'Lista de sub-entregables hijos (para jerarquías de más de 2 niveles)',
+    type: () => [ItemPonderacionSubEntregableEntity],
+  })
+  subEntregables?: ItemPonderacionSubEntregableEntity[];
 }
 
 export class ItemPonderacionEntregableEntity {
@@ -54,7 +66,7 @@ export class ItemPonderacionEntregableEntity {
 
   @ApiProperty({
     description: 'Porcentaje relativo respecto a la nota del curso (0 - 100%)',
-    example: 40.0,
+    example: 25.0,
   })
   porcentajeRelativo: number;
 
@@ -65,8 +77,8 @@ export class ItemPonderacionEntregableEntity {
   esPadre: boolean;
 
   @ApiPropertyOptional({
-    description: 'Lista de sub-entregables hijos asociados con sus porcentajes internos',
-    type: [ItemPonderacionSubEntregableEntity],
+    description: 'Lista de sub-entregables hijos asociados con sus porcentajes internos y su impacto efectivo',
+    type: () => [ItemPonderacionSubEntregableEntity],
   })
   subEntregables?: ItemPonderacionSubEntregableEntity[];
 }
@@ -104,7 +116,7 @@ export class ResumenPonderacionEntity {
 
   @ApiProperty({
     description: 'Lista de entregables principales con sus porcentajes relativos calculados',
-    type: [ItemPonderacionEntregableEntity],
+    type: () => [ItemPonderacionEntregableEntity],
   })
   entregables: ItemPonderacionEntregableEntity[];
 
