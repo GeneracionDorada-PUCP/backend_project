@@ -97,13 +97,13 @@ export class CreateEntregableDto implements DatosRegistroEntregable {
   @MaxLength(150, { message: 'El título no puede exceder 150 caracteres' })
   titulo: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     description: 'Descripción detallada o consigna de la actividad',
     example: 'Elaborar un informe en formato PDF con la metodología y conclusiones.',
   })
-  @IsOptional()
+  @IsNotEmpty({ message: 'La descripción es obligatoria' })
   @IsString({ message: 'La descripción debe ser una cadena de texto' })
-  descripcion?: string | null;
+  descripcion: string;
 
   @ApiPropertyOptional({
     description: 'Fecha y hora límite de entrega en formato ISO (camelCase)',

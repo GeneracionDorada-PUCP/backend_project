@@ -250,6 +250,11 @@ export class EntregablesService {
     if (!datos.titulo?.trim()) {
       throw new BadRequestException('El título del entregable es obligatorio');
     }
+    if (!datos.descripcion?.trim()) {
+      throw new BadRequestException(
+        'La descripción del entregable es obligatoria',
+      );
+    }
     if (!fechaLimite) {
       throw new BadRequestException(
         'La fecha límite de entrega es obligatoria',
@@ -282,7 +287,7 @@ export class EntregablesService {
         competencia_id: competenciaId,
         entregable_padre_id: entregablePadreId,
         titulo: datos.titulo.trim(),
-        descripcion: datos.descripcion?.trim() ?? null,
+        descripcion: datos.descripcion.trim(),
         fecha_limite: new Date(fechaLimite),
         peso_componente: pesoComponente,
         estado,
@@ -442,7 +447,12 @@ export class EntregablesService {
       data.titulo = datos.titulo.trim();
     }
     if (datos.descripcion !== undefined) {
-      data.descripcion = datos.descripcion?.trim() ?? null;
+      if (!datos.descripcion?.trim()) {
+        throw new BadRequestException(
+          'La descripción del entregable no puede estar vacía',
+        );
+      }
+      data.descripcion = datos.descripcion.trim();
     }
     if (fechaLimite !== undefined) {
       data.fecha_limite = new Date(fechaLimite);
