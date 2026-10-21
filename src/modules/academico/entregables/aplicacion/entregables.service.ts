@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -18,6 +19,8 @@ import {
   ItemPonderacionEntregableEntity,
   ItemPonderacionSubEntregableEntity,
 } from '../dominio/resumen-ponderacion.entity.js';
+import { ReponderarEntregablesDto } from '../api/dto/reponderar-entregables.dto.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 /**
  * @fileoverview Servicio de aplicación para la gestión integral de entregables académicos.
@@ -25,6 +28,13 @@ import {
  * @date 02/10/2026
  * @description Implementa las reglas de negocio, validaciones jerárquicas y persistencia para entregables académicos.
  */
+interface SubEntregableNodo {
+  id: string;
+  titulo: string;
+  peso_componente: Prisma.Decimal | number | null;
+  other_entregable?: SubEntregableNodo[];
+}
+
 @Injectable()
 export class EntregablesService {
   constructor(private readonly prisma: PrismaService) { }
@@ -150,9 +160,67 @@ export class EntregablesService {
   }
 
   /**
+   * Valida que el docente autenticado sea el titular asignado al curso, salvo que posea rol directivo o administrativo
+   * @param asignacionCursoId Identificador único (UUID) de la asignación de curso
+   * @param cuentaUsuarioId Identificador de la cuenta de usuario en sesión (opcional)
+   * @param roles Arreglo de roles asignados al usuario en sesión (opcional)
+   * @throws {ForbiddenException} Si el docente no tiene asignado el curso o no cuenta con perfil docente
+   */
+  private async validarPropiedadDocente(
+    asignacionCursoId: string,
+    cuentaUsuarioId?: string,
+    roles?: string[],
+  ): Promise<void> {
+    if (!cuentaUsuarioId || !roles) {
+      return;
+    }
+
+    if (roles.includes(Rol.DIRECTOR) || roles.includes(Rol.ADMINISTRADOR)) {
+      return;
+    }
+
+    const cuenta = await this.prisma.cuenta_usuario.findUnique({
+      where: { id: cuentaUsuarioId },
+      include: {
+        persona: {
+          include: {
+            docente: true,
+          },
+        },
+      },
+    });
+
+    const docente = cuenta?.persona?.docente;
+    if (!docente) {
+      throw new ForbiddenException(
+        'No se encontró un perfil docente asociado a la cuenta de usuario para gestionar entregables',
+      );
+    }
+
+    const asignacion = await this.prisma.asignacion_curso.findFirst({
+      where: {
+        id: asignacionCursoId,
+        docente_componente: {
+          docente_id: docente.id,
+        },
+      },
+    });
+
+    if (!asignacion) {
+      throw new ForbiddenException(
+        'No tiene permisos para modificar o gestionar entregables de un curso que no le ha sido asignado',
+      );
+    }
+  }
+
+  /**
    * Crea un nuevo entregable académico
    */
-  async create(datos: DatosRegistroEntregable): Promise<EntregableEntity> {
+  async create(
+    datos: DatosRegistroEntregable,
+    cuentaUsuarioId?: string,
+    roles?: string[],
+  ): Promise<EntregableEntity> {
     const asignacionCursoId =
       datos.asignacionCursoId ?? datos.asignacion_curso_id;
     const periodoAcademicoId =
@@ -192,6 +260,12 @@ export class EntregablesService {
         'El peso del componente es obligatorio',
       );
     }
+
+    await this.validarPropiedadDocente(
+      asignacionCursoId,
+      cuentaUsuarioId,
+      roles,
+    );
 
     this.validatePeso(pesoComponente);
     await this.validateFKs(
@@ -292,8 +366,16 @@ export class EntregablesService {
   async update(
     id: string,
     datos: DatosActualizacionEntregable,
+    cuentaUsuarioId?: string,
+    roles?: string[],
   ): Promise<EntregableEntity> {
     const existing = await this.findOne(id);
+
+    await this.validarPropiedadDocente(
+      existing.asignacionCursoId,
+      cuentaUsuarioId,
+      roles,
+    );
 
     const asignacionCursoId =
       datos.asignacionCursoId ?? datos.asignacion_curso_id;
@@ -309,6 +391,14 @@ export class EntregablesService {
         : datos.entregable_padre_id;
     const pesoComponente = datos.pesoComponente ?? datos.peso_componente;
     const fechaLimite = datos.fechaLimite ?? datos.fecha_limite;
+
+    if (asignacionCursoId && asignacionCursoId !== existing.asignacionCursoId) {
+      await this.validarPropiedadDocente(
+        asignacionCursoId,
+        cuentaUsuarioId,
+        roles,
+      );
+    }
 
     if (pesoComponente !== undefined && pesoComponente !== null) {
       this.validatePeso(pesoComponente);
@@ -376,8 +466,18 @@ export class EntregablesService {
   /**
    * Realiza borrado lógico (soft delete) del entregable
    */
-  async remove(id: string): Promise<EntregableEntity> {
-    await this.findOne(id);
+  async remove(
+    id: string,
+    cuentaUsuarioId?: string,
+    roles?: string[],
+  ): Promise<EntregableEntity> {
+    const existing = await this.findOne(id);
+
+    await this.validarPropiedadDocente(
+      existing.asignacionCursoId,
+      cuentaUsuarioId,
+      roles,
+    );
 
     const evidenciaCount = await this.prisma.evidencia.count({
       where: { entregable_id: id },
@@ -409,15 +509,86 @@ export class EntregablesService {
   }
 
   /**
+   * Repondera en lote y de forma atómica los pesos de un conjunto de entregables de un curso y periodo
+   * @param dto DTO con asignación, periodo y lista de entregables con sus nuevos pesos
+   * @param cuentaUsuarioId Identificador de la cuenta de usuario en sesión (opcional)
+   * @param roles Arreglo de roles asignados al usuario en sesión (opcional)
+   * @returns Resumen de ponderación y fórmula matemática actualizada
+   * @throws {ForbiddenException} Si el docente no es titular del curso
+   * @throws {BadRequestException} Si los entregables no pertenecen a la asignación o periodo especificados
+   */
+  async reponderar(
+    dto: ReponderarEntregablesDto,
+    cuentaUsuarioId?: string,
+    roles?: string[],
+  ): Promise<ResumenPonderacionEntity> {
+    await this.validarPropiedadDocente(
+      dto.asignacionCursoId,
+      cuentaUsuarioId,
+      roles,
+    );
+
+    await this.validateFKs(dto.asignacionCursoId, dto.periodoAcademicoId);
+
+    if (!dto.items || dto.items.length === 0) {
+      throw new BadRequestException(
+        'Debe proporcionar al menos un entregable para reponderar',
+      );
+    }
+
+    for (const item of dto.items) {
+      this.validatePeso(item.pesoComponente);
+    }
+
+    const entregableIds = dto.items.map((it) => it.id);
+    const entregablesEncontrados = await this.prisma.entregable.findMany({
+      where: {
+        id: { in: entregableIds },
+        fecha_eliminacion: null,
+      },
+    });
+
+    if (entregablesEncontrados.length !== entregableIds.length) {
+      const encontradosSet = new Set(entregablesEncontrados.map((e) => e.id));
+      const noEncontrados = entregableIds.filter((id) => !encontradosSet.has(id));
+      throw new BadRequestException(
+        `Los siguientes entregables no existen o están eliminados: ${noEncontrados.join(', ')}`,
+      );
+    }
+
+    for (const e of entregablesEncontrados) {
+      if (e.asignacion_curso_id !== dto.asignacionCursoId) {
+        throw new BadRequestException(
+          `El entregable '${e.titulo}' (${e.id}) no pertenece a la asignación de curso especificada`,
+        );
+      }
+      if (e.periodo_academico_id !== dto.periodoAcademicoId) {
+        throw new BadRequestException(
+          `El entregable '${e.titulo}' (${e.id}) no pertenece al periodo académico especificado`,
+        );
+      }
+    }
+
+    await this.prisma.$transaction(
+      dto.items.map((item) =>
+        this.prisma.entregable.update({
+          where: { id: item.id },
+          data: { peso_componente: item.pesoComponente },
+        }),
+      ),
+    );
+
+    return await this.getResumenPonderacion(
+      dto.asignacionCursoId,
+      dto.periodoAcademicoId,
+    );
+  }
+
+  /**
    * Mapea recursivamente los sub-entregables hijos calculando su porcentaje interno y su impacto efectivo en el curso
    */
   private mapearSubEntregables(
-    hijos: Array<{
-      id: string;
-      titulo: string;
-      peso_componente: Prisma.Decimal | number | null;
-      other_entregable?: any[];
-    }>,
+    hijos: SubEntregableNodo[],
     porcentajePadreEnCurso: number,
   ): ItemPonderacionSubEntregableEntity[] {
     const totalPesoHijos = hijos.reduce(
@@ -477,6 +648,18 @@ export class EntregablesService {
             other_entregable: {
               where: { fecha_eliminacion: null },
               orderBy: { fecha_creacion: 'asc' },
+              include: {
+                other_entregable: {
+                  where: { fecha_eliminacion: null },
+                  orderBy: { fecha_creacion: 'asc' },
+                  include: {
+                    other_entregable: {
+                      where: { fecha_eliminacion: null },
+                      orderBy: { fecha_creacion: 'asc' },
+                    },
+                  },
+                },
+              },
             },
           },
         },

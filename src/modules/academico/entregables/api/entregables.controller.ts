@@ -21,6 +21,7 @@ import {
 import { EntregablesService } from '../aplicacion/entregables.service.js';
 import { CreateEntregableDto } from './dto/create-entregable.dto.js';
 import { UpdateEntregableDto } from './dto/update-entregable.dto.js';
+import { ReponderarEntregablesDto } from './dto/reponderar-entregables.dto.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
 import { ResumenPonderacionEntity } from '../dominio/resumen-ponderacion.entity.js';
 import { estado_entregable } from '../dominio/entregable.types.js';
@@ -28,6 +29,8 @@ import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
+import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 
 /**
  * @fileoverview Controlador HTTP para la gestión de entregables académicos.
@@ -55,11 +58,22 @@ export class EntregablesController {
     description: 'Datos inválidos o peso fuera del rango 0-100',
   })
   @ApiResponse({
+    status: 403,
+    description: 'El docente no tiene permisos sobre la asignación del curso',
+  })
+  @ApiResponse({
     status: 404,
     description: 'Asignación, periodo, competencia o entregable padre no encontrado',
   })
-  async create(@Body() dto: CreateEntregableDto): Promise<EntregableEntity> {
-    return await this.entregableService.create(dto);
+  async create(
+    @Body() dto: CreateEntregableDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ): Promise<EntregableEntity> {
+    return await this.entregableService.create(
+      dto,
+      usuario?.id,
+      usuario?.roles,
+    );
   }
 
   @Get()
@@ -193,6 +207,37 @@ export class EntregablesController {
     return await this.entregableService.findOne(id);
   }
 
+  @Patch('reponderar')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE)
+  @ApiOperation({
+    summary: 'Reponderar entregables en lote y recalibrar fórmula',
+    description:
+      'Actualiza atómicamente los pesos de una lista de entregables mediante una transacción y retorna el resumen y la fórmula matemática recalculada.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Ponderaciones actualizadas y fórmula recalculada exitosamente',
+    type: ResumenPonderacionEntity,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Pesos fuera de rango o entregables no pertenecen al curso/periodo',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'El docente no tiene permisos sobre la asignación del curso',
+  })
+  async reponderar(
+    @Body() dto: ReponderarEntregablesDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ): Promise<ResumenPonderacionEntity> {
+    return await this.entregableService.reponderar(
+      dto,
+      usuario?.id,
+      usuario?.roles,
+    );
+  }
+
   @Patch(':id')
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE)
   @ApiOperation({ summary: 'Actualizar un entregable académico' })
@@ -207,14 +252,24 @@ export class EntregablesController {
     description: 'Datos inválidos o inconsistencia en entregable padre',
   })
   @ApiResponse({
+    status: 403,
+    description: 'El docente no tiene permisos sobre la asignación del curso',
+  })
+  @ApiResponse({
     status: 404,
     description: 'Entregable no encontrado',
   })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEntregableDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<EntregableEntity> {
-    return await this.entregableService.update(id, dto);
+    return await this.entregableService.update(
+      id,
+      dto,
+      usuario?.id,
+      usuario?.roles,
+    );
   }
 
   @Delete(':id')
@@ -227,6 +282,10 @@ export class EntregablesController {
     type: EntregableEntity,
   })
   @ApiResponse({
+    status: 403,
+    description: 'El docente no tiene permisos sobre la asignación del curso',
+  })
+  @ApiResponse({
     status: 404,
     description: 'Entregable no encontrado',
   })
@@ -234,7 +293,14 @@ export class EntregablesController {
     status: 409,
     description: 'No se puede eliminar: existen evidencias o sub-entregables vinculados',
   })
-  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<EntregableEntity> {
-    return await this.entregableService.remove(id);
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ): Promise<EntregableEntity> {
+    return await this.entregableService.remove(
+      id,
+      usuario?.id,
+      usuario?.roles,
+    );
   }
 }
