@@ -207,7 +207,7 @@ model entregable {
   periodo_academico_id String            @db.Uuid
   titulo               String            @db.VarChar(150)
   descripcion          String?
-  fecha_limite         DateTime          @db.Timestamptz(6)
+  fecha_limite         DateTime?         @db.Timestamptz(6)
   peso_componente      Decimal           @db.Decimal(5, 2)
   estado               estado_entregable @default(BORRADOR)
   fecha_creacion       DateTime          @default(now()) @db.Timestamptz(6)

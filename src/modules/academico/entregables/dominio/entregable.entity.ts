@@ -61,18 +61,18 @@ export class EntregableEntity {
   })
   titulo: string;
 
-  @ApiPropertyOptional({
-    description: 'Descripción detallada o consigna de la entrega',
-    nullable: true,
+  @ApiProperty({
+    description: 'Descripción detallada o consigna de la entrega (obligatoria)',
     example: 'Resolver ejercicios del capítulo 3 y subir en PDF',
   })
-  descripcion?: string | null;
+  descripcion: string;
 
-  @ApiProperty({
-    description: 'Fecha y hora límite de entrega',
+  @ApiPropertyOptional({
+    description: 'Fecha y hora límite de entrega (opcional)',
+    nullable: true,
     example: '2026-05-15T23:59:59.000Z',
   })
-  fechaLimite: Date;
+  fechaLimite?: Date | null;
 
   @ApiProperty({
     description: 'Peso relativo del entregable dentro del componente curricular (0 a 100)',
@@ -150,7 +150,7 @@ export class EntregableEntity {
       asignacionCursoId: record.asignacion_curso_id,
       periodoAcademicoId: record.periodo_academico_id,
       titulo: record.titulo,
-      descripcion: record.descripcion,
+      descripcion: record.descripcion ?? '',
       fechaLimite: record.fecha_limite,
       pesoComponente: record.peso_componente
         ? Number(record.peso_componente)

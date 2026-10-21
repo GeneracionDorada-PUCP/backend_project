@@ -106,22 +106,20 @@ export class CreateEntregableDto implements DatosRegistroEntregable {
   descripcion: string;
 
   @ApiPropertyOptional({
-    description: 'Fecha y hora límite de entrega en formato ISO (camelCase)',
+    description: 'Fecha y hora límite de entrega en formato ISO (opcional, camelCase)',
     example: '2026-06-30T23:59:59.000Z',
   })
-  @ValidateIf((o) => !o.fecha_limite || o.fechaLimite !== undefined)
-  @IsNotEmpty({ message: 'La fechaLimite es obligatoria' })
+  @IsOptional()
   @IsDateString({}, { message: 'fechaLimite debe tener un formato de fecha válido' })
-  fechaLimite: string;
+  fechaLimite?: string | null;
 
   @ApiPropertyOptional({
-    description: 'Alias legado en snake_case para fechaLimite',
+    description: 'Alias legado en snake_case para fechaLimite (opcional)',
     example: '2026-06-30T23:59:59.000Z',
   })
-  @ValidateIf((o) => !o.fechaLimite || o.fecha_limite !== undefined)
-  @IsNotEmpty({ message: 'La fecha_limite es obligatoria' })
+  @IsOptional()
   @IsDateString({}, { message: 'fecha_limite debe tener un formato de fecha válido' })
-  fecha_limite?: string;
+  fecha_limite?: string | null;
 
   @ApiPropertyOptional({
     description: 'Peso relativo del entregable en el componente (entre 0 y 100, camelCase)',

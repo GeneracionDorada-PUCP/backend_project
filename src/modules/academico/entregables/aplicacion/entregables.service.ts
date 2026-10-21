@@ -255,11 +255,6 @@ export class EntregablesService {
         'La descripción del entregable es obligatoria',
       );
     }
-    if (!fechaLimite) {
-      throw new BadRequestException(
-        'La fecha límite de entrega es obligatoria',
-      );
-    }
     if (pesoComponente === undefined || pesoComponente === null) {
       throw new BadRequestException(
         'El peso del componente es obligatorio',
@@ -288,7 +283,7 @@ export class EntregablesService {
         entregable_padre_id: entregablePadreId,
         titulo: datos.titulo.trim(),
         descripcion: datos.descripcion.trim(),
-        fecha_limite: new Date(fechaLimite),
+        fecha_limite: fechaLimite ? new Date(fechaLimite) : null,
         peso_componente: pesoComponente,
         estado,
       },
@@ -455,7 +450,7 @@ export class EntregablesService {
       data.descripcion = datos.descripcion.trim();
     }
     if (fechaLimite !== undefined) {
-      data.fecha_limite = new Date(fechaLimite);
+      data.fecha_limite = fechaLimite ? new Date(fechaLimite) : null;
     }
     if (pesoComponente !== undefined) {
       data.peso_componente = pesoComponente;

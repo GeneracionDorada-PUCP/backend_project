@@ -29,13 +29,13 @@ export interface DatosRegistroEntregable {
   /** Título o nombre descriptivo del entregable */
   titulo: string;
 
-  /** Descripción detallada o consigna del entregable */
-  descripcion?: string | null;
+  /** Descripción detallada o consigna del entregable (obligatoria) */
+  descripcion: string;
 
-  /** Fecha y hora límite de entrega */
-  fechaLimite: Date | string;
+  /** Fecha y hora límite de entrega (opcional) */
+  fechaLimite?: Date | string | null;
   /** Alias legado en snake_case para compatibilidad */
-  fecha_limite?: Date | string;
+  fecha_limite?: Date | string | null;
 
   /** Peso porcentual del entregable en el componente (0 a 100) */
   pesoComponente: number;
