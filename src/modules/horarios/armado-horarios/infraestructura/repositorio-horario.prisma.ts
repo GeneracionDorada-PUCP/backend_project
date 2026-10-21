@@ -262,7 +262,9 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
   /**
    * Inserta los bloques nuevos. La base impide que dos clases ocupen la misma celda de un horario
    * (UNIQUE por horario, día y franja): si alguien llegó a ocuparla por fuera de este repositorio,
-   * se responde como un cruce de sección en vez de un error interno.
+   * se responde como un cruce de sección en vez de un error interno. Si una franja dejó de existir
+   * porque la jornada se acortó mientras tanto, la clave foránea lo impide y se avisa en vez de
+   * fallar con un error interno.
    */
   private async crearBloques(
     tx: Prisma.TransactionClient,
@@ -290,6 +292,11 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
             franjaId: bloque.franjaId,
           })),
         });
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ConflictException(
+          'La jornada del año cambió mientras se armaba el horario. Recargue la pantalla.',
+        );
       }
       throw error;
     }

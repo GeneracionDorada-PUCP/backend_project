@@ -1,68 +1,87 @@
+import { Injectable } from '@nestjs/common';
+import { generarFranjas } from '../dominio/reglas/generador-franjas.js';
+import type { ParametrosHorario } from '../dominio/tipos/configuracion-horario.types.js';
+import { ErrorConfiguracion } from '../dominio/errores/error-configuracion.js';
+import { fechaEnLima } from '../dominio/reglas/fecha-en-lima.js';
+import type {
+  JornadaConfigurada,
+  JornadaGuardada,
+} from '../dominio/tipos/jornada-configurada.types.js';
 import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { generarFranjas, type ParametrosHorario } from '../dominio/configuracion-horario.types.js';
-import { RepositorioConfiguracionHorario } from '../dominio/repositorio-configuracion-horario.js';
+  exigirJornadaEditable,
+  motivoBloqueoJornada,
+} from '../dominio/reglas/regla-edicion-jornada.js';
+import { RepositorioConfiguracionHorario } from '../dominio/puertos/repositorio-configuracion-horario.js';
+import { traducirErrorConfiguracion } from './traducir-error-configuracion.js';
 
+/**
+ * @description Casos de uso de la jornada escolar de un año: consultarla y definirla. Calcula las
+ * franjas a partir de los parámetros y aplica la regla de que la jornada solo se modifica antes de
+ * que inicien las clases y mientras el año no esté cerrado.
+ */
 @Injectable()
 export class ConfiguracionHorarioService {
   constructor(private readonly repositorio: RepositorioConfiguracionHorario) {}
 
-  async consultar(anioEscolarId: string): Promise<Record<string, unknown>> {
-    const configuracion = await this.repositorio.obtener(anioEscolarId);
-    if (!configuracion)
-      throw new NotFoundException('Aún no hay una jornada configurada para este año escolar');
-    return { ...configuracion, anioEscolarId };
+  /**
+   * Devuelve la jornada del año con sus franjas y si todavía se puede modificar.
+   *
+   * @throws NotFoundException con el código `JORNADA_NO_CONFIGURADA` si el año aún no tiene jornada.
+   */
+  async consultar(anioEscolarId: string): Promise<JornadaConfigurada> {
+    const jornada = await this.repositorio.obtener(anioEscolarId);
+    if (!jornada) {
+      throw traducirErrorConfiguracion(ErrorConfiguracion.jornadaNoConfigurada());
+    }
+    return this.aJornadaConfigurada(anioEscolarId, jornada, fechaEnLima(new Date()));
   }
 
-  async guardar(
-    anioEscolarId: string,
-    parametros: ParametrosHorario,
-  ): Promise<Record<string, unknown>> {
-    let franjas: ReturnType<typeof generarFranjas>;
+  /**
+   * Crea o actualiza la jornada del año y regenera sus franjas.
+   *
+   * @param parametros Hora de inicio, duración de la hora pedagógica, cantidad de horas y recesos.
+   * @throws BadRequestException si los parámetros no forman una jornada válida.
+   * @throws NotFoundException si el año no existe.
+   * @throws ConflictException si el año está cerrado, las clases ya iniciaron o se quita una hora
+   * que algún horario usa.
+   */
+  async guardar(anioEscolarId: string, parametros: ParametrosHorario): Promise<JornadaConfigurada> {
+    const hoy = fechaEnLima(new Date());
+
     try {
-      franjas = generarFranjas(parametros);
-    } catch (error) {
-      throw new BadRequestException(
-        error instanceof Error ? error.message : 'La configuración de horario no es válida',
+      const franjas = generarFranjas(parametros);
+      const jornada = await this.repositorio.guardar(anioEscolarId, parametros, franjas, (anio) =>
+        exigirJornadaEditable(anio, hoy),
       );
-    }
-    if (franjas.length !== parametros.cantidadHoras) {
-      throw new BadRequestException('La cantidad de horas pedagógicas no es válida.');
-    }
-    const hoyLima = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Lima',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
-    try {
-      return {
-        ...(await this.repositorio.guardar(anioEscolarId, parametros, hoyLima)),
-        anioEscolarId,
-      };
+      return this.aJornadaConfigurada(anioEscolarId, jornada, hoy);
     } catch (error) {
-      const mensaje = error instanceof Error ? error.message : '';
-      if (mensaje === 'ANIO_NO_ENCONTRADO')
-        throw new NotFoundException('El año escolar no existe.');
-      if (mensaje === 'ANIO_CERRADO')
-        throw new ConflictException('El año escolar está cerrado y no se puede modificar.');
-      if (mensaje.startsWith('CLASES_INICIADAS:')) {
-        const fecha = mensaje.split(':')[1];
-        throw new ConflictException(
-          `Las clases de este año iniciaron el ${fecha}; la jornada ya no se puede modificar.`,
-        );
-      }
-      if (mensaje.startsWith('FRANJA_EN_USO:')) {
-        const [, cantidad, orden] = mensaje.split(':');
-        throw new ConflictException(
-          `No se puede reducir la cantidad de horas pedagógicas: ${cantidad} horarios ya usan la hora ${orden}.`,
-        );
-      }
-      throw error;
+      throw traducirErrorConfiguracion(error);
     }
+  }
+
+  private aJornadaConfigurada(
+    anioEscolarId: string,
+    jornada: JornadaGuardada,
+    hoy: string,
+  ): JornadaConfigurada {
+    const motivoBloqueo = motivoBloqueoJornada(
+      { estado: jornada.estadoAnio, fechaInicio: jornada.fechaInicioClases },
+      hoy,
+    );
+
+    return {
+      anioEscolarId,
+      anio: jornada.anio,
+      horaInicio: jornada.horaInicio,
+      duracionHoraMin: jornada.duracionHoraMin,
+      cantidadHoras: jornada.cantidadHoras,
+      recesos: jornada.recesos,
+      franjas: jornada.franjas,
+      horaFin: jornada.franjas.at(-1)?.horaFin ?? jornada.horaInicio,
+      editable: motivoBloqueo === null,
+      motivoBloqueo,
+      fechaInicioClases: jornada.fechaInicioClases,
+      horariosArmados: jornada.horariosArmados,
+    };
   }
 }

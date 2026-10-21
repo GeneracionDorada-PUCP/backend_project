@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generarFranjas } from '../configuracion-horario.types.js';
+import { generarFranjas } from '../generador-franjas.js';
 
 describe('generarFranjas', () => {
   it('encadena las horas y coloca los recesos en la secuencia', () => {
