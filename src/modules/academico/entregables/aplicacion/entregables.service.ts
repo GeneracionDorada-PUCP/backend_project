@@ -275,18 +275,20 @@ export class EntregablesService {
       entregablePadreId,
     );
 
+    const data: Prisma.entregableUncheckedCreateInput = {
+      asignacion_curso_id: asignacionCursoId,
+      periodo_academico_id: periodoAcademicoId,
+      competencia_id: competenciaId,
+      entregable_padre_id: entregablePadreId,
+      titulo: datos.titulo.trim(),
+      descripcion: datos.descripcion.trim(),
+      fecha_limite: fechaLimite ? new Date(fechaLimite) : null,
+      peso_componente: pesoComponente,
+      estado,
+    };
+
     const record = await this.prisma.entregable.create({
-      data: {
-        asignacion_curso_id: asignacionCursoId,
-        periodo_academico_id: periodoAcademicoId,
-        competencia_id: competenciaId,
-        entregable_padre_id: entregablePadreId,
-        titulo: datos.titulo.trim(),
-        descripcion: datos.descripcion.trim(),
-        fecha_limite: fechaLimite ? new Date(fechaLimite) : null,
-        peso_componente: pesoComponente,
-        estado,
-      },
+      data,
       include: this.includeRelations,
     });
 
