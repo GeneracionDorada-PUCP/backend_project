@@ -193,6 +193,42 @@ export class DocentesController {
   }
 
   /**
+   * Obtiene el detalle de una asignación específica del docente en sesión actual
+   * @param cuentaUsuarioId Identificador de la cuenta del docente en sesión
+   * @param asignacionId Identificador único (UUID) de la asignación de curso
+   * @returns Detalle de la asignación de curso del docente
+   */
+  @Get('me/asignaciones/:asignacionId')
+  @Roles(Rol.DOCENTE)
+  @ApiOperation({
+    summary: 'Consultar detalle de una asignación del docente autenticado',
+    description:
+      'Retorna el detalle completo de un curso y sección asignados al docente autenticado.',
+  })
+  @ApiParam({
+    name: 'asignacionId',
+    description: 'Identificador único (UUID) de la asignación de curso',
+    example: '123e4567-e89b-12d3-a456-426614174000',
+  })
+  @ApiOkResponse({
+    description: 'Detalle de la asignación obtenido exitosamente',
+    type: DocenteAsignacionEntity,
+  })
+  @ApiNotFoundResponse({
+    description: 'Asignación no encontrada o no pertenece al docente',
+  })
+  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
+  async findMiAsignacionPorId(
+    @CurrentUser('id') cuentaUsuarioId: string,
+    @Param('asignacionId', ParseUUIDPipe) asignacionId: string,
+  ): Promise<DocenteAsignacionEntity> {
+    return await this.docentesService.findMiAsignacionPorId(
+      cuentaUsuarioId,
+      asignacionId,
+    );
+  }
+
+  /**
    * Obtiene la carga lectiva / cursos asignados al docente.
    * Accesible a cualquier usuario autenticado.
    */

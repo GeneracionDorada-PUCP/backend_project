@@ -13,6 +13,11 @@ import {
   FiltroEntregable,
   estado_entregable,
 } from '../dominio/entregable.types.js';
+import {
+  ResumenPonderacionEntity,
+  ItemPonderacionEntregableEntity,
+  ItemPonderacionSubEntregableEntity,
+} from '../dominio/resumen-ponderacion.entity.js';
 
 /**
  * @fileoverview Servicio de aplicación para la gestión integral de entregables académicos.
@@ -102,6 +107,21 @@ export class EntregablesService {
       if (!padre) {
         throw new NotFoundException(
           `Entregable padre con id '${entregablePadreId}' no encontrado o inactivo`,
+        );
+      }
+      if (padre.entregable_padre_id !== null) {
+        throw new BadRequestException(
+          'No se permite anidar más de un nivel de entregables (el padre seleccionado ya es un sub-entregable)',
+        );
+      }
+      if (asignacionCursoId && padre.asignacion_curso_id !== asignacionCursoId) {
+        throw new BadRequestException(
+          'El entregable padre debe pertenecer a la misma asignación de curso',
+        );
+      }
+      if (periodoAcademicoId && padre.periodo_academico_id !== periodoAcademicoId) {
+        throw new BadRequestException(
+          'El entregable padre debe pertenecer al mismo periodo académico',
         );
       }
     }
@@ -375,5 +395,106 @@ export class EntregablesService {
     });
 
     return EntregableEntity.fromPrisma(updated);
+  }
+
+  /**
+   * Genera el resumen de ponderaciones y la fórmula matemática para un curso y periodo
+   * @param asignacionCursoId Identificador UUID de la asignación de curso
+   * @param periodoAcademicoId Identificador UUID del periodo académico (bimestre)
+   * @returns Entidad con la suma de pesos, porcentajes relativos y fórmula matemática
+   */
+  async getResumenPonderacion(
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+  ): Promise<ResumenPonderacionEntity> {
+    const entregablesPadre = await this.prisma.entregable.findMany({
+      where: {
+        asignacion_curso_id: asignacionCursoId,
+        periodo_academico_id: periodoAcademicoId,
+        entregable_padre_id: null,
+        fecha_eliminacion: null,
+      },
+      include: {
+        other_entregable: {
+          where: { fecha_eliminacion: null },
+          orderBy: { fecha_creacion: 'asc' },
+        },
+      },
+      orderBy: { fecha_creacion: 'asc' },
+    });
+
+    const totalPesoPadres = entregablesPadre.reduce(
+      (acc, e) => acc + (e.peso_componente ? Number(e.peso_componente) : 0),
+      0,
+    );
+
+    const terminosFormula: string[] = [];
+
+    const items: ItemPonderacionEntregableEntity[] = entregablesPadre.map(
+      (padre, index) => {
+        const pesoPadre = padre.peso_componente
+          ? Number(padre.peso_componente)
+          : 0;
+        const porcentajeRelativo =
+          totalPesoPadres > 0
+            ? Number(((pesoPadre / totalPesoPadres) * 100).toFixed(2))
+            : 0;
+
+        const identificador = `E${index + 1}`;
+        terminosFormula.push(`${pesoPadre}*${identificador}`);
+
+        const hijos = padre.other_entregable ?? [];
+        const totalPesoHijos = hijos.reduce(
+          (acc, h) => acc + (h.peso_componente ? Number(h.peso_componente) : 0),
+          0,
+        );
+
+        const subItems: ItemPonderacionSubEntregableEntity[] = hijos.map(
+          (hijo) => {
+            const pesoHijo = hijo.peso_componente
+              ? Number(hijo.peso_componente)
+              : 0;
+            const porcentajeEnPadre =
+              totalPesoHijos > 0
+                ? Number(((pesoHijo / totalPesoHijos) * 100).toFixed(2))
+                : 0;
+
+            return {
+              id: hijo.id,
+              titulo: hijo.titulo,
+              pesoComponente: pesoHijo,
+              porcentajeEnPadre,
+            };
+          },
+        );
+
+        return {
+          id: padre.id,
+          titulo: padre.titulo,
+          pesoComponente: pesoPadre,
+          porcentajeRelativo,
+          esPadre: true,
+          subEntregables: subItems,
+        };
+      },
+    );
+
+    let formulaTexto = 'Sin entregables registrados para este periodo';
+    if (entregablesPadre.length > 0) {
+      if (totalPesoPadres > 0) {
+        formulaTexto = `Nota Final = (${terminosFormula.join(' + ')}) / ${totalPesoPadres}`;
+      } else {
+        formulaTexto = 'Nota Final: La suma de pesos de los entregables es 0';
+      }
+    }
+
+    return new ResumenPonderacionEntity({
+      asignacionCursoId,
+      periodoAcademicoId,
+      totalPesoPadres,
+      cantidadEntregables: entregablesPadre.length,
+      formulaTexto,
+      entregables: items,
+    });
   }
 }

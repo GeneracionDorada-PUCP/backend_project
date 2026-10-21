@@ -493,4 +493,78 @@ export class DocentesService {
 
     return await this.findAsignaciones(docente.id, dto);
   }
+
+  /**
+   * Consulta el detalle de una asignación específica del docente en sesión
+   * @param cuentaUsuarioId Identificador único (UUID) de la cuenta de usuario en sesión
+   * @param asignacionId Identificador único (UUID) de la asignación de curso
+   * @returns Entidad con el detalle de la asignación del docente
+   * @throws {NotFoundException} Si no existe la cuenta, el perfil docente o la asignación
+   */
+  async findMiAsignacionPorId(
+    cuentaUsuarioId: string,
+    asignacionId: string,
+  ): Promise<DocenteAsignacionEntity> {
+    const cuenta = await this.prisma.cuenta_usuario.findUnique({
+      where: { id: cuentaUsuarioId },
+      include: {
+        persona: {
+          include: {
+            docente: true,
+          },
+        },
+      },
+    });
+
+    const docente = cuenta?.persona?.docente;
+    if (!docente) {
+      throw new NotFoundException(
+        'No se encontró un perfil de docente asociado a la cuenta de usuario',
+      );
+    }
+
+    const record = await this.prisma.asignacion_curso.findFirst({
+      where: {
+        id: asignacionId,
+        docente_componente: {
+          docente_id: docente.id,
+        },
+      },
+      include: {
+        docente_componente: {
+          include: {
+            componente_curricular: {
+              include: {
+                area_curricular: true,
+              },
+            },
+          },
+        },
+        horario: {
+          include: {
+            seccion_grado_anio: {
+              include: {
+                grado: true,
+                anio_escolar: true,
+                matricula: true,
+              },
+            },
+          },
+        },
+        bloque_horario: {
+          include: {
+            franja_horaria: true,
+          },
+        },
+      },
+    });
+
+    if (!record) {
+      throw new NotFoundException(
+        `Asignación de curso con id '${asignacionId}' no encontrada o no pertenece al docente`,
+      );
+    }
+
+    return DocenteAsignacionEntity.fromPrisma(record);
+  }
 }

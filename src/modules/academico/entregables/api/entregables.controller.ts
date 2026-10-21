@@ -22,6 +22,7 @@ import { EntregablesService } from '../aplicacion/entregables.service.js';
 import { CreateEntregableDto } from './dto/create-entregable.dto.js';
 import { UpdateEntregableDto } from './dto/update-entregable.dto.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
+import { ResumenPonderacionEntity } from '../dominio/resumen-ponderacion.entity.js';
 import { estado_entregable } from '../dominio/entregable.types.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
@@ -143,6 +144,37 @@ export class EntregablesController {
     @Param('asignacionCursoId', ParseUUIDPipe) asignacionCursoId: string,
   ): Promise<EntregableEntity[]> {
     return await this.entregableService.findByAsignacionCurso(asignacionCursoId);
+  }
+
+  @Get('asignacion/:asignacionCursoId/periodo/:periodoAcademicoId/resumen')
+  @ApiOperation({
+    summary: 'Obtener resumen de ponderaciones y fórmula matemática de un curso y periodo',
+    description:
+      'Calcula la suma de pesos, porcentajes relativos por entregable y la expresión matemática de calificación.',
+  })
+  @ApiParam({
+    name: 'asignacionCursoId',
+    description: 'ID de la asignación de curso (UUID)',
+    example: '123e4567-e89b-12d3-a456-426614174000',
+  })
+  @ApiParam({
+    name: 'periodoAcademicoId',
+    description: 'ID del periodo académico / bimestre (UUID)',
+    example: '123e4567-e89b-12d3-a456-426614174000',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Resumen de ponderación y fórmula calculado exitosamente',
+    type: ResumenPonderacionEntity,
+  })
+  async getResumenPonderacion(
+    @Param('asignacionCursoId', ParseUUIDPipe) asignacionCursoId: string,
+    @Param('periodoAcademicoId', ParseUUIDPipe) periodoAcademicoId: string,
+  ): Promise<ResumenPonderacionEntity> {
+    return await this.entregableService.getResumenPonderacion(
+      asignacionCursoId,
+      periodoAcademicoId,
+    );
   }
 
   @Get(':id')
