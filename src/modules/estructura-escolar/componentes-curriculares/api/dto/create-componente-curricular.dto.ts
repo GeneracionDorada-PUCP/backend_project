@@ -1,9 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMinSize,
-  ArrayUnique,
-  IsArray,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -52,20 +49,6 @@ export class CreateComponenteCurricularDto
   })
   codigo!: string;
 
-  @ApiProperty({
-    description: 'Identificadores (UUID) de los grados en los que se aplica el componente',
-    type: [String],
-    example: ['123e4567-e89b-42d3-a456-426614174000'],
-  })
-  @IsArray({ message: 'Los grados deben enviarse como una lista' })
-  @ArrayMinSize(1, { message: 'Debe seleccionar al menos un grado' })
-  @ArrayUnique({ message: 'No se puede repetir un grado' })
-  @IsUUID('all', {
-    each: true,
-    message: 'Cada grado debe ser un identificador UUID válido',
-  })
-  gradoIds!: string[];
-
   @ApiPropertyOptional({
     description:
       'Identificador (UUID) del área curricular del MINEDU asociada; es opcional',
@@ -85,14 +68,13 @@ export class CreateComponenteCurricularDto
   @IsString({ message: 'La descripción debe ser una cadena de texto' })
   descripcion?: string | null;
 
-  @ApiPropertyOptional({
-    description: 'Horas pedagógicas semanales (mayor a 0)',
+  @ApiProperty({
+    description: 'Horas pedagógicas semanales obligatorias (entero mayor a 0)',
     minimum: 1,
     example: 4,
-    nullable: true,
   })
-  @IsOptional()
+  @Type(() => Number)
   @IsInt({ message: 'Las horas semanales deben ser un número entero' })
   @Min(1, { message: 'Las horas semanales deben ser mayores a 0' })
-  horasSemanas?: number | null;
+  horasSemanas!: number;
 }

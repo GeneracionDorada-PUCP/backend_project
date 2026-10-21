@@ -8,13 +8,10 @@ import {
 } from '@prisma/client';
 import { AreaCurricularEntity } from '../../areas-curriculares/dominio/area-curricular.entity.js';
 
-export type PrismaComponenteCurricularWithRelations =
-  PrismaComponenteCurricular & {
-    area_curricular?:
-      | (PrismaAreaCurricular & { competencia?: PrismaCompetencia[] })
-      | null;
-    componente_grado?: (PrismaComponenteGrado & { grado?: PrismaGrado })[];
-  };
+export type PrismaComponenteCurricularWithRelations = PrismaComponenteCurricular & {
+  area_curricular?: (PrismaAreaCurricular & { competencia?: PrismaCompetencia[] }) | null;
+  componente_grado?: (PrismaComponenteGrado & { grado?: PrismaGrado })[];
+};
 
 /**
  * @description Resumen de un grado en el que se aplica un componente curricular
@@ -119,20 +116,17 @@ export class ComponenteCurricularEntity {
   /**
    * Mapea un registro Prisma a ComponenteCurricularEntity
    */
-  static fromPrisma(
-    record: PrismaComponenteCurricularWithRelations,
-  ): ComponenteCurricularEntity {
+  static fromPrisma(record: PrismaComponenteCurricularWithRelations): ComponenteCurricularEntity {
     const grados = (record.componente_grado ?? [])
       .flatMap((relacion) =>
-        relacion.grado
-          ? [{ id: relacion.grado.id, nombre: relacion.grado.nombre }]
-          : [],
+        relacion.grado ? [{ id: relacion.grado.id, nombre: relacion.grado.nombre }] : [],
       )
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
-    const competencias = (record.area_curricular?.competencia ?? []).map(
-      (competencia) => ({ id: competencia.id, nombre: competencia.nombre }),
-    );
+    const competencias = (record.area_curricular?.competencia ?? []).map((competencia) => ({
+      id: competencia.id,
+      nombre: competencia.nombre,
+    }));
 
     return new ComponenteCurricularEntity({
       id: record.id,

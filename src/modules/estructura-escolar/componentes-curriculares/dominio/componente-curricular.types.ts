@@ -6,14 +6,12 @@ export interface DatosRegistroComponenteCurricular {
   nombre: string;
   /** Código interno único del componente, por ejemplo "ROB-01" */
   codigo: string;
-  /** Identificadores (UUID) de los grados en los que se aplica; al menos uno */
-  gradoIds: string[];
   /** Área curricular del MINEDU a la que se asocia; es opcional (por ejemplo, Tutoría no tiene área) */
   areaCurricularId?: string | null;
   /** Descripción detallada del componente curricular */
   descripcion?: string | null;
-  /** Horas pedagógicas semanales (mayor a 0); se puede definir después al armar el horario */
-  horasSemanas?: number | null;
+  /** Horas pedagógicas semanales obligatorias (entero mayor a 0) */
+  horasSemanas: number;
 }
 
 /**

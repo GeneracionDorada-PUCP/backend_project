@@ -52,7 +52,7 @@ export class ComponentesCurricularesController {
   })
   @ApiResponse({
     status: 400,
-    description: 'Datos inválidos, área curricular o grados inexistentes',
+    description: 'Datos inválidos, área curricular u horas semanales',
   })
   @ApiResponse({
     status: 409,
@@ -128,7 +128,7 @@ export class ComponentesCurricularesController {
   })
   @ApiResponse({
     status: 400,
-    description: 'Datos inválidos, área curricular o grados inexistentes',
+    description: 'Datos inválidos, área curricular u horas semanales',
   })
   @ApiResponse({
     status: 404,
