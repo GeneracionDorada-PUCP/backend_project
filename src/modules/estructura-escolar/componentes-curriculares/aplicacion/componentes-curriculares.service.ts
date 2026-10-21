@@ -13,6 +13,23 @@ import {
   FiltroComponenteCurricular,
 } from '../dominio/componente-curricular.types.js';
 
+/** Relaciones que se cargan siempre para armar la respuesta del componente. */
+const INCLUDE_COMPONENTE = {
+  area_curricular: {
+    include: {
+      competencia: {
+        where: { fecha_eliminacion: null },
+        orderBy: { nombre: 'asc' },
+      },
+    },
+  },
+  componente_grado: { include: { grado: true } },
+} satisfies Prisma.componente_curricularInclude;
+
+/**
+ * @description Casos de uso de AC-H22: registro individual de los componentes curriculares
+ * propios de la institución, con horas semanales obligatorias y área curricular opcional.
+ */
 @Injectable()
 export class ComponentesCurricularesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -22,66 +39,87 @@ export class ComponentesCurricularesService {
    */
   private async ensureAreaExists(id: string): Promise<void> {
     const area = await this.prisma.area_curricular.findFirst({
-      where: {
-        id,
-        fecha_eliminacion: null,
-      },
+      where: { id, fecha_eliminacion: null },
     });
     if (!area) {
-      throw new BadRequestException(`Área curricular con id '${id}' no existe o ha sido eliminada`);
+      throw new BadRequestException(
+        `El área curricular '${id}' no existe o ha sido eliminada`,
+      );
     }
   }
 
   /**
-   * Valida la restricción CHECK horas_semanas > 0
+   * Normaliza el código interno: sin espacios sobrantes y en mayúsculas, para que la
+   * unicidad no dependa de cómo lo escriba cada persona.
    */
-  private validateHoras(horas: number): void {
-    if (horas <= 0) {
-      throw new BadRequestException('El número de horas semanales debe ser mayor a 0');
+  private normalizarCodigo(codigo: string): string {
+    return codigo.trim().toUpperCase();
+  }
+
+  /** Traduce la restricción única de la BD a un conflicto legible para la API. */
+  private lanzarSiCodigoDuplicado(error: unknown, codigo: string): never {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      throw new ConflictException(
+        `El código interno '${codigo}' ya está registrado en otro componente curricular`,
+      );
     }
+    throw error;
   }
 
   /**
-   * Registra un nuevo componente curricular
+   * Registra un nuevo componente curricular con sus horas pedagógicas semanales
    */
-  async create(datos: DatosRegistroComponenteCurricular): Promise<ComponenteCurricularEntity> {
-    const areaId = datos.areaCurricularId ?? datos.area_curricular_id;
-    if (!areaId) {
-      throw new BadRequestException('El identificador del área curricular es obligatorio');
+  async create(
+    datos: DatosRegistroComponenteCurricular,
+  ): Promise<ComponenteCurricularEntity> {
+    const codigo = this.normalizarCodigo(datos.codigo);
+    const areaId = datos.areaCurricularId ?? null;
+
+    if (!Number.isInteger(datos.horasSemanas) || datos.horasSemanas < 1) {
+      throw new BadRequestException(
+        'Las horas semanales son obligatorias y deben ser un número entero mayor a 0',
+      );
     }
 
-    const horas = datos.horasSemanas ?? datos.horas_semanas;
-    if (horas === undefined || horas === null) {
-      throw new BadRequestException('El número de horas semanales es obligatorio');
+    if (areaId) {
+      await this.ensureAreaExists(areaId);
     }
-    this.validateHoras(horas);
+    let creado: { id: string };
+    try {
+      creado = await this.prisma.componente_curricular.create({
+        data: {
+          area_curricular_id: areaId,
+          nombre: datos.nombre.trim(),
+          codigo,
+          horas_semanas: datos.horasSemanas,
+          descripcion: datos.descripcion ?? null,
+        },
+        select: { id: true },
+      });
+    } catch (error) {
+      this.lanzarSiCodigoDuplicado(error, codigo);
+    }
 
-    await this.ensureAreaExists(areaId);
-
-    const record = await this.prisma.componente_curricular.create({
-      data: {
-        area_curricular_id: areaId,
-        nombre: datos.nombre,
-        codigo: datos.codigo,
-        horas_semanas: horas,
-        descripcion: datos.descripcion,
-      },
-      include: {
-        area_curricular: true,
-      },
-    });
-
-    return ComponenteCurricularEntity.fromPrisma(record);
+    return this.findOne(creado.id);
   }
 
   /**
    * Obtiene la lista de componentes curriculares según filtros opcionales
    */
-  async findAll(filtro?: FiltroComponenteCurricular): Promise<ComponenteCurricularEntity[]> {
+  async findAll(
+    filtro?: FiltroComponenteCurricular,
+  ): Promise<ComponenteCurricularEntity[]> {
     const where: Prisma.componente_curricularWhereInput = {};
 
     if (filtro?.areaCurricularId) {
       where.area_curricular_id = filtro.areaCurricularId;
+    }
+
+    if (filtro?.gradoId) {
+      where.componente_grado = { some: { grado_id: filtro.gradoId } };
     }
 
     if (filtro?.buscar && filtro.buscar.trim().length > 0) {
@@ -95,13 +133,13 @@ export class ComponentesCurricularesService {
 
     const records = await this.prisma.componente_curricular.findMany({
       where,
-      include: {
-        area_curricular: true,
-      },
-      orderBy: [{ codigo: 'asc' }, { nombre: 'asc' }],
+      include: INCLUDE_COMPONENTE,
+      orderBy: [{ nombre: 'asc' }, { codigo: 'asc' }],
     });
 
-    return records.map((record) => ComponenteCurricularEntity.fromPrisma(record));
+    return records.map((record) =>
+      ComponenteCurricularEntity.fromPrisma(record),
+    );
   }
 
   /**
@@ -110,20 +148,20 @@ export class ComponentesCurricularesService {
   async findOne(id: string): Promise<ComponenteCurricularEntity> {
     const record = await this.prisma.componente_curricular.findUnique({
       where: { id },
-      include: {
-        area_curricular: true,
-      },
+      include: INCLUDE_COMPONENTE,
     });
 
     if (!record) {
-      throw new NotFoundException(`Componente curricular con id '${id}' no encontrado`);
+      throw new NotFoundException(
+        `Componente curricular con id '${id}' no encontrado`,
+      );
     }
 
     return ComponenteCurricularEntity.fromPrisma(record);
   }
 
   /**
-   * Actualiza los datos de un componente curricular
+   * Actualiza los datos de un componente curricular; si `areaCurricularId` llega en nulo, se quita el área.
    */
   async update(
     id: string,
@@ -131,70 +169,59 @@ export class ComponentesCurricularesService {
   ): Promise<ComponenteCurricularEntity> {
     const existing = await this.prisma.componente_curricular.findUnique({
       where: { id },
+      select: { id: true },
     });
 
     if (!existing) {
-      throw new NotFoundException(`Componente curricular con id '${id}' no encontrado`);
+      throw new NotFoundException(
+        `Componente curricular con id '${id}' no encontrado`,
+      );
     }
 
-    const areaId = datos.areaCurricularId ?? datos.area_curricular_id;
-    if (areaId) {
-      await this.ensureAreaExists(areaId);
-    }
+    const codigo =
+      datos.codigo !== undefined ? this.normalizarCodigo(datos.codigo) : undefined;
 
-    const horas = datos.horasSemanas ?? datos.horas_semanas;
-    if (horas !== undefined) {
-      this.validateHoras(horas);
+    if (datos.areaCurricularId) {
+      await this.ensureAreaExists(datos.areaCurricularId);
     }
-
-    const data: Prisma.componente_curricularUpdateInput = {};
-    if (areaId) {
-      data.area_curricular = { connect: { id: areaId } };
+    const data: Prisma.componente_curricularUncheckedUpdateInput = {};
+    if (datos.areaCurricularId !== undefined) {
+      data.area_curricular_id = datos.areaCurricularId;
     }
     if (datos.nombre !== undefined) {
-      data.nombre = datos.nombre;
+      data.nombre = datos.nombre.trim();
     }
-    if (datos.codigo !== undefined) {
-      data.codigo = datos.codigo;
+    if (codigo !== undefined) {
+      data.codigo = codigo;
     }
-    if (horas !== undefined) {
-      data.horas_semanas = horas;
+    if (datos.horasSemanas !== undefined) {
+      data.horas_semanas = datos.horasSemanas;
     }
     if (datos.descripcion !== undefined) {
       data.descripcion = datos.descripcion;
     }
 
-    const updated = await this.prisma.componente_curricular.update({
-      where: { id },
-      data,
-      include: {
-        area_curricular: true,
-      },
-    });
+    try {
+      await this.prisma.componente_curricular.update({ where: { id }, data });
+    } catch (error) {
+      if (codigo !== undefined) {
+        this.lanzarSiCodigoDuplicado(error, codigo);
+      }
+      throw error;
+    }
 
-    return ComponenteCurricularEntity.fromPrisma(updated);
+    return this.findOne(id);
   }
 
   /**
-   * Elimina físicamente un componente curricular previa validación de dependencias
+   * Elimina físicamente un componente curricular; si tiene docentes o asignaciones de curso,
+   * no se puede eliminar.
    */
   async remove(id: string): Promise<ComponenteCurricularEntity> {
-    const existing = await this.prisma.componente_curricular.findUnique({
-      where: { id },
-      include: {
-        area_curricular: true,
-      },
-    });
+    const existing = await this.findOne(id);
 
-    if (!existing) {
-      throw new NotFoundException(`Componente curricular con id '${id}' no encontrado`);
-    }
-
-    const [docentesCount, gradosCount, asignacionesCount] = await Promise.all([
+    const [docentesCount, asignacionesCount] = await Promise.all([
       this.prisma.docente_componente.count({
-        where: { componente_curricular_id: id },
-      }),
-      this.prisma.componente_grado.count({
         where: { componente_curricular_id: id },
       }),
       this.prisma.asignacion_curso.count({
@@ -207,21 +234,14 @@ export class ComponentesCurricularesService {
         'No se puede eliminar el componente curricular porque tiene docentes asignados',
       );
     }
-    if (gradosCount > 0) {
-      throw new ConflictException(
-        'No se puede eliminar el componente curricular porque está asignado a grados escolares',
-      );
-    }
     if (asignacionesCount > 0) {
       throw new ConflictException(
         'No se puede eliminar el componente curricular porque tiene asignaciones de curso asociadas',
       );
     }
 
-    await this.prisma.componente_curricular.delete({
-      where: { id },
-    });
+    await this.prisma.componente_curricular.delete({ where: { id } });
 
-    return ComponenteCurricularEntity.fromPrisma(existing);
+    return existing;
   }
 }
