@@ -420,7 +420,11 @@ export class DocentesService {
       include: {
         docente_componente: {
           include: {
-            componente_curricular: true,
+            componente_curricular: {
+              include: {
+                area_curricular: true,
+              },
+            },
           },
         },
         horario: {
@@ -429,6 +433,7 @@ export class DocentesService {
               include: {
                 grado: true,
                 anio_escolar: true,
+                matricula: true,
               },
             },
           },
@@ -455,5 +460,37 @@ export class DocentesService {
     );
 
     return asignaciones.map((asignacion) => DocenteAsignacionEntity.fromPrisma(asignacion));
+  }
+
+  /**
+   * Consulta las asignaciones de cursos del docente autenticado según su cuenta de usuario
+   * @param cuentaUsuarioId Identificador único (UUID) de la cuenta de usuario en sesión
+   * @param dto Filtros opcionales por año escolar y/o periodo académico
+   * @returns Lista de asignaciones correspondientes al docente en sesión
+   * @throws {NotFoundException} Si no existe perfil docente para la cuenta
+   */
+  async findMisAsignaciones(
+    cuentaUsuarioId: string,
+    dto: FiltroAsignacionesDocente,
+  ): Promise<DocenteAsignacionEntity[]> {
+    const cuenta = await this.prisma.cuenta_usuario.findUnique({
+      where: { id: cuentaUsuarioId },
+      include: {
+        persona: {
+          include: {
+            docente: true,
+          },
+        },
+      },
+    });
+
+    const docente = cuenta?.persona?.docente;
+    if (!docente) {
+      throw new NotFoundException(
+        'No se encontró un perfil de docente asociado a la cuenta de usuario',
+      );
+    }
+
+    return await this.findAsignaciones(docente.id, dto);
   }
 }

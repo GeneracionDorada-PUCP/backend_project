@@ -63,6 +63,8 @@ export interface FiltroEntregable {
   competenciaId?: string;
   /** Filtrar por entregable padre */
   entregablePadreId?: string;
+  /** Filtrar solo entregables principales / padre (entregable_padre_id = null) */
+  soloPadres?: boolean;
   /** Filtrar por estado */
   estado?: estado_entregable;
   /** Búsqueda por término en título o descripción */

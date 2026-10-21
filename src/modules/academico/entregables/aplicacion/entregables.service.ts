@@ -14,9 +14,15 @@ import {
   estado_entregable,
 } from '../dominio/entregable.types.js';
 
+/**
+ * @fileoverview Servicio de aplicación para la gestión integral de entregables académicos.
+ * @author Claudia Chauca Polanco / Generación Dorada
+ * @date 02/10/2026
+ * @description Implementa las reglas de negocio, validaciones jerárquicas y persistencia para entregables académicos.
+ */
 @Injectable()
 export class EntregablesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   /**
    * Configuración de relaciones incluidas en consultas de entregable
@@ -199,7 +205,9 @@ export class EntregablesService {
     if (filtro?.competenciaId) {
       where.competencia_id = filtro.competenciaId;
     }
-    if (filtro?.entregablePadreId) {
+    if (filtro?.soloPadres) {
+      where.entregable_padre_id = null;
+    } else if (filtro?.entregablePadreId) {
       where.entregable_padre_id = filtro.entregablePadreId;
     }
     if (filtro?.estado) {

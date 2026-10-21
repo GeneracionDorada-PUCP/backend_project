@@ -14,6 +14,10 @@ export interface PrismaAsignacionCursoInput {
       nombre: string;
       codigo: string;
       horas_semanas: number | null;
+      area_curricular?: {
+        id: string;
+        nombre: string;
+      } | null;
     };
   };
   horario: {
@@ -33,6 +37,7 @@ export interface PrismaAsignacionCursoInput {
         anio: number;
         activo: string;
       };
+      matricula?: Array<{ id: string }>;
     };
   };
   bloque_horario?: Array<{
@@ -45,7 +50,10 @@ export interface PrismaAsignacionCursoInput {
 }
 
 /**
- * @description Entidad de respuesta para la carga lectiva / asignación de cursos de un docente
+ * @fileoverview Entidad de dominio para la carga lectiva / asignación de cursos de un docente.
+ * @author Claudia Fernanda Chauca Polanco / Generación Dorada
+ * @date 07/10/2026
+ * @description Modela la información de asignación de cursos, áreas curriculares, grados, secciones y aforo para un docente.
  */
 export class DocenteAsignacionEntity {
   @ApiProperty({ description: 'ID de la asignación de curso (UUID)' })
@@ -87,6 +95,18 @@ export class DocenteAsignacionEntity {
   })
   bloquesHorarios?: BloqueHorarioAsignacionEntity[];
 
+  @ApiPropertyOptional({
+    description: 'Área curricular a la que pertenece el componente/curso',
+    example: 'Matemática',
+  })
+  areaCurricular?: string;
+
+  @ApiPropertyOptional({
+    description: 'Cantidad de estudiantes matriculados en la sección asignada',
+    example: 25,
+  })
+  estudiantesMatriculados?: number;
+
   constructor(partial?: Partial<DocenteAsignacionEntity>) {
     if (partial) {
       Object.assign(this, partial);
@@ -120,6 +140,8 @@ export class DocenteAsignacionEntity {
 
     return new DocenteAsignacionEntity({
       asignacionId: record.id,
+      areaCurricular: comp.area_curricular?.nombre ?? undefined,
+      estudiantesMatriculados: seccionObj.matricula?.length ?? 0,
       componenteCurricular: {
         id: comp.id,
         nombre: comp.nombre,

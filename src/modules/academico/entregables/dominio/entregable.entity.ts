@@ -17,7 +17,10 @@ export type PrismaEntregableWithRelations = PrismaEntregable & {
 };
 
 /**
- * @description Entidad de dominio que representa un entregable académico (tarea, práctica, proyecto)
+ * @fileoverview Entidad de dominio que representa un entregable académico en el sistema.
+ * @author Franklin Muñoz Palomino / Generación Dorada
+ * @date 02/10/2026
+ * @description Modela la estructura jerárquica, metadatos, fechas límites y ponderaciones de los entregables académicos.
  */
 export class EntregableEntity {
   @ApiProperty({

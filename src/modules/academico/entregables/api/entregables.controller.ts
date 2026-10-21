@@ -28,6 +28,12 @@ import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 
+/**
+ * @fileoverview Controlador HTTP para la gestión de entregables académicos.
+ * @author Franklin Muñoz Palomino / Generación Dorada
+ * @date 02/10/2026
+ * @description Expone los endpoints REST para registrar, consultar, actualizar y eliminar lógicamente entregables en jerarquía.
+ */
 @ApiTags('entregable')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -51,8 +57,8 @@ export class EntregablesController {
     status: 404,
     description: 'Asignación, periodo, competencia o entregable padre no encontrado',
   })
-  create(@Body() dto: CreateEntregableDto): Promise<EntregableEntity> {
-    return this.entregableService.create(dto);
+  async create(@Body() dto: CreateEntregableDto): Promise<EntregableEntity> {
+    return await this.entregableService.create(dto);
   }
 
   @Get()
@@ -78,6 +84,12 @@ export class EntregablesController {
     description: 'Filtrar por ID del entregable padre (UUID)',
   })
   @ApiQuery({
+    name: 'soloPadres',
+    required: false,
+    type: Boolean,
+    description: 'Filtrar solo entregables principales / padre (sin entregablePadreId)',
+  })
+  @ApiQuery({
     name: 'estado',
     required: false,
     enum: estado_entregable,
@@ -93,19 +105,22 @@ export class EntregablesController {
     description: 'Lista de entregables académicos',
     type: [EntregableEntity],
   })
-  findAll(
+  async findAll(
     @Query('asignacionCursoId') asignacionCursoId?: string,
     @Query('periodoAcademicoId') periodoAcademicoId?: string,
     @Query('competenciaId') competenciaId?: string,
     @Query('entregablePadreId') entregablePadreId?: string,
+    @Query('soloPadres') soloPadres?: string | boolean,
     @Query('estado') estado?: estado_entregable,
     @Query('buscar') buscar?: string,
   ): Promise<EntregableEntity[]> {
-    return this.entregableService.findAll({
+    const esSoloPadres = soloPadres === 'true' || soloPadres === true;
+    return await this.entregableService.findAll({
       asignacionCursoId,
       periodoAcademicoId,
       competenciaId,
       entregablePadreId,
+      soloPadres: esSoloPadres,
       estado,
       buscar,
     });
@@ -124,10 +139,10 @@ export class EntregablesController {
     description: 'Lista de entregables de la asignación',
     type: [EntregableEntity],
   })
-  findByAsignacionCurso(
+  async findByAsignacionCurso(
     @Param('asignacionCursoId', ParseUUIDPipe) asignacionCursoId: string,
   ): Promise<EntregableEntity[]> {
-    return this.entregableService.findByAsignacionCurso(asignacionCursoId);
+    return await this.entregableService.findByAsignacionCurso(asignacionCursoId);
   }
 
   @Get(':id')
@@ -142,8 +157,8 @@ export class EntregablesController {
     status: 404,
     description: 'Entregable no encontrado o eliminado',
   })
-  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<EntregableEntity> {
-    return this.entregableService.findOne(id);
+  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<EntregableEntity> {
+    return await this.entregableService.findOne(id);
   }
 
   @Patch(':id')
@@ -163,15 +178,15 @@ export class EntregablesController {
     status: 404,
     description: 'Entregable no encontrado',
   })
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEntregableDto,
   ): Promise<EntregableEntity> {
-    return this.entregableService.update(id, dto);
+    return await this.entregableService.update(id, dto);
   }
 
   @Delete(':id')
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE)
   @ApiOperation({ summary: 'Eliminar lógicamente un entregable académico' })
   @ApiParam({ name: 'id', description: 'ID del entregable (UUID)' })
   @ApiResponse({
@@ -187,7 +202,7 @@ export class EntregablesController {
     status: 409,
     description: 'No se puede eliminar: existen evidencias o sub-entregables vinculados',
   })
-  remove(@Param('id', ParseUUIDPipe) id: string): Promise<EntregableEntity> {
-    return this.entregableService.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<EntregableEntity> {
+    return await this.entregableService.remove(id);
   }
 }

@@ -12,6 +12,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -164,6 +165,31 @@ export class DocentesController {
     @Query() query: FilterTutoriaDocenteDto,
   ): Promise<DocenteTutoriaEntity[]> {
     return await this.docentesService.findTutorias(id, query);
+  }
+
+  /**
+   * Obtiene la carga lectiva / cursos asignados al docente autenticado en sesión actual
+   * @param cuentaUsuarioId Identificador de la cuenta del usuario en sesión
+   * @param query Filtros opcionales por año escolar o periodo académico
+   * @returns Listado de cursos asignados al docente en sesión
+   */
+  @Get('me/asignaciones')
+  @Roles(Rol.DOCENTE)
+  @ApiOperation({
+    summary: 'Consultar asignación de cursos del docente autenticado',
+    description:
+      'Retorna las materias, secciones y horarios asignados al docente en sesión actual.',
+  })
+  @ApiOkResponse({
+    description: 'Listado de asignaciones del docente autenticado obtenido exitosamente',
+    type: [DocenteAsignacionEntity],
+  })
+  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
+  async findMisAsignaciones(
+    @CurrentUser('id') cuentaUsuarioId: string,
+    @Query() query: FilterAsignacionesDocenteDto,
+  ): Promise<DocenteAsignacionEntity[]> {
+    return await this.docentesService.findMisAsignaciones(cuentaUsuarioId, query);
   }
 
   /**
