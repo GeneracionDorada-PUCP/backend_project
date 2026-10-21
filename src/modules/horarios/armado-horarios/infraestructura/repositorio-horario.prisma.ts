@@ -1,0 +1,329 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { dia_semana, estado_horario, Prisma } from '@prisma/client';
+import { PrismaService } from '../../../../prisma/prisma.service.js';
+import type { AsignacionCursoEntity } from '../dominio/modelo/asignacion-curso.entity.js';
+import type { BloqueHorarioEntity } from '../dominio/modelo/bloque-horario.entity.js';
+import { claveCelda } from '../dominio/modelo/bloque-horario.entity.js';
+import { EstadoHorario } from '../dominio/modelo/estado-horario.js';
+import { HorarioEntity } from '../dominio/modelo/horario.entity.js';
+import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
+import type { Cruce } from '../dominio/tipos/horario.types.js';
+import { aDiaSemana, aHorario, INCLUDE_HORARIO, type HorarioConRelaciones } from './mapeadores.js';
+
+/** Claves del bloqueo de aviso (advisory lock) de PostgreSQL, separadas por tipo de recurso. */
+const CLAVE_BLOQUEO_HORARIO = 7001;
+const CLAVE_BLOQUEO_DOCENTE = 7002;
+
+const INCLUDE_ESCRITURA = {
+  ...INCLUDE_HORARIO,
+  seccion_grado_anio: { select: { anio_escolar_id: true } },
+} satisfies Prisma.horarioInclude;
+
+type HorarioParaEscribir = Prisma.horarioGetPayload<{ include: typeof INCLUDE_ESCRITURA }>;
+type AsignacionPrevia = HorarioConRelaciones['asignacion_curso'][number];
+
+interface CambioAsignacion {
+  asignacion: AsignacionCursoEntity;
+  previa: AsignacionPrevia | undefined;
+  docenteCambio: boolean;
+  bloquesACrear: BloqueHorarioEntity[];
+  idsBloquesABorrar: string[];
+}
+
+/**
+ * @description Guarda y lee el horario de una sección con Prisma. Al guardar, en una sola
+ * transacción: toma un bloqueo del horario y de cada docente implicado, comprueba que nadie más
+ * lo haya modificado, vuelve a verificar los cruces de docente contra la base y aplica solo las
+ * diferencias (bloques nuevos y borrados, docente, estado).
+ */
+@Injectable()
+export class RepositorioHorarioPrisma implements RepositorioHorario {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async buscarPorSeccion(seccionId: string): Promise<HorarioEntity | null> {
+    const registro = await this.prisma.horario.findUnique({
+      where: { seccion_grado_anio_id: seccionId },
+      include: INCLUDE_HORARIO,
+    });
+    return registro ? aHorario(registro) : null;
+  }
+
+  async crear(seccionId: string): Promise<HorarioEntity> {
+    try {
+      const registro = await this.prisma.horario.create({
+        data: { seccion_grado_anio_id: seccionId },
+        include: INCLUDE_HORARIO,
+      });
+      return aHorario(registro);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('La sección ya tiene un horario');
+      }
+      throw error;
+    }
+  }
+
+  async estadosPorSecciones(
+    seccionIds: readonly string[],
+  ): Promise<ReadonlyMap<string, EstadoHorario>> {
+    const registros = await this.prisma.horario.findMany({
+      where: { seccion_grado_anio_id: { in: [...seccionIds] } },
+      select: { seccion_grado_anio_id: true, estado: true },
+    });
+    return new Map(
+      registros.map((registro) => [registro.seccion_grado_anio_id, EstadoHorario[registro.estado]]),
+    );
+  }
+
+  async guardar(horario: HorarioEntity): Promise<void> {
+    const horarioId = horario.id;
+    if (!horarioId) {
+      throw new Error('El horario debe existir en la base antes de guardarlo');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.bloquear(tx, CLAVE_BLOQUEO_HORARIO, horarioId);
+
+      const actual = await tx.horario.findUnique({
+        where: { id: horarioId },
+        include: INCLUDE_ESCRITURA,
+      });
+      this.exigirSinModificacionesAjenas(horario, actual);
+
+      const cambios = this.calcularCambios(horario, actual);
+      await this.bloquearDocentes(tx, cambios);
+      await this.verificarCrucesDocente(
+        tx,
+        horarioId,
+        actual.seccion_grado_anio.anio_escolar_id,
+        cambios,
+      );
+      await this.aplicarCambios(tx, horarioId, cambios);
+
+      await tx.horario.update({
+        where: { id: horarioId },
+        data: {
+          estado: estado_horario[horario.estado],
+          aprobado_por_id: horario.aprobadoPorId,
+          fecha_publicacion: horario.fechaAprobacion,
+          fecha_modificacion: new Date(),
+        },
+      });
+    });
+  }
+
+  private async bloquear(
+    tx: Prisma.TransactionClient,
+    tipo: number,
+    identificador: string,
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${tipo}::int, hashtext(${identificador}))`;
+  }
+
+  private exigirSinModificacionesAjenas(
+    horario: HorarioEntity,
+    actual: HorarioParaEscribir | null,
+  ): asserts actual is HorarioParaEscribir {
+    if (!actual) {
+      throw new ConflictException('El horario ya no existe');
+    }
+    if (horario.version && actual.fecha_modificacion.toISOString() !== horario.version) {
+      throw new ConflictException({
+        message: 'El horario fue modificado por otra persona; recargue la pantalla',
+        codigo: 'HORARIO_MODIFICADO',
+      });
+    }
+  }
+
+  private calcularCambios(horario: HorarioEntity, actual: HorarioParaEscribir): CambioAsignacion[] {
+    const previas = new Map(actual.asignacion_curso.map((a) => [a.componente_curricular_id, a]));
+
+    return horario.asignaciones.map((asignacion) => {
+      const previa = previas.get(asignacion.componenteId);
+      const enBase = previa?.bloque_horario ?? [];
+      const clavesEnBase = new Set(
+        enBase.map((bloque) => claveCelda(aDiaSemana(bloque.dia_semana), bloque.franja_horaria_id)),
+      );
+      const clavesEnDominio = new Set(asignacion.bloques.map((bloque) => bloque.clave));
+
+      return {
+        asignacion,
+        previa,
+        docenteCambio: previa !== undefined && previa.docente_id !== asignacion.docenteId,
+        bloquesACrear: asignacion.bloques.filter((bloque) => !clavesEnBase.has(bloque.clave)),
+        idsBloquesABorrar: enBase
+          .filter(
+            (bloque) =>
+              !clavesEnDominio.has(
+                claveCelda(aDiaSemana(bloque.dia_semana), bloque.franja_horaria_id),
+              ),
+          )
+          .map((bloque) => bloque.id),
+      };
+    });
+  }
+
+  private bloquesAVerificar(cambio: CambioAsignacion): readonly BloqueHorarioEntity[] {
+    return cambio.docenteCambio ? cambio.asignacion.bloques : cambio.bloquesACrear;
+  }
+
+  private async bloquearDocentes(
+    tx: Prisma.TransactionClient,
+    cambios: readonly CambioAsignacion[],
+  ): Promise<void> {
+    const docenteIds = [
+      ...new Set(
+        cambios
+          .filter((cambio) => this.bloquesAVerificar(cambio).length > 0)
+          .map((cambio) => cambio.asignacion.docenteId),
+      ),
+    ].sort();
+
+    for (const docenteId of docenteIds) {
+      await this.bloquear(tx, CLAVE_BLOQUEO_DOCENTE, docenteId);
+    }
+  }
+
+  /**
+   * Última defensa contra los cruces de docente: con los bloqueos tomados, consulta la base por si
+   * otra sección ocupó esas franjas después de que se leyó la ocupación.
+   */
+  private async verificarCrucesDocente(
+    tx: Prisma.TransactionClient,
+    horarioId: string,
+    anioEscolarId: string,
+    cambios: readonly CambioAsignacion[],
+  ): Promise<void> {
+    const cruces: Cruce[] = [];
+
+    for (const cambio of cambios) {
+      const bloques = this.bloquesAVerificar(cambio);
+      if (bloques.length === 0) {
+        continue;
+      }
+
+      const choques = await tx.bloque_horario.findMany({
+        where: {
+          OR: bloques.map((bloque) => ({
+            dia_semana: dia_semana[bloque.dia],
+            franja_horaria_id: bloque.franjaId,
+          })),
+          asignacion_curso: {
+            docente_id: cambio.asignacion.docenteId,
+            horario: {
+              id: { not: horarioId },
+              seccion_grado_anio: { anio_escolar_id: anioEscolarId },
+            },
+          },
+        },
+        select: {
+          dia_semana: true,
+          franja_horaria_id: true,
+          asignacion_curso: { select: { horario: { select: { seccion_grado_anio_id: true } } } },
+        },
+      });
+
+      cruces.push(
+        ...choques.map((choque) => ({
+          tipo: 'DOCENTE' as const,
+          dia: aDiaSemana(choque.dia_semana),
+          franjaId: choque.franja_horaria_id,
+          seccionId: choque.asignacion_curso.horario.seccion_grado_anio_id,
+        })),
+      );
+    }
+
+    if (cruces.length > 0) {
+      throw new ConflictException({
+        message: 'El docente ya está ocupado en otra sección en esas franjas',
+        codigo: 'CRUCE',
+        detalle: cruces,
+      });
+    }
+  }
+
+  private async aplicarCambios(
+    tx: Prisma.TransactionClient,
+    horarioId: string,
+    cambios: readonly CambioAsignacion[],
+  ): Promise<void> {
+    for (const cambio of cambios) {
+      const asignacionId = await this.asegurarAsignacion(tx, horarioId, cambio);
+
+      if (cambio.idsBloquesABorrar.length > 0) {
+        await tx.bloque_horario.deleteMany({ where: { id: { in: cambio.idsBloquesABorrar } } });
+      }
+      if (cambio.bloquesACrear.length > 0) {
+        await this.crearBloques(tx, horarioId, asignacionId, cambio.bloquesACrear);
+      }
+    }
+  }
+
+  /**
+   * Inserta los bloques nuevos. La base impide que dos clases ocupen la misma celda de un horario
+   * (UNIQUE por horario, día y franja): si alguien llegó a ocuparla por fuera de este repositorio,
+   * se responde como un cruce de sección en vez de un error interno. Si una franja dejó de existir
+   * porque la jornada se acortó mientras tanto, la clave foránea lo impide y se avisa en vez de
+   * fallar con un error interno.
+   */
+  private async crearBloques(
+    tx: Prisma.TransactionClient,
+    horarioId: string,
+    asignacionId: string,
+    bloques: readonly BloqueHorarioEntity[],
+  ): Promise<void> {
+    try {
+      await tx.bloque_horario.createMany({
+        data: bloques.map((bloque) => ({
+          horario_id: horarioId,
+          asignacion_curso_id: asignacionId,
+          franja_horaria_id: bloque.franjaId,
+          dia_semana: dia_semana[bloque.dia],
+        })),
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException({
+          message: 'Alguna de las franjas ya tiene una clase en esta sección',
+          codigo: 'CRUCE',
+          detalle: bloques.map((bloque) => ({
+            tipo: 'SECCION' as const,
+            dia: bloque.dia,
+            franjaId: bloque.franjaId,
+          })),
+        });
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ConflictException(
+          'La jornada del año cambió mientras se armaba el horario. Recargue la pantalla.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  private async asegurarAsignacion(
+    tx: Prisma.TransactionClient,
+    horarioId: string,
+    cambio: CambioAsignacion,
+  ): Promise<string> {
+    if (!cambio.previa) {
+      const creada = await tx.asignacion_curso.create({
+        data: {
+          horario_id: horarioId,
+          docente_id: cambio.asignacion.docenteId,
+          componente_curricular_id: cambio.asignacion.componenteId,
+        },
+      });
+      return creada.id;
+    }
+
+    if (cambio.docenteCambio) {
+      await tx.asignacion_curso.update({
+        where: { id: cambio.previa.id },
+        data: { docente_id: cambio.asignacion.docenteId },
+      });
+    }
+    return cambio.previa.id;
+  }
+}

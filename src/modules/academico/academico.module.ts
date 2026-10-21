@@ -3,6 +3,7 @@ import { ConfiguracionEvaluacionModule } from './configuracion-evaluacion/config
 import { EntregablesModule } from './entregables/entregables.module.js';
 import { NivelesLogroModule } from './niveles-logro/niveles-logro.module.js';
 import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
+import { CalificacionesModule } from './calificaciones/calificaciones.module.js';
 
 /**
  * @description Módulo agregador del dominio académico
@@ -12,8 +13,9 @@ import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
     AutenticacionModule,
     ConfiguracionEvaluacionModule,
     EntregablesModule,
+    CalificacionesModule,
     NivelesLogroModule,
   ],
-  exports: [ConfiguracionEvaluacionModule, EntregablesModule, NivelesLogroModule],
+  exports: [ConfiguracionEvaluacionModule, EntregablesModule, NivelesLogroModule, CalificacionesModule],
 })
 export class AcademicoModule {}

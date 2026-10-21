@@ -1,0 +1,159 @@
+import { Injectable } from '@nestjs/common';
+import { DiaSemana } from '../dominio/modelo/dia-semana.js';
+import { ConsultaDocentes } from '../dominio/puertos/consulta-docentes.js';
+import { ConsultaEstructura } from '../dominio/puertos/consulta-estructura.js';
+import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-docente.js';
+import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
+import { ConstructorMatriz } from '../dominio/reglas/constructor-matriz.js';
+import { DetectorCruces } from '../dominio/reglas/detector-cruces.js';
+import { AdvertenciasHorarioService } from './advertencias-horario.service.js';
+import { ContextoHorarioService } from './contexto-horario.service.js';
+import type {
+  DisponibilidadDocente,
+  SeccionConEstadoHorario,
+  VistaDisponibilidad,
+  VistaDocentesCurso,
+  VistaHorario,
+} from './vista-horario.types.js';
+
+/**
+ * @description Casos de uso de consulta del armado de horarios: elegir una sección, ver su matriz
+ * y saber qué docentes están disponibles para colocar un curso.
+ */
+@Injectable()
+export class ConsultaHorarioService {
+  private readonly constructorMatriz = new ConstructorMatriz();
+  private readonly detector = new DetectorCruces();
+
+  constructor(
+    private readonly contexto: ContextoHorarioService,
+    private readonly horarios: RepositorioHorario,
+    private readonly estructura: ConsultaEstructura,
+    private readonly docentes: ConsultaDocentes,
+    private readonly ocupacion: ConsultaOcupacionDocente,
+    private readonly advertencias: AdvertenciasHorarioService,
+  ) {}
+
+  /**
+   * Lista las secciones de un año (y opcionalmente de un grado) con el estado de su horario.
+   */
+  async listarSecciones(
+    anioEscolarId: string,
+    gradoId?: string,
+  ): Promise<SeccionConEstadoHorario[]> {
+    const secciones = await this.estructura.listarSecciones(anioEscolarId, gradoId);
+    const estados = await this.horarios.estadosPorSecciones(secciones.map((s) => s.id));
+
+    return secciones.map((seccion) => ({
+      seccion,
+      estadoHorario: estados.get(seccion.id) ?? null,
+    }));
+  }
+
+  /**
+   * Devuelve el horario de una sección listo para mostrar. Si la sección aún no tiene horario,
+   * lo indica con `existe: false`.
+   */
+  async obtenerMatriz(seccionId: string): Promise<VistaHorario> {
+    const { seccion, horario, jornada, cursos } = await this.contexto.cargar(seccionId);
+
+    if (!horario) {
+      return {
+        seccion,
+        existe: false,
+        estado: null,
+        aprobadoPorId: null,
+        fechaAprobacion: null,
+        matriz: null,
+        cursos: [],
+        docentes: [],
+        advertencias: [],
+        completo: false,
+      };
+    }
+
+    const completitud = horario.evaluarCompletitud(cursos);
+    const docenteIds = [...new Set(horario.asignaciones.map((a) => a.docenteId))];
+    const docentes = await this.docentes.resumenes(docenteIds);
+
+    return {
+      seccion,
+      existe: true,
+      estado: horario.estado,
+      aprobadoPorId: horario.aprobadoPorId,
+      fechaAprobacion: horario.fechaAprobacion,
+      matriz: this.constructorMatriz.construir(horario.asignaciones, jornada),
+      cursos: completitud.cursos,
+      docentes,
+      advertencias: await this.advertencias.evaluar(horario, cursos, docentes),
+      completo: completitud.completo,
+    };
+  }
+
+  /**
+   * Indica qué docentes pueden dictar un curso en las franjas elegidas y cuáles tendrían un cruce.
+   */
+  async consultarDisponibilidad(
+    seccionId: string,
+    componenteId: string,
+    dia: DiaSemana,
+    franjaIds: readonly string[],
+  ): Promise<VistaDisponibilidad> {
+    const { seccion, horario, cursos } = await this.contexto.cargarParaEscritura(seccionId);
+    this.contexto.exigirCursoDelGrado(cursos, componenteId);
+
+    const habilitados = await this.docentes.habilitadosPara(componenteId);
+    const docenteFijoId = horario.buscarAsignacion(componenteId)?.docenteFijo ?? null;
+    const candidatos = docenteFijoId
+      ? habilitados.filter((docente) => docente.id === docenteFijoId)
+      : habilitados;
+
+    const bloquesSeccion = horario.asignaciones.flatMap((a) => [...a.bloques]);
+    const ocupacion = await this.ocupacion.deDocentes(
+      candidatos.map((docente) => docente.id),
+      seccion.anioEscolarId,
+      seccionId,
+    );
+
+    const docentes: DisponibilidadDocente[] = candidatos.map((docente) => ({
+      docente,
+      cruces: this.detector.detectarDeDocenteEnFranjas(docente.id, dia, franjaIds, ocupacion),
+    }));
+
+    return {
+      docenteFijoId,
+      crucesSeccion: this.detector.detectarDeSeccion(dia, franjaIds, bloquesSeccion),
+      docentes,
+    };
+  }
+
+  /**
+   * Lista los docentes habilitados para un curso con los cruces que tendría cada uno en todas las
+   * clases que el curso ya tiene en el horario. Sirve para elegir el nuevo docente al cambiarlo: a
+   * diferencia de la disponibilidad para una clase nueva, no se limita al docente actual.
+   */
+  async consultarDocentesDeCurso(
+    seccionId: string,
+    componenteId: string,
+  ): Promise<VistaDocentesCurso> {
+    const { seccion, horario, cursos } = await this.contexto.cargarParaEscritura(seccionId);
+    this.contexto.exigirCursoDelGrado(cursos, componenteId);
+
+    const habilitados = await this.docentes.habilitadosPara(componenteId);
+    const asignacion = horario.buscarAsignacion(componenteId);
+    const bloquesDelCurso = asignacion?.bloques ?? [];
+    const ocupacion = await this.ocupacion.deDocentes(
+      habilitados.map((docente) => docente.id),
+      seccion.anioEscolarId,
+      seccionId,
+    );
+
+    return {
+      docenteActualId: asignacion?.docenteFijo ?? null,
+      docentes: habilitados.map((docente) => ({
+        docente,
+        cruces: this.detector.detectarDeDocente(docente.id, bloquesDelCurso, ocupacion),
+      })),
+    };
+  }
+}
