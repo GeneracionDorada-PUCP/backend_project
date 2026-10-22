@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { estado_evidencia, tipo_registro } from '@prisma/client';
+import { estado_entregable, estado_evidencia, tipo_registro } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import type { GuardarCalificacionesDto, ResultadoEstudianteDto } from '../api/dto/guardar-calificaciones.dto.js';
+import type { GuardarCalificacionesDto } from '../api/dto/guardar-calificaciones.dto.js';
 
 @Injectable()
 export class CalificacionesService {
@@ -49,6 +49,10 @@ export class CalificacionesService {
   }
 
   async obtener(entregableId: string, cuentaId: string) {
+    return this.obtenerDetalle(entregableId, cuentaId, 'consulta');
+  }
+
+  private async obtenerDetalle(entregableId: string, cuentaId: string, operacion: 'consulta' | 'registro') {
     const docenteId = await this.docenteId(cuentaId);
     const entregable = await this.prisma.entregable.findFirst({
       where: { id: entregableId, fecha_eliminacion: null },
@@ -81,6 +85,14 @@ export class CalificacionesService {
     if (!entregable) throw new NotFoundException('Entregable no encontrado');
     if (entregable.asignacion_curso.docente_id !== docenteId) {
       throw new ForbiddenException('No tiene permiso para calificar este entregable');
+    }
+    // AC09 conserva sus consultas de borradores; esta regla solo aplica a Registro de notas.
+    if (entregable.estado === estado_entregable.BORRADOR) {
+      throw new BadRequestException('El entregable está en estado BORRADOR y no está disponible en Registro de notas');
+    }
+    // Los cerrados se pueden consultar, pero solo los habilitados admiten cambios de notas.
+    if (operacion === 'registro' && entregable.estado !== estado_entregable.HABILITADO) {
+      throw new BadRequestException(`No se pueden registrar, modificar ni eliminar notas en un entregable en estado ${entregable.estado}. Debe estar HABILITADO`);
     }
     if (entregable.other_entregable.length > 0) {
       throw new BadRequestException('Solo se pueden calificar entregables hoja');
@@ -128,7 +140,7 @@ export class CalificacionesService {
   }
 
   async guardar(entregableId: string, cuentaId: string, dto: GuardarCalificacionesDto) {
-    const detalle = await this.obtener(entregableId, cuentaId);
+    const detalle = await this.obtenerDetalle(entregableId, cuentaId, 'registro');
     const configuracion = detalle.configuracion;
     if (!configuracion) throw new BadRequestException('El año escolar no tiene un sistema de calificación configurado');
     const estudiantes = new Map(detalle.estudiantes.map((e) => [e.matriculaId, e]));
