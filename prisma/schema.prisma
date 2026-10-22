@@ -100,7 +100,7 @@ model cobro_extracurricular {
 model competencia {
   id                       String                     @id(map: "pk_competencia") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   area_curricular_id       String                     @db.Uuid
-  nombre                   String                     @db.VarChar(100)
+  nombre                   String                     @db.VarChar(255)
   descripcion              String?
   ciclo                    String                     @db.VarChar(30)
   fecha_creacion           DateTime                   @default(now()) @db.Timestamptz(6)

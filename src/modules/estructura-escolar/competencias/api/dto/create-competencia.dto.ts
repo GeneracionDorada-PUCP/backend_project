@@ -30,12 +30,12 @@ export class CreateCompetenciaDto implements DatosRegistroCompetencia {
 
   @ApiProperty({
     description: 'Nombre de la competencia',
-    maxLength: 100,
+    maxLength: 255,
     example: 'Resuelve problemas de cantidad',
   })
   @IsString({ message: 'El nombre debe ser una cadena de texto' })
   @IsNotEmpty({ message: 'El nombre es obligatorio' })
-  @MaxLength(100, { message: 'El nombre no puede exceder los 100 caracteres' })
+  @MaxLength(255, { message: 'El nombre no puede exceder los 255 caracteres' })
   nombre!: string;
 
   @ApiPropertyOptional({
