@@ -6,11 +6,16 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  estado_anio_escolar,
+  estado_cuenta,
+  estado_matricula,
   estado_transaccion,
   Prisma,
   tipo_pago,
   tipo_resultado_promocion,
 } from '@prisma/client';
+import bcrypt from 'bcrypt';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { AlmacenDocumentos } from '../dominio/almacen-documentos.js';
@@ -28,6 +33,7 @@ import {
 import { RepositorioSolicitudes } from '../dominio/repositorio-solicitudes.js';
 import { ListadoProcesoEntity, ResumenProcesoEntity } from '../dominio/resumen-proceso.entity.js';
 import { RevisionSolicitudEntity } from '../dominio/revision-solicitud.entity.js';
+import type { DatosRegistroEstudianteAdmin } from '../dominio/matricula.types.js';
 import { compararFicha } from '../dominio/solicitud-matricula.js';
 import {
   DIAS_PLAZO_PAGO_MATRICULA,
@@ -37,7 +43,6 @@ import {
 } from '../matriculas.constants.js';
 import { ProcesoMatriculaService } from './proceso-matricula.service.js';
 import { ReglasMatriculaService } from './reglas-matricula.service.js';
-import * as bcrypt from 'bcrypt'; // Asegúrate de tener este import arriba si no está
 /** Tamaño de página por defecto del listado completo */
 const TAMANO_PAGINA_POR_DEFECTO = 10;
 
@@ -544,173 +549,155 @@ export class GestionMatriculasService {
       );
     }
   }
+
   /**
-   * Registra a un nuevo estudiante desde el módulo de administración, creando:
-   * Persona, Estudiante, Apoderado, Usuario y Matrícula Pendiente.
+   * Registra a un estudiante nuevo desde el panel del administrador: crea su persona, el
+   * estudiante y la matrícula PENDIENTE del año indicado. Según el modo, crea al apoderado con su
+   * cuenta de acceso o vincula uno existente. Todo ocurre en una sola transacción.
+   *
+   * La contraseña inicial del apoderado nuevo solo se devuelve en esta respuesta. Los datos que el
+   * formulario no pide, como el género, se dejan vacíos en lugar de suponerlos.
+   *
+   * @throws UnprocessableEntityException si el año no existe o está cerrado, o el apoderado no existe
+   * @throws ConflictException si el DNI o el correo de acceso ya están registrados
    */
-  /**
- * Registra a un nuevo estudiante desde el módulo de administración, creando:
- * Persona, Estudiante, Persona Apoderado, Apoderado, Estudiante-Apoderado, Usuario y Matrícula Pendiente.
- */
-async registrarEstudianteAdmin(datos: any): Promise<{
+  async registrarEstudianteAdmin(datos: DatosRegistroEstudianteAdmin): Promise<{
     mensaje: string;
     estudianteId: string;
     credenciales?: { correo: string; contrasenaTemporal: string };
   }> {
-    // Normalización de datos del estudiante
-    const estDni = datos.estudianteDni || datos.dniEstudiante;
-    const estNombres = datos.estudianteNombres || datos.nombresEstudiante;
-    const estPaterno = datos.estudianteApellidoPaterno || datos.apellidoPaternoEstudiante;
-    const estMaterno = datos.estudianteApellidoMaterno || datos.apellidoMaternoEstudiante;
-    const estFechaNac = datos.estudianteFechaNacimiento || datos.fechaNacimientoEstudiante;
-    const estGradoId = datos.gradoId || datos.gradoDestinoId;
+    const anio = await this.prisma.anio_escolar.findUnique({ where: { id: datos.anioEscolarId } });
+    if (!anio) {
+      throw new UnprocessableEntityException('El año escolar indicado no existe');
+    }
+    if (anio.activo === estado_anio_escolar.CERRADO) {
+      throw new UnprocessableEntityException(
+        `El año escolar ${anio.anio} está cerrado y no admite matrículas`,
+      );
+    }
 
-    const modoApoderado = datos.modoApoderado || (datos.apoderadoId ? 'EXISTENTE' : 'CREAR');
-    const apodParentesco = (datos.parentesco || 'PADRE').toUpperCase();
+    const rolApoderado = await this.prisma.rol.findFirst({ where: { nombre: Rol.APODERADO } });
+    if (!rolApoderado) {
+      throw new UnprocessableEntityException('El rol Apoderado no está configurado');
+    }
 
-    return await this.prisma.$transaction(async (tx) => {
-      // 1. Obtener año escolar 2026 activo
-      const anioActivo = await tx.anio_escolar.findFirst({
-        where: { anio: 2026 },
-      });
+    // Contraseña inicial acordada para los apoderados nuevos. El hash se calcula antes de abrir
+    // la transacción para no alargarla
+    const contrasenaTemporal =
+      datos.modoApoderado === 'CREAR' ? `Colegio${new Date().getFullYear()}!` : undefined;
+    const contrasenaHash = contrasenaTemporal
+      ? await bcrypt.hash(contrasenaTemporal, 10)
+      : undefined;
 
-      if (!anioActivo) {
-        throw new UnprocessableEntityException('No hay un año escolar 2026 configurado.');
-      }
-
-      // 2. Crear Persona del Estudiante
-      const personaEstudiante = await tx.persona.create({
-        data: {
-          dni: estDni,
-          nombres: estNombres,
-          apellido_paterno: estPaterno,
-          apellido_materno: estMaterno,
-          fecha_nacimiento: estFechaNac ? new Date(estFechaNac) : new Date('2015-01-01'),
-          genero: 'FEMENINO',
-        },
-      });
-
-      // 3. Crear Estudiante
-      const estudiante = await tx.estudiante.create({
-        data: {
-          persona_id: personaEstudiante.id,
-          codigo_estudiante: `EST-${estDni}`,
-        },
-      });
-
-      let idApoderadoFinal: string;
-      let credencialesGeneradas: { correo: string; contrasenaTemporal: string } | undefined = undefined;
-
-      if (modoApoderado === 'EXISTENTE' && datos.apoderadoId) {
-        // CASO A: Vincular Apoderado Existente
-        idApoderadoFinal = datos.apoderadoId;
-      } else {
-        // CASO B: Crear Nuevo Apoderado y Generar Credenciales
-        const apodDni = datos.dniApoderado || datos.apoderadoDni;
-        const apodNombres = datos.nombresApoderado || datos.apoderadoNombres;
-        const apodPaterno = datos.apellidoPaternoApoderado || datos.apoderadoApellidoPaterno;
-        const apodMaterno = datos.apellidoMaternoApoderado || datos.apoderadoApellidoMaterno;
-        const correoAcceso = datos.correoApoderado || datos.correoAcceso || `apoderado${apodDni}@colegio.edu.pe`;
-
-        const personaApoderado = await tx.persona.create({
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const personaEstudiante = await tx.persona.create({
           data: {
-            dni: apodDni,
-            nombres: apodNombres,
-            apellido_paterno: apodPaterno,
-            apellido_materno: apodMaterno,
-            fecha_nacimiento: new Date('1985-01-01'),
-            genero: 'MASCULINO',
+            dni: datos.dniEstudiante,
+            nombres: datos.nombresEstudiante,
+            apellido_paterno: datos.apellidoPaternoEstudiante,
+            apellido_materno: datos.apellidoMaternoEstudiante || null,
+            fecha_nacimiento: datos.fechaNacimientoEstudiante,
+            genero: datos.generoEstudiante || null,
           },
         });
 
-        const nuevoApoderado = await tx.apoderado.create({
-          data: { persona_id: personaApoderado.id },
-        });
-
-        idApoderadoFinal = nuevoApoderado.id;
-
-        const contrasenaPlana = `Colegio${new Date().getFullYear()}!`;
-        const contrasenaHash = await bcrypt.hash(contrasenaPlana, 10);
-
-        const cuentaUsuario = await tx.cuenta_usuario.create({
+        const estudiante = await tx.estudiante.create({
           data: {
-            persona_id: personaApoderado.id,
-            correo_acceso: correoAcceso,
-            contrasena_hash: contrasenaHash,
-            estado: 'ACTIVA',
+            persona_id: personaEstudiante.id,
+            codigo_estudiante: `EST-${datos.dniEstudiante}`,
           },
         });
 
-        // 3.1 VINCULACIÓN DE ROL: Búsqueda flexible y asignación en cuenta_rol
-        // Búsqueda del rol 'Apoderado' de la BD
-        const rolFamilia = await tx.rol.findFirst({
-          where: {
-            OR: [
-              { nombre: 'Apoderado' },
-              { nombre: 'APODERADO' },
-              { nombre: 'FAMILIA' },
-              { id: '32eff218-2683-45b4-bc21-4f114115e51d' },
-            ],
-          },
-        });
+        let apoderadoId: string;
+        let credenciales: { correo: string; contrasenaTemporal: string } | undefined;
 
-        if (!rolFamilia) {
-          throw new UnprocessableEntityException('No se encontró el rol Apoderado en la base de datos.');
+        if (datos.modoApoderado === 'EXISTENTE') {
+          const existente = await tx.apoderado.findFirst({
+            where: { id: datos.apoderadoId, fecha_eliminacion: null },
+            select: { id: true },
+          });
+          if (!existente) {
+            throw new UnprocessableEntityException('El apoderado seleccionado no existe');
+          }
+          apoderadoId = existente.id;
+        } else {
+          // Solo se quitan espacios: el login compara el correo tal cual se registró
+          const correoAcceso = (datos.correoApoderado ?? '').trim();
+          const personaApoderado = await tx.persona.create({
+            data: {
+              dni: datos.dniApoderado as string,
+              nombres: datos.nombresApoderado as string,
+              apellido_paterno: datos.apellidoPaternoApoderado as string,
+              apellido_materno: datos.apellidoMaternoApoderado || null,
+              fecha_nacimiento: datos.fechaNacimientoApoderado as Date,
+              telefono: datos.telefonoApoderado || null,
+              correo: correoAcceso,
+            },
+          });
+          const apoderado = await tx.apoderado.create({
+            data: { persona_id: personaApoderado.id },
+          });
+          apoderadoId = apoderado.id;
+
+          const cuenta = await tx.cuenta_usuario.create({
+            data: {
+              persona_id: personaApoderado.id,
+              correo_acceso: correoAcceso,
+              contrasena_hash: contrasenaHash as string,
+              estado: estado_cuenta.ACTIVA,
+            },
+          });
+          await tx.cuenta_rol.create({
+            data: { cuenta_usuario_id: cuenta.id, rol_id: rolApoderado.id },
+          });
+
+          credenciales = { correo: correoAcceso, contrasenaTemporal: contrasenaTemporal as string };
         }
 
-        // Asignación de la cuenta con el rol
-        await tx.cuenta_rol.create({
+        await tx.estudiante_apoderado.create({
           data: {
-            cuenta_usuario_id: cuentaUsuario.id,
-            rol_id: rolFamilia.id,
+            estudiante_id: estudiante.id,
+            apoderado_id: apoderadoId,
+            parentesco: datos.parentesco,
+            es_principal: true,
           },
         });
 
-        credencialesGeneradas = {
-          correo: correoAcceso,
-          contrasenaTemporal: contrasenaPlana,
+        // La sección es provisional: el encargado la confirma al aprobar la ficha
+        const seccion = await tx.seccion_grado_anio.findFirst({
+          where: { anio_escolar_id: anio.id, grado_id: datos.gradoId },
+          orderBy: { nombre: 'asc' },
+          select: { id: true },
+        });
+
+        await tx.matricula.create({
+          data: {
+            estudiante_id: estudiante.id,
+            anio_escolar_id: anio.id,
+            seccion_grado_anio_id: seccion?.id ?? null,
+            estado: estado_matricula.PENDIENTE,
+            monto_total: 0,
+            porcentaje_descuento: 0,
+          },
+        });
+
+        return {
+          mensaje: 'Estudiante registrado e iniciado en matrícula correctamente.',
+          estudianteId: estudiante.id,
+          credenciales,
         };
+      }, OPCIONES_TRANSACCION);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException(
+          'El DNI o el correo de acceso ya están registrados en el sistema',
+        );
       }
-
-      // 4. Vincular Estudiante con Apoderado en estudiante_apoderado
-      await tx.estudiante_apoderado.create({
-        data: {
-          estudiante_id: estudiante.id,
-          apoderado_id: idApoderadoFinal,
-          parentesco: (['MADRE', 'PADRE', 'TUTOR_LEGAL', 'ABUELO_A', 'HERMANO_A', 'TIO_A', 'OTRO'].includes(apodParentesco) ? apodParentesco : 'PADRE') as any,
-          es_principal: true,
-        },
-      });
-
-      // 5. Crear Matrícula PENDIENTE
-      const seccion = estGradoId
-        ? await tx.seccion_grado_anio.findFirst({
-            where: {
-              anio_escolar_id: anioActivo.id,
-              grado_id: estGradoId,
-            },
-          })
-        : null;
-
-      await tx.matricula.create({
-        data: {
-          estudiante_id: estudiante.id,
-          anio_escolar_id: anioActivo.id,
-          seccion_grado_anio_id: seccion?.id ?? null,
-          estado: 'PENDIENTE',
-          monto_total: 0,
-          porcentaje_descuento: 0,
-        },
-      });
-
-      return {
-        mensaje: 'Estudiante registrado e iniciado en matrícula correctamente.',
-        estudianteId: estudiante.id,
-        credenciales: credencialesGeneradas,
-      };
-    }, OPCIONES_TRANSACCION);
+      throw error;
+    }
   }
-  // En gestion-matriculas.service.ts:
+
   async buscarApoderados(criterio: string) {
     if (!criterio || criterio.trim().length < 2) {
       return [];

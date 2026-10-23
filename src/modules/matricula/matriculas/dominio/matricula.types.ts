@@ -1,4 +1,4 @@
-import { estado_matricula } from '@prisma/client';
+import { estado_matricula, parentesco } from '@prisma/client';
 
 /**
  * @description Datos básicos de un estudiante nuevo que la familia inscribe (admisión, AD-H02)
@@ -10,6 +10,35 @@ export interface DatosEstudianteNuevo {
   dni: string;
   fechaNacimiento: Date;
   genero?: string;
+}
+
+/** Cómo se asigna el apoderado al registrar un estudiante desde administración */
+export type ModoApoderado = 'CREAR' | 'EXISTENTE';
+
+/**
+ * @description Registro de un estudiante nuevo desde el panel del administrador: crea el
+ * estudiante y su matrícula pendiente, y crea al apoderado o vincula uno existente. Los datos del
+ * apoderado nuevo solo se usan con el modo CREAR; con EXISTENTE basta su identificador.
+ */
+export interface DatosRegistroEstudianteAdmin {
+  dniEstudiante: string;
+  nombresEstudiante: string;
+  apellidoPaternoEstudiante: string;
+  apellidoMaternoEstudiante?: string;
+  fechaNacimientoEstudiante: Date;
+  generoEstudiante?: string;
+  gradoId: string;
+  anioEscolarId: string;
+  parentesco: parentesco;
+  modoApoderado: ModoApoderado;
+  apoderadoId?: string;
+  dniApoderado?: string;
+  nombresApoderado?: string;
+  apellidoPaternoApoderado?: string;
+  apellidoMaternoApoderado?: string;
+  fechaNacimientoApoderado?: Date;
+  correoApoderado?: string;
+  telefonoApoderado?: string;
 }
 
 /**
