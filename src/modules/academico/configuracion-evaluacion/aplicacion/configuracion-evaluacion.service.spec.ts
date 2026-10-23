@@ -129,6 +129,31 @@ describe('ConfiguracionEvaluacionService.obtenerPorAnioEscolar', () => {
     await expect(servicio.obtenerPorAnioEscolar(ANIO_ID)).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('no bloquea un año por abrir aunque sus periodos futuros figuren como CERRADO', async () => {
+    const { servicio } = crearServicio({
+      anioActivo: 'POR_ABRIR',
+      configuracion: configuracionGuardada(),
+      periodosCerrados: 3,
+    });
+
+    const resultado = await servicio.obtenerPorAnioEscolar(ANIO_ID);
+
+    expect(resultado.bloqueado).toBe(false);
+    expect(resultado.motivosBloqueo).toEqual([]);
+  });
+
+  it('en un año activo, un periodo cerrado sí cuenta como actas cerradas', async () => {
+    const { servicio } = crearServicio({
+      anioActivo: 'ACTIVO',
+      configuracion: configuracionGuardada(),
+      periodosCerrados: 1,
+    });
+
+    const resultado = await servicio.obtenerPorAnioEscolar(ANIO_ID);
+
+    expect(resultado.motivosBloqueo).toEqual(['Ya se cerraron actas de este año escolar.']);
+  });
+
   it('marca el régimen como bloqueado si hay evidencias calificadas', async () => {
     const { servicio } = crearServicio({
       configuracion: configuracionGuardada(),
@@ -215,6 +240,7 @@ describe('ConfiguracionEvaluacionService.guardar', () => {
 
   it('impide cambiar la tabla si ya se cerraron actas', async () => {
     const { servicio } = crearServicio({
+      anioActivo: 'ACTIVO',
       configuracion: configuracionGuardada(),
       periodosCerrados: 1,
     });

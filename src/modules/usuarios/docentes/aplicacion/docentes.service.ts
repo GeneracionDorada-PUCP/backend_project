@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { estado_matricula, Prisma } from '@prisma/client';
 import { LoggerService } from '../../../../common/logger/logger.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
@@ -480,7 +480,12 @@ export class DocentesService {
               include: {
                 grado: true,
                 anio_escolar: true,
-                matricula: true,
+                // Solo las matrículas confirmadas cuentan como estudiantes del curso, igual que en
+                // el registro de notas
+                matricula: {
+                  where: { estado: estado_matricula.CONFIRMADA },
+                  select: { id: true },
+                },
               },
             },
           },
@@ -593,7 +598,12 @@ export class DocentesService {
               include: {
                 grado: true,
                 anio_escolar: true,
-                matricula: true,
+                // Solo las matrículas confirmadas cuentan como estudiantes del curso, igual que en
+                // el registro de notas
+                matricula: {
+                  where: { estado: estado_matricula.CONFIRMADA },
+                  select: { id: true },
+                },
               },
             },
           },
