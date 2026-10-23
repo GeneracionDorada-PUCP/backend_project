@@ -30,7 +30,8 @@ export class AsignacionCursoEntity {
 
   /**
    * Docente que condiciona al curso: solo lo hay mientras el curso tenga clases. Al liberar la
-   * última, el curso queda libre para elegir otro docente aunque la fila conserve el anterior.
+   * última, el curso queda libre para elegir otro docente. Al guardar, el repositorio borra la
+   * asignación sin clases, salvo que ya tenga entregables (entonces la fila se conserva).
    */
   get docenteFijo(): string | null {
     return this.bloquesActuales.length > 0 ? this.docenteActual : null;

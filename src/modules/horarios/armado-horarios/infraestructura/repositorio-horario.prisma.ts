@@ -248,6 +248,11 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     cambios: readonly CambioAsignacion[],
   ): Promise<void> {
     for (const cambio of cambios) {
+      if (cambio.asignacion.bloques.length === 0) {
+        await this.quitarAsignacionSinClases(tx, cambio);
+        continue;
+      }
+
       const asignacionId = await this.asegurarAsignacion(tx, horarioId, cambio);
 
       if (cambio.idsBloquesABorrar.length > 0) {
@@ -257,6 +262,42 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
         await this.crearBloques(tx, horarioId, asignacionId, cambio.bloquesACrear);
       }
     }
+  }
+
+  /**
+   * Un curso que se quedó sin clases deja de estar asignado al docente: se borra su fila para que
+   * no siga apareciendo en sus cursos (Académico los lista desde `asignacion_curso`). Si el docente
+   * ya registró entregables en ese curso, la fila se conserva: la base no permite borrarla y el
+   * docente no debe perder de vista lo que ya calificó. La fila se bloquea antes de revisar para
+   * que no se registre un entregable entre la revisión y el borrado.
+   */
+  private async quitarAsignacionSinClases(
+    tx: Prisma.TransactionClient,
+    cambio: CambioAsignacion,
+  ): Promise<void> {
+    if (!cambio.previa) {
+      return;
+    }
+    const asignacionId = cambio.previa.id;
+
+    await tx.$executeRaw`SELECT id FROM asignacion_curso WHERE id = ${asignacionId}::uuid FOR UPDATE`;
+    const entregables = await tx.entregable.count({ where: { asignacion_curso_id: asignacionId } });
+
+    if (entregables > 0) {
+      if (cambio.idsBloquesABorrar.length > 0) {
+        await tx.bloque_horario.deleteMany({ where: { id: { in: cambio.idsBloquesABorrar } } });
+      }
+      if (cambio.docenteCambio) {
+        await tx.asignacion_curso.update({
+          where: { id: asignacionId },
+          data: { docente_id: cambio.asignacion.docenteId },
+        });
+      }
+      return;
+    }
+
+    // Los bloques que queden se borran en cascada con la asignación
+    await tx.asignacion_curso.delete({ where: { id: asignacionId } });
   }
 
   /**
