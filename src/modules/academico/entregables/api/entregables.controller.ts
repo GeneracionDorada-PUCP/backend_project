@@ -65,6 +65,10 @@ export class EntregablesController {
     status: 404,
     description: 'Asignación, periodo, competencia o entregable padre no encontrado',
   })
+  @ApiResponse({
+    status: 409,
+    description: 'El entregable padre no está en estado BORRADOR o no admite sub-entregables',
+  })
   async create(
     @Body() dto: CreateEntregableDto,
     @CurrentUser() usuario: UsuarioAutenticado,
@@ -259,6 +263,10 @@ export class EntregablesController {
     status: 404,
     description: 'Entregable no encontrado',
   })
+  @ApiResponse({
+    status: 409,
+    description: 'Conflicto por estado publicado/cerrado, periodo cerrado o condiciones de publicación no cumplidas',
+  })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEntregableDto,
@@ -291,7 +299,7 @@ export class EntregablesController {
   })
   @ApiResponse({
     status: 409,
-    description: 'No se puede eliminar: existen evidencias o sub-entregables vinculados',
+    description: 'No se puede eliminar: el entregable no está en BORRADOR o existen evidencias o sub-entregables vinculados',
   })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

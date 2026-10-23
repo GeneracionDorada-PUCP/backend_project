@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, estado_anio_escolar, estado_periodo } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
 import {
@@ -119,6 +119,11 @@ export class EntregablesService {
           `Entregable padre con id '${entregablePadreId}' no encontrado o inactivo`,
         );
       }
+      if (padre.estado !== estado_entregable.BORRADOR) {
+        throw new ConflictException(
+          'No se pueden agregar sub-entregables a un entregable que ya ha sido publicado o cerrado',
+        );
+      }
       // Detección de ciclos para evitar referencias circulares en el árbol
       if (currentId) {
         let ancestroId: string | null = padre.entregable_padre_id;
@@ -222,9 +227,13 @@ export class EntregablesService {
     roles?: string[],
   ): Promise<EntregableEntity> {
     const asignacionCursoId =
-      datos.asignacionCursoId ?? datos.asignacion_curso_id;
+      datos.asignacionCursoId !== undefined
+        ? datos.asignacionCursoId
+        : datos.asignacion_curso_id;
     const periodoAcademicoId =
-      datos.periodoAcademicoId ?? datos.periodo_academico_id;
+      datos.periodoAcademicoId !== undefined
+        ? datos.periodoAcademicoId
+        : datos.periodo_academico_id;
     const competenciaId =
       datos.competenciaId !== undefined
         ? datos.competenciaId
@@ -233,9 +242,24 @@ export class EntregablesService {
       datos.entregablePadreId !== undefined
         ? datos.entregablePadreId
         : datos.entregable_padre_id;
-    const fechaLimite = datos.fechaLimite ?? datos.fecha_limite;
-    const pesoComponente = datos.pesoComponente ?? datos.peso_componente;
-    const estado = datos.estado ?? estado_entregable.BORRADOR;
+    const fechaLimite =
+      datos.fechaLimite !== undefined
+        ? datos.fechaLimite
+        : datos.fecha_limite;
+    const pesoComponente =
+      datos.pesoComponente !== undefined
+        ? datos.pesoComponente
+        : datos.peso_componente;
+
+    if (
+      datos.estado !== undefined &&
+      datos.estado !== estado_entregable.BORRADOR
+    ) {
+      throw new BadRequestException(
+        'Un entregable nuevo solo puede crearse en estado BORRADOR',
+      );
+    }
+    const estado = estado_entregable.BORRADOR;
 
     if (!asignacionCursoId) {
       throw new BadRequestException(
@@ -363,6 +387,88 @@ export class EntregablesService {
   }
 
   /**
+   * Valida que se cumplan todas las condiciones de publicación antes de pasar de BORRADOR a HABILITADO
+   * @param id Identificador único del entregable a publicar
+   * @param existing Datos actuales del entregable persistido
+   */
+  private async validarCondicionesPublicacion(
+    id: string,
+    existing: EntregableEntity,
+  ): Promise<void> {
+    if (existing.estado !== estado_entregable.BORRADOR) {
+      throw new ConflictException(
+        `Solo se pueden publicar entregables en estado BORRADOR (estado actual: ${existing.estado})`,
+      );
+    }
+
+    // 1. Confirmar ausencia de hijos activos en el momento de escribir (en esta fase solo se publican hojas)
+    const activeChildrenCount = await this.prisma.entregable.count({
+      where: {
+        entregable_padre_id: id,
+        fecha_eliminacion: null,
+      },
+    });
+    if (activeChildrenCount > 0) {
+      throw new ConflictException(
+        'No se puede publicar un entregable padre directamente. Solo se permite publicar entregables hoja',
+      );
+    }
+
+    // 2. Comprobar periodo académico ABIERTO
+    const periodo = await this.prisma.periodo_academico.findUnique({
+      where: { id: existing.periodoAcademicoId },
+      include: { anio_escolar: true },
+    });
+    if (!periodo) {
+      throw new NotFoundException(
+        `Periodo académico con id '${existing.periodoAcademicoId}' no encontrado`,
+      );
+    }
+    if (periodo.estado !== estado_periodo.ABIERTO) {
+      throw new ConflictException(
+        'No se puede publicar el entregable porque el periodo académico está cerrado',
+      );
+    }
+
+    // 3. Comprobar que el año escolar esté activo
+    if (
+      periodo.anio_escolar &&
+      periodo.anio_escolar.activo !== estado_anio_escolar.ACTIVO
+    ) {
+      throw new ConflictException(
+        'No se puede publicar el entregable porque el año escolar no está activo',
+      );
+    }
+
+    // 4. Comprobar correspondencia de año escolar entre la asignación de curso y el periodo académico
+    const asignacion = await this.prisma.asignacion_curso.findUnique({
+      where: { id: existing.asignacionCursoId },
+      include: {
+        horario: {
+          include: {
+            seccion_grado_anio: true,
+          },
+        },
+      },
+    });
+    if (!asignacion) {
+      throw new NotFoundException(
+        `Asignación de curso con id '${existing.asignacionCursoId}' no encontrada`,
+      );
+    }
+    const anioAsignacionId =
+      asignacion.horario?.seccion_grado_anio?.anio_escolar_id;
+    if (
+      anioAsignacionId &&
+      anioAsignacionId !== periodo.anio_escolar_id
+    ) {
+      throw new ConflictException(
+        'El periodo académico no corresponde al año escolar de la asignación del curso',
+      );
+    }
+  }
+
+  /**
    * Actualiza los datos de un entregable existente
    */
   async update(
@@ -379,10 +485,26 @@ export class EntregablesService {
       roles,
     );
 
+    // 1. Inmutabilidad de entregables CERRADOS
+    if (existing.estado === estado_entregable.CERRADO) {
+      if (datos.estado !== undefined && datos.estado !== estado_entregable.CERRADO) {
+        throw new ConflictException(
+          'Un entregable en estado CERRADO no puede cambiar de estado',
+        );
+      }
+      throw new ConflictException(
+        'No se pueden modificar los datos pedagógicos ni la estructura de un entregable cerrado',
+      );
+    }
+
     const asignacionCursoId =
-      datos.asignacionCursoId ?? datos.asignacion_curso_id;
+      datos.asignacionCursoId !== undefined
+        ? datos.asignacionCursoId
+        : datos.asignacion_curso_id;
     const periodoAcademicoId =
-      datos.periodoAcademicoId ?? datos.periodo_academico_id;
+      datos.periodoAcademicoId !== undefined
+        ? datos.periodoAcademicoId
+        : datos.periodo_academico_id;
     const competenciaId =
       datos.competenciaId !== undefined
         ? datos.competenciaId
@@ -391,8 +513,62 @@ export class EntregablesService {
       datos.entregablePadreId !== undefined
         ? datos.entregablePadreId
         : datos.entregable_padre_id;
-    const pesoComponente = datos.pesoComponente ?? datos.peso_componente;
-    const fechaLimite = datos.fechaLimite ?? datos.fecha_limite;
+    const pesoComponente =
+      datos.pesoComponente !== undefined
+        ? datos.pesoComponente
+        : datos.peso_componente;
+    const fechaLimite =
+      datos.fechaLimite !== undefined
+        ? datos.fechaLimite
+        : datos.fecha_limite;
+
+    // 2. Inmutabilidad de entregables HABILITADOS (publicados)
+    if (existing.estado === estado_entregable.HABILITADO) {
+      if (datos.estado === estado_entregable.BORRADOR) {
+        throw new ConflictException(
+          'No se puede revertir un entregable publicado a estado BORRADOR',
+        );
+      }
+      const camposPedagogicosYEstructura = [
+        datos.titulo,
+        datos.descripcion,
+        fechaLimite,
+        pesoComponente,
+        competenciaId,
+        entregablePadreId,
+        asignacionCursoId,
+        periodoAcademicoId,
+      ];
+      const intentaModificar = camposPedagogicosYEstructura.some(
+        (campo) => campo !== undefined,
+      );
+      if (intentaModificar) {
+        throw new ConflictException(
+          'No se pueden modificar los datos pedagógicos ni la estructura de un entregable publicado',
+        );
+      }
+    }
+
+    // 3. Reglas de transición desde BORRADOR
+    if (existing.estado === estado_entregable.BORRADOR) {
+      if (datos.estado === estado_entregable.CERRADO) {
+        throw new ConflictException(
+          'Un entregable en estado BORRADOR no puede pasar directamente a CERRADO',
+        );
+      }
+      if (datos.estado === estado_entregable.HABILITADO) {
+        if (
+          entregablePadreId !== undefined ||
+          asignacionCursoId !== undefined ||
+          periodoAcademicoId !== undefined
+        ) {
+          throw new ConflictException(
+            'No se puede modificar la estructura del entregable durante la publicación',
+          );
+        }
+        await this.validarCondicionesPublicacion(id, existing);
+      }
+    }
 
     if (asignacionCursoId && asignacionCursoId !== existing.asignacionCursoId) {
       await this.validarPropiedadDocente(
@@ -441,6 +617,9 @@ export class EntregablesService {
         : { disconnect: true };
     }
     if (datos.titulo !== undefined) {
+      if (!datos.titulo?.trim()) {
+        throw new BadRequestException('El título del entregable no puede estar vacío');
+      }
       data.titulo = datos.titulo.trim();
     }
     if (datos.descripcion !== undefined) {
@@ -485,6 +664,12 @@ export class EntregablesService {
       cuentaUsuarioId,
       roles,
     );
+
+    if (existing.estado !== estado_entregable.BORRADOR) {
+      throw new ConflictException(
+        `No se puede eliminar el entregable: solo se pueden eliminar entregables en estado BORRADOR (estado actual: ${existing.estado})`,
+      );
+    }
 
     const evidenciaCount = await this.prisma.evidencia.count({
       where: { entregable_id: id },
