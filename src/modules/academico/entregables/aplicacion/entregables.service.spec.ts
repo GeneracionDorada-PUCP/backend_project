@@ -4,11 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  estado_anio_escolar,
-  estado_entregable,
-  estado_periodo,
-} from '@prisma/client';
+import { estado_anio_escolar, estado_entregable, estado_periodo } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
@@ -18,7 +14,6 @@ const CUENTA_DOCENTE_ID = '11111111-1111-4111-8111-111111111111';
 const CUENTA_AJENA_ID = '99999999-9999-4999-8999-999999999999';
 const DOCENTE_ID = '22222222-2222-4222-8222-222222222222';
 const ASIGNACION_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const OTRA_ASIGNACION_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const ANIO_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const OTRO_ANIO_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const PERIODO_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
@@ -140,81 +135,192 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
 
   const mockPrisma = {
     cuenta_usuario: {
-      findUnique: vi.fn().mockImplementation(({ where }: any) => {
-        if (where.id === CUENTA_DOCENTE_ID) {
-          return Promise.resolve({
-            id: CUENTA_DOCENTE_ID,
-            persona: { docente: { id: DOCENTE_ID } },
-          });
-        }
-        if (where.id === CUENTA_AJENA_ID) {
-          return Promise.resolve({
-            id: CUENTA_AJENA_ID,
-            persona: { docente: { id: 'docente-ajeno' } },
-          });
-        }
-        return Promise.resolve(null);
-      }),
+      findUnique: vi
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+          }: {
+            where: {
+              id?: string;
+              entregable_padre_id?: string;
+              entregable_id?: string;
+              docente_componente?: { docente_id: string };
+            };
+          }) => {
+            if (where.id === CUENTA_DOCENTE_ID) {
+              return Promise.resolve({
+                id: CUENTA_DOCENTE_ID,
+                persona: { docente: { id: DOCENTE_ID } },
+              });
+            }
+            if (where.id === CUENTA_AJENA_ID) {
+              return Promise.resolve({
+                id: CUENTA_AJENA_ID,
+                persona: { docente: { id: 'docente-ajeno' } },
+              });
+            }
+            return Promise.resolve(null);
+          },
+        ),
     },
     asignacion_curso: {
-      findFirst: vi.fn().mockImplementation(({ where }: any) => {
-        if (
-          docenteTitular &&
-          where.id === ASIGNACION_ID &&
-          where.docente_componente?.docente_id === DOCENTE_ID
-        ) {
-          return Promise.resolve(mockAsignacionRecord);
-        }
-        return Promise.resolve(null);
-      }),
-      findUnique: vi.fn().mockImplementation(({ where }: any) => {
-        if (where.id === ASIGNACION_ID) return Promise.resolve(mockAsignacionRecord);
-        return Promise.resolve(null);
-      }),
+      findFirst: vi
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+          }: {
+            where: {
+              id?: string;
+              entregable_padre_id?: string;
+              entregable_id?: string;
+              docente_componente?: { docente_id: string };
+            };
+          }) => {
+            if (
+              docenteTitular &&
+              where.id === ASIGNACION_ID &&
+              where.docente_componente?.docente_id === DOCENTE_ID
+            ) {
+              return Promise.resolve(mockAsignacionRecord);
+            }
+            return Promise.resolve(null);
+          },
+        ),
+      findUnique: vi
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+          }: {
+            where: {
+              id?: string;
+              entregable_padre_id?: string;
+              entregable_id?: string;
+              docente_componente?: { docente_id: string };
+            };
+          }) => {
+            if (where.id === ASIGNACION_ID) {
+              return Promise.resolve(mockAsignacionRecord);
+            }
+            return Promise.resolve(null);
+          },
+        ),
     },
     periodo_academico: {
-      findUnique: vi.fn().mockImplementation(({ where }: any) => {
-        if (where.id === PERIODO_ID) return Promise.resolve(mockPeriodoRecord);
-        return Promise.resolve(null);
-      }),
+      findUnique: vi
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+          }: {
+            where: {
+              id?: string;
+              entregable_padre_id?: string;
+              entregable_id?: string;
+              docente_componente?: { docente_id: string };
+            };
+          }) => {
+            if (where.id === PERIODO_ID) {
+              return Promise.resolve(mockPeriodoRecord);
+            }
+            return Promise.resolve(null);
+          },
+        ),
     },
     competencia: {
       findFirst: vi.fn().mockResolvedValue(null),
     },
     entregable: {
-      findFirst: vi.fn().mockImplementation(({ where }: any) => {
-        if (where.id === ENTREGABLE_ID) {
-          return Promise.resolve(existeEntregable ? mockEntregableRecord : null);
-        }
-        if (where.id === PADRE_ID) {
-          return Promise.resolve(mockPadreRecord);
-        }
-        return Promise.resolve(null);
-      }),
-      findUnique: vi.fn().mockImplementation(({ where }: any) => {
-        if (where.id === ENTREGABLE_ID) {
-          return Promise.resolve(existeEntregable ? mockEntregableRecord : null);
-        }
-        if (where.id === PADRE_ID) {
-          return Promise.resolve(mockPadreRecord);
-        }
-        return Promise.resolve(null);
-      }),
-      findMany: vi.fn().mockResolvedValue([mockEntregableRecord]),
-      count: vi.fn().mockImplementation(({ where }: any) => {
-        if (where.entregable_padre_id === ENTREGABLE_ID) {
-          return Promise.resolve(hijosActivosCount);
-        }
-        return Promise.resolve(0);
-      }),
-      create: vi.fn().mockImplementation(({ data }: any) => {
+      findFirst: vi
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+          }: {
+            where: {
+              id?: string;
+              entregable_padre_id?: string;
+              entregable_id?: string;
+              docente_componente?: { docente_id: string };
+            };
+          }) => {
+            if (where.id === ENTREGABLE_ID) {
+              return Promise.resolve(existeEntregable ? mockEntregableRecord : null);
+            }
+            if (where.id === PADRE_ID) {
+              return Promise.resolve(mockPadreRecord);
+            }
+            return Promise.resolve(null);
+          },
+        ),
+      findUnique: vi
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+          }: {
+            where: {
+              id?: string;
+              entregable_padre_id?: string;
+              entregable_id?: string;
+              docente_componente?: { docente_id: string };
+            };
+          }) => {
+            if (where.id === ENTREGABLE_ID) {
+              return Promise.resolve(existeEntregable ? mockEntregableRecord : null);
+            }
+            if (where.id === PADRE_ID) {
+              return Promise.resolve(mockPadreRecord);
+            }
+            return Promise.resolve(null);
+          },
+        ),
+      findMany: vi
+        .fn()
+        .mockImplementation(({ where }: { where: { entregable_padre_id?: { in?: string[] } } }) => {
+          if (where.entregable_padre_id?.in) {
+            return Promise.resolve(
+              where.entregable_padre_id.in.includes(ENTREGABLE_ID)
+                ? Array.from({ length: hijosActivosCount }, (_, i) => ({
+                    ...mockEntregableRecord,
+                    id: `sub-${i}`,
+                    entregable_padre_id: ENTREGABLE_ID,
+                    estado: estado_entregable.BORRADOR,
+                  }))
+                : [],
+            );
+          }
+          return Promise.resolve([mockEntregableRecord]);
+        }),
+      count: vi
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+          }: {
+            where: {
+              id?: string;
+              entregable_padre_id?: string;
+              entregable_id?: string;
+              docente_componente?: { docente_id: string };
+            };
+          }) => {
+            if (where.entregable_padre_id === ENTREGABLE_ID) {
+              return Promise.resolve(hijosActivosCount);
+            }
+            return Promise.resolve(0);
+          },
+        ),
+      create: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => {
         return Promise.resolve({
           ...mockEntregableRecord,
           ...data,
           id: 'nuevo-entregable-id',
         });
       }),
-      update: vi.fn().mockImplementation(({ data }: any) => {
+      update: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => {
         return Promise.resolve({
           ...mockEntregableRecord,
           ...data,
@@ -222,13 +328,30 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
       }),
     },
     evidencia: {
-      count: vi.fn().mockImplementation(({ where }: any) => {
-        if (where.entregable_id === ENTREGABLE_ID) {
-          return Promise.resolve(evidenciasCount);
-        }
-        return Promise.resolve(0);
-      }),
+      count: vi
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+          }: {
+            where: {
+              id?: string;
+              entregable_padre_id?: string;
+              entregable_id?: string;
+              docente_componente?: { docente_id: string };
+            };
+          }) => {
+            if (where.entregable_id === ENTREGABLE_ID) {
+              return Promise.resolve(evidenciasCount);
+            }
+            return Promise.resolve(0);
+          },
+        ),
     },
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    $transaction: vi.fn(async (operacion: (tx: unknown) => Promise<unknown>) =>
+      operacion(mockPrisma),
+    ),
   };
 
   const service = new EntregablesService(mockPrisma as unknown as PrismaService);
@@ -268,12 +391,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       });
 
       await expect(
-        service.update(
-          ENTREGABLE_ID,
-          { estado: estado_entregable.HABILITADO },
-          CUENTA_DOCENTE_ID,
-          [Rol.DOCENTE],
-        ),
+        service.update(ENTREGABLE_ID, { estado: estado_entregable.HABILITADO }, CUENTA_DOCENTE_ID, [
+          Rol.DOCENTE,
+        ]),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -285,12 +405,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       });
 
       await expect(
-        service.update(
-          ENTREGABLE_ID,
-          { estado: estado_entregable.HABILITADO },
-          CUENTA_DOCENTE_ID,
-          [Rol.DOCENTE],
-        ),
+        service.update(ENTREGABLE_ID, { estado: estado_entregable.HABILITADO }, CUENTA_DOCENTE_ID, [
+          Rol.DOCENTE,
+        ]),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -302,12 +419,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       });
 
       await expect(
-        service.update(
-          ENTREGABLE_ID,
-          { estado: estado_entregable.HABILITADO },
-          CUENTA_DOCENTE_ID,
-          [Rol.DOCENTE],
-        ),
+        service.update(ENTREGABLE_ID, { estado: estado_entregable.HABILITADO }, CUENTA_DOCENTE_ID, [
+          Rol.DOCENTE,
+        ]),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -319,12 +433,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       });
 
       await expect(
-        service.update(
-          ENTREGABLE_ID,
-          { estado: estado_entregable.HABILITADO },
-          CUENTA_DOCENTE_ID,
-          [Rol.DOCENTE],
-        ),
+        service.update(ENTREGABLE_ID, { estado: estado_entregable.HABILITADO }, CUENTA_DOCENTE_ID, [
+          Rol.DOCENTE,
+        ]),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -334,12 +445,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       });
 
       await expect(
-        service.update(
-          ENTREGABLE_ID,
-          { estado: estado_entregable.HABILITADO },
-          CUENTA_DOCENTE_ID,
-          [Rol.DOCENTE],
-        ),
+        service.update(ENTREGABLE_ID, { estado: estado_entregable.HABILITADO }, CUENTA_DOCENTE_ID, [
+          Rol.DOCENTE,
+        ]),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -349,12 +457,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       });
 
       await expect(
-        service.update(
-          ENTREGABLE_ID,
-          { estado: estado_entregable.BORRADOR },
-          CUENTA_DOCENTE_ID,
-          [Rol.DOCENTE],
-        ),
+        service.update(ENTREGABLE_ID, { estado: estado_entregable.BORRADOR }, CUENTA_DOCENTE_ID, [
+          Rol.DOCENTE,
+        ]),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -422,12 +527,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       });
 
       await expect(
-        service.update(
-          ENTREGABLE_ID,
-          { entregablePadreId: PADRE_ID },
-          CUENTA_DOCENTE_ID,
-          [Rol.DOCENTE],
-        ),
+        service.update(ENTREGABLE_ID, { entregablePadreId: PADRE_ID }, CUENTA_DOCENTE_ID, [
+          Rol.DOCENTE,
+        ]),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -438,9 +540,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         evidenciasCount: 0,
       });
 
-      await expect(
-        service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE]),
-      ).rejects.toThrow(ConflictException);
+      await expect(service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE])).rejects.toThrow(
+        ConflictException,
+      );
     });
 
     it('9b. Hoja CERRADA: DELETE es rechazado con 409 Conflict', async () => {
@@ -450,9 +552,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         evidenciasCount: 0,
       });
 
-      await expect(
-        service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE]),
-      ).rejects.toThrow(ConflictException);
+      await expect(service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE])).rejects.toThrow(
+        ConflictException,
+      );
     });
 
     it('10. Docente ajeno: PATCH HABILITADO es rechazado con 403 Forbidden', async () => {
@@ -462,12 +564,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       });
 
       await expect(
-        service.update(
-          ENTREGABLE_ID,
-          { estado: estado_entregable.HABILITADO },
-          CUENTA_AJENA_ID,
-          [Rol.DOCENTE],
-        ),
+        service.update(ENTREGABLE_ID, { estado: estado_entregable.HABILITADO }, CUENTA_AJENA_ID, [
+          Rol.DOCENTE,
+        ]),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -493,9 +592,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         evidenciasCount: 0,
       });
 
-      await expect(
-        service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE]),
-      ).rejects.toThrow(ConflictException);
+      await expect(service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE])).rejects.toThrow(
+        ConflictException,
+      );
     });
 
     it('13. Nodo BORRADOR con evidencias: DELETE es rechazado con 409 Conflict', async () => {
@@ -505,9 +604,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         evidenciasCount: 1,
       });
 
-      await expect(
-        service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE]),
-      ).rejects.toThrow(ConflictException);
+      await expect(service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE])).rejects.toThrow(
+        ConflictException,
+      );
     });
   });
 
@@ -536,12 +635,7 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         estado: estado_entregable.BORRADOR,
       });
 
-      await service.update(
-        ENTREGABLE_ID,
-        { fechaLimite: null },
-        CUENTA_DOCENTE_ID,
-        [Rol.DOCENTE],
-      );
+      await service.update(ENTREGABLE_ID, { fechaLimite: null }, CUENTA_DOCENTE_ID, [Rol.DOCENTE]);
 
       expect(mockPrisma.entregable.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -558,11 +652,7 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         evidenciasCount: 0,
       });
 
-      const resultado = await service.remove(
-        ENTREGABLE_ID,
-        CUENTA_DOCENTE_ID,
-        [Rol.DOCENTE],
-      );
+      const resultado = await service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE]);
 
       expect(resultado).toBeDefined();
       expect(mockPrisma.entregable.update).toHaveBeenCalledWith(

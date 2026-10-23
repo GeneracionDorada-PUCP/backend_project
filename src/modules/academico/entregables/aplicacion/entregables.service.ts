@@ -5,7 +5,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, estado_anio_escolar, estado_periodo } from '@prisma/client';
+import { Prisma, estado_anio_escolar, estado_periodo, type entregable } from '@prisma/client';
+import { transaccionEntregables, type ContextoEntregable } from './transaccion-entregables.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
 import {
@@ -37,7 +38,7 @@ interface SubEntregableNodo {
 
 @Injectable()
 export class EntregablesService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(private readonly prisma: PrismaService) {}
 
   /**
    * Configuración de relaciones incluidas en consultas de entregable
@@ -62,94 +63,169 @@ export class EntregablesService {
     },
   };
 
-  /**
-   * Verifica la existencia de las claves foráneas requeridas y asociadas
-   */
-  private async validateFKs(
-    asignacionCursoId?: string,
-    periodoAcademicoId?: string,
-    competenciaId?: string | null,
-    entregablePadreId?: string | null,
-    currentId?: string,
+  private contextoDe(nodo: entregable): ContextoEntregable {
+    return {
+      asignacionCursoId: nodo.asignacion_curso_id,
+      periodoAcademicoId: nodo.periodo_academico_id,
+    };
+  }
+
+  private alias<T>(principal: T | undefined, legado: T | undefined, campo: string): T | undefined {
+    if (principal !== undefined && legado !== undefined && principal !== legado) {
+      throw new BadRequestException('Los alias de ' + campo + ' contienen valores contradictorios');
+    }
+    return principal !== undefined ? principal : legado;
+  }
+
+  private normalizar(datos: DatosActualizacionEntregable) {
+    return {
+      asignacionCursoId: this.alias(
+        datos.asignacionCursoId,
+        datos.asignacion_curso_id,
+        'asignación',
+      ),
+      periodoAcademicoId: this.alias(
+        datos.periodoAcademicoId,
+        datos.periodo_academico_id,
+        'periodo',
+      ),
+      competenciaId: this.alias(datos.competenciaId, datos.competencia_id, 'competencia'),
+      entregablePadreId: this.alias(datos.entregablePadreId, datos.entregable_padre_id, 'padre'),
+      pesoComponente: this.alias(datos.pesoComponente, datos.peso_componente, 'peso'),
+      fechaLimite: this.alias(datos.fechaLimite, datos.fecha_limite, 'fecha límite'),
+    };
+  }
+
+  private async registroActivo(
+    id: string,
+    tx: Prisma.TransactionClient = this.prisma,
+  ): Promise<entregable> {
+    const registro = await tx.entregable.findFirst({ where: { id, fecha_eliminacion: null } });
+    if (!registro) {
+      throw new NotFoundException('Entregable no encontrado o eliminado');
+    }
+    return registro;
+  }
+
+  private exigirContexto(nodo: entregable, contexto: ContextoEntregable): void {
+    if (
+      nodo.asignacion_curso_id !== contexto.asignacionCursoId ||
+      nodo.periodo_academico_id !== contexto.periodoAcademicoId
+    ) {
+      throw new ConflictException(
+        'La jerarquía cambió de contexto o contiene relaciones inconsistentes. Actualiza el listado.',
+      );
+    }
+  }
+
+  private async contextoEditable(
+    tx: Prisma.TransactionClient,
+    contexto: ContextoEntregable,
+    cuentaUsuarioId?: string,
+    roles?: string[],
   ): Promise<void> {
-    if (asignacionCursoId) {
-      const asignacion = await this.prisma.asignacion_curso.findUnique({
-        where: { id: asignacionCursoId },
-      });
-      if (!asignacion) {
-        throw new NotFoundException(
-          `Asignación de curso con id '${asignacionCursoId}' no encontrada`,
-        );
-      }
+    await this.validarPropiedadDocente(contexto.asignacionCursoId, cuentaUsuarioId, roles, tx);
+    const periodo = await tx.periodo_academico.findUnique({
+      where: { id: contexto.periodoAcademicoId },
+      include: { anio_escolar: true },
+    });
+    if (!periodo) {
+      throw new NotFoundException('Periodo académico no encontrado');
     }
-
-    if (periodoAcademicoId) {
-      const periodo = await this.prisma.periodo_academico.findUnique({
-        where: { id: periodoAcademicoId },
-      });
-      if (!periodo) {
-        throw new NotFoundException(
-          `Periodo académico con id '${periodoAcademicoId}' no encontrado`,
-        );
-      }
+    const asignacion = await tx.asignacion_curso.findUnique({
+      where: { id: contexto.asignacionCursoId },
+      include: { horario: { include: { seccion_grado_anio: true } } },
+    });
+    if (!asignacion) {
+      throw new NotFoundException('Asignación de curso no encontrada');
     }
-
-    if (competenciaId) {
-      const competencia = await this.prisma.competencia.findFirst({
-        where: { id: competenciaId, fecha_eliminacion: null },
-      });
-      if (!competencia) {
-        throw new NotFoundException(
-          `Competencia con id '${competenciaId}' no encontrada o inactiva`,
-        );
-      }
+    if (periodo.estado !== estado_periodo.ABIERTO) {
+      throw new ConflictException('El periodo académico está cerrado y no admite modificaciones');
     }
+    if (!periodo.anio_escolar || periodo.anio_escolar.activo !== estado_anio_escolar.ACTIVO) {
+      throw new ConflictException('El año escolar no está activo y no admite modificaciones');
+    }
+    if (asignacion.horario?.seccion_grado_anio?.anio_escolar_id !== periodo.anio_escolar_id) {
+      throw new ConflictException(
+        'El periodo académico no corresponde al año escolar de la asignación del curso',
+      );
+    }
+  }
 
-    if (entregablePadreId) {
-      if (currentId && entregablePadreId === currentId) {
+  /** Protege también la rama de origen al mover un descendiente. */
+  private async ramaBorrador(
+    tx: Prisma.TransactionClient,
+    id: string,
+    contexto: ContextoEntregable,
+    nodoQueSeMueve?: string,
+  ): Promise<entregable> {
+    const vistos = new Set<string>();
+    let actual: string | null = id;
+    let primero: entregable | undefined;
+    while (actual !== null) {
+      if (actual === nodoQueSeMueve) {
         throw new BadRequestException(
-          'Un entregable no puede ser padre de sí mismo',
+          'Referencia circular: el entregable no puede ser su propio ancestro',
         );
       }
-      const padre = await this.prisma.entregable.findFirst({
-        where: { id: entregablePadreId, fecha_eliminacion: null },
-      });
-      if (!padre) {
-        throw new NotFoundException(
-          `Entregable padre con id '${entregablePadreId}' no encontrado o inactivo`,
-        );
+      if (vistos.has(actual)) {
+        throw new ConflictException('La jerarquía contiene una referencia circular');
       }
-      if (padre.estado !== estado_entregable.BORRADOR) {
+      vistos.add(actual);
+      const nodo = await this.registroActivo(actual, tx);
+      primero ??= nodo;
+      this.exigirContexto(nodo, contexto);
+      if (nodo.estado !== estado_entregable.BORRADOR) {
         throw new ConflictException(
-          'No se pueden agregar sub-entregables a un entregable que ya ha sido publicado o cerrado',
+          'No se puede modificar una estructura con un nodo o ancestro publicado o cerrado',
         );
       }
-      // Detección de ciclos para evitar referencias circulares en el árbol
-      if (currentId) {
-        let ancestroId: string | null = padre.entregable_padre_id;
-        while (ancestroId) {
-          if (ancestroId === currentId) {
-            throw new BadRequestException(
-              'Referencia circular detectada: un entregable no puede tener como padre a uno de sus descendientes',
-            );
-          }
-          const ancestro = await this.prisma.entregable.findUnique({
-            where: { id: ancestroId },
-            select: { entregable_padre_id: true },
-          });
-          ancestroId = ancestro?.entregable_padre_id ?? null;
-        }
-      }
-      if (asignacionCursoId && padre.asignacion_curso_id !== asignacionCursoId) {
-        throw new BadRequestException(
-          'El entregable padre debe pertenecer a la misma asignación de curso',
-        );
-      }
-      if (periodoAcademicoId && padre.periodo_academico_id !== periodoAcademicoId) {
-        throw new BadRequestException(
-          'El entregable padre debe pertenecer al mismo periodo académico',
-        );
-      }
+      actual = nodo.entregable_padre_id;
+    }
+    return primero!;
+  }
+
+  private async validarPadre(
+    tx: Prisma.TransactionClient,
+    id: string | null | undefined,
+    contexto: ContextoEntregable,
+    nodoQueSeMueve?: string,
+  ): Promise<void> {
+    if (!id) {
+      return;
+    }
+    const padre = await this.ramaBorrador(tx, id, contexto, nodoQueSeMueve);
+    if (padre.competencia_id !== null) {
+      throw new ConflictException(
+        'No se pueden agregar hijos a un padre con competencia asociada; las competencias corresponden a hojas',
+      );
+    }
+  }
+
+  private async validarCompetencia(
+    tx: Prisma.TransactionClient,
+    id: string | null | undefined,
+  ): Promise<void> {
+    if (id && !(await tx.competencia.findFirst({ where: { id, fecha_eliminacion: null } }))) {
+      throw new NotFoundException('Competencia no encontrada o eliminada');
+    }
+  }
+
+  private validarPedagogia(
+    titulo: string,
+    descripcion: string,
+    peso: number,
+    fecha?: Date | string | null,
+  ): void {
+    if (typeof titulo !== 'string' || !titulo.trim() || titulo.trim().length > 150) {
+      throw new BadRequestException('El título del entregable debe tener entre 1 y 150 caracteres');
+    }
+    if (typeof descripcion !== 'string' || !descripcion.trim()) {
+      throw new BadRequestException('La descripción del entregable es obligatoria');
+    }
+    this.validatePeso(peso);
+    if (fecha != null && !Number.isFinite(new Date(fecha).getTime())) {
+      throw new BadRequestException('La fecha límite no es válida');
     }
   }
 
@@ -157,10 +233,8 @@ export class EntregablesService {
    * Valida la restricción CHECK de peso_componente (0 a 100)
    */
   private validatePeso(peso: number): void {
-    if (peso < 0 || peso > 100) {
-      throw new BadRequestException(
-        'El peso del componente debe estar comprendido entre 0 y 100',
-      );
+    if (!Number.isFinite(peso) || peso < 0 || peso > 100) {
+      throw new BadRequestException('El peso del componente debe estar comprendido entre 0 y 100');
     }
   }
 
@@ -175,6 +249,7 @@ export class EntregablesService {
     asignacionCursoId: string,
     cuentaUsuarioId?: string,
     roles?: string[],
+    tx: Prisma.TransactionClient = this.prisma,
   ): Promise<void> {
     if (!cuentaUsuarioId || !roles) {
       return;
@@ -184,7 +259,7 @@ export class EntregablesService {
       return;
     }
 
-    const cuenta = await this.prisma.cuenta_usuario.findUnique({
+    const cuenta = await tx.cuenta_usuario.findUnique({
       where: { id: cuentaUsuarioId },
       include: {
         persona: {
@@ -202,7 +277,7 @@ export class EntregablesService {
       );
     }
 
-    const asignacion = await this.prisma.asignacion_curso.findFirst({
+    const asignacion = await tx.asignacion_curso.findFirst({
       where: {
         id: asignacionCursoId,
         docente_componente: {
@@ -221,102 +296,47 @@ export class EntregablesService {
   /**
    * Crea un nuevo entregable académico
    */
+
   async create(
     datos: DatosRegistroEntregable,
     cuentaUsuarioId?: string,
     roles?: string[],
   ): Promise<EntregableEntity> {
-    const asignacionCursoId =
-      datos.asignacionCursoId !== undefined
-        ? datos.asignacionCursoId
-        : datos.asignacion_curso_id;
-    const periodoAcademicoId =
-      datos.periodoAcademicoId !== undefined
-        ? datos.periodoAcademicoId
-        : datos.periodo_academico_id;
-    const competenciaId =
-      datos.competenciaId !== undefined
-        ? datos.competenciaId
-        : datos.competencia_id;
-    const entregablePadreId =
-      datos.entregablePadreId !== undefined
-        ? datos.entregablePadreId
-        : datos.entregable_padre_id;
-    const fechaLimite =
-      datos.fechaLimite !== undefined
-        ? datos.fechaLimite
-        : datos.fecha_limite;
-    const pesoComponente =
-      datos.pesoComponente !== undefined
-        ? datos.pesoComponente
-        : datos.peso_componente;
-
-    if (
-      datos.estado !== undefined &&
-      datos.estado !== estado_entregable.BORRADOR
-    ) {
-      throw new BadRequestException(
-        'Un entregable nuevo solo puede crearse en estado BORRADOR',
-      );
+    if (datos.estado !== undefined && datos.estado !== estado_entregable.BORRADOR) {
+      throw new BadRequestException('Un entregable nuevo solo puede crearse en estado BORRADOR');
     }
-    const estado = estado_entregable.BORRADOR;
-
-    if (!asignacionCursoId) {
-      throw new BadRequestException(
-        'El ID de la asignación de curso es obligatorio',
-      );
+    const n = this.normalizar(datos);
+    if (!n.asignacionCursoId || !n.periodoAcademicoId) {
+      throw new BadRequestException('La asignación y el periodo académico son obligatorios');
     }
-    if (!periodoAcademicoId) {
-      throw new BadRequestException(
-        'El ID del periodo académico es obligatorio',
-      );
+    if (n.pesoComponente === undefined || n.pesoComponente === null) {
+      throw new BadRequestException('El peso del componente es obligatorio');
     }
-    if (!datos.titulo?.trim()) {
-      throw new BadRequestException('El título del entregable es obligatorio');
-    }
-    if (!datos.descripcion?.trim()) {
-      throw new BadRequestException(
-        'La descripción del entregable es obligatoria',
-      );
-    }
-    if (pesoComponente === undefined || pesoComponente === null) {
-      throw new BadRequestException(
-        'El peso del componente es obligatorio',
-      );
-    }
-
-    await this.validarPropiedadDocente(
-      asignacionCursoId,
-      cuentaUsuarioId,
-      roles,
-    );
-
-    this.validatePeso(pesoComponente);
-    await this.validateFKs(
-      asignacionCursoId,
-      periodoAcademicoId,
-      competenciaId,
-      entregablePadreId,
-    );
-
-    const data: Prisma.entregableUncheckedCreateInput = {
-      asignacion_curso_id: asignacionCursoId,
-      periodo_academico_id: periodoAcademicoId,
-      competencia_id: competenciaId,
-      entregable_padre_id: entregablePadreId,
-      titulo: datos.titulo.trim(),
-      descripcion: datos.descripcion.trim(),
-      fecha_limite: fechaLimite ? new Date(fechaLimite) : null,
-      peso_componente: pesoComponente,
-      estado,
+    this.validarPedagogia(datos.titulo, datos.descripcion, n.pesoComponente, n.fechaLimite);
+    const contexto = {
+      asignacionCursoId: n.asignacionCursoId,
+      periodoAcademicoId: n.periodoAcademicoId,
     };
-
-    const record = await this.prisma.entregable.create({
-      data,
-      include: this.includeRelations,
+    return transaccionEntregables(this.prisma, [contexto], async (tx) => {
+      await this.contextoEditable(tx, contexto, cuentaUsuarioId, roles);
+      await this.validarCompetencia(tx, n.competenciaId);
+      await this.validarPadre(tx, n.entregablePadreId, contexto);
+      const record = await tx.entregable.create({
+        data: {
+          asignacion_curso_id: contexto.asignacionCursoId,
+          periodo_academico_id: contexto.periodoAcademicoId,
+          competencia_id: n.competenciaId,
+          entregable_padre_id: n.entregablePadreId,
+          titulo: datos.titulo.trim(),
+          descripcion: datos.descripcion.trim(),
+          fecha_limite: n.fechaLimite ? new Date(n.fechaLimite) : null,
+          peso_componente: n.pesoComponente!,
+          estado: estado_entregable.BORRADOR,
+        },
+        include: this.includeRelations,
+      });
+      return EntregableEntity.fromPrisma(record);
     });
-
-    return EntregableEntity.fromPrisma(record);
   }
 
   /**
@@ -380,400 +400,261 @@ export class EntregablesService {
   /**
    * Obtiene los entregables correspondientes a una asignación de curso
    */
-  async findByAsignacionCurso(
-    asignacionCursoId: string,
-  ): Promise<EntregableEntity[]> {
+  async findByAsignacionCurso(asignacionCursoId: string): Promise<EntregableEntity[]> {
     return this.findAll({ asignacionCursoId });
   }
 
-  /**
-   * Valida que se cumplan todas las condiciones de publicación antes de pasar de BORRADOR a HABILITADO
-   * @param id Identificador único del entregable a publicar
-   * @param existing Datos actuales del entregable persistido
+  /** Recorre cualquier profundidad. Los eliminados no cuentan como habilitados, pero no
+   * pueden ocultar nietos activos inconsistentes bajo una rama eliminada.
    */
   private async validarCondicionesPublicacion(
-    id: string,
-    existing: EntregableEntity,
+    tx: Prisma.TransactionClient,
+    raiz: entregable,
   ): Promise<void> {
-    if (existing.estado !== estado_entregable.BORRADOR) {
-      throw new ConflictException(
-        `Solo se pueden publicar entregables en estado BORRADOR (estado actual: ${existing.estado})`,
-      );
+    const contexto = this.contextoDe(raiz);
+    const vistos = new Set<string>([raiz.id]);
+    let frontera = [{ nodo: raiz, ancestroEliminado: false }];
+    while (frontera.length) {
+      const hijos = await tx.entregable.findMany({
+        where: { entregable_padre_id: { in: frontera.map((e) => e.nodo.id) } },
+      });
+      const padres = new Map(frontera.map((e) => [e.nodo.id, e]));
+      const siguiente: typeof frontera = [];
+      for (const hijo of hijos) {
+        if (vistos.has(hijo.id)) {
+          throw new ConflictException('La jerarquía contiene una referencia circular o duplicada');
+        }
+        vistos.add(hijo.id);
+        const padre = padres.get(hijo.entregable_padre_id!);
+        if (!padre) {
+          throw new ConflictException('No se puede verificar la jerarquía completa');
+        }
+        const ancestroEliminado = padre.ancestroEliminado || padre.nodo.fecha_eliminacion !== null;
+        if (hijo.fecha_eliminacion === null) {
+          this.exigirContexto(hijo, contexto);
+          if (ancestroEliminado) {
+            throw new ConflictException(
+              'Hay descendientes activos bajo un ancestro eliminado; la estructura requiere revisión',
+            );
+          }
+          if (hijo.estado !== estado_entregable.HABILITADO) {
+            throw new ConflictException(
+              'Todos los descendientes activos deben estar HABILITADOS antes de publicar el padre',
+            );
+          }
+          if (padre.nodo.competencia_id !== null) {
+            throw new ConflictException('Un entregable padre no puede tener competencia asociada');
+          }
+          this.validarPedagogia(
+            hijo.titulo,
+            hijo.descripcion ?? '',
+            Number(hijo.peso_componente),
+            hijo.fecha_limite,
+          );
+        }
+        siguiente.push({ nodo: hijo, ancestroEliminado });
+      }
+      frontera = siguiente;
     }
-
-    // 1. Confirmar ausencia de hijos activos en el momento de escribir (en esta fase solo se publican hojas)
-    const activeChildrenCount = await this.prisma.entregable.count({
-      where: {
-        entregable_padre_id: id,
-        fecha_eliminacion: null,
-      },
-    });
-    if (activeChildrenCount > 0) {
-      throw new ConflictException(
-        'No se puede publicar un entregable padre directamente. Solo se permite publicar entregables hoja',
-      );
-    }
-
-    // 2. Comprobar periodo académico ABIERTO
-    const periodo = await this.prisma.periodo_academico.findUnique({
-      where: { id: existing.periodoAcademicoId },
-      include: { anio_escolar: true },
-    });
-    if (!periodo) {
-      throw new NotFoundException(
-        `Periodo académico con id '${existing.periodoAcademicoId}' no encontrado`,
-      );
-    }
-    if (periodo.estado !== estado_periodo.ABIERTO) {
-      throw new ConflictException(
-        'No se puede publicar el entregable porque el periodo académico está cerrado',
-      );
-    }
-
-    // 3. Comprobar que el año escolar esté activo
-    if (
-      periodo.anio_escolar &&
-      periodo.anio_escolar.activo !== estado_anio_escolar.ACTIVO
-    ) {
-      throw new ConflictException(
-        'No se puede publicar el entregable porque el año escolar no está activo',
-      );
-    }
-
-    // 4. Comprobar correspondencia de año escolar entre la asignación de curso y el periodo académico
-    const asignacion = await this.prisma.asignacion_curso.findUnique({
-      where: { id: existing.asignacionCursoId },
-      include: {
-        horario: {
-          include: {
-            seccion_grado_anio: true,
-          },
-        },
-      },
-    });
-    if (!asignacion) {
-      throw new NotFoundException(
-        `Asignación de curso con id '${existing.asignacionCursoId}' no encontrada`,
-      );
-    }
-    const anioAsignacionId =
-      asignacion.horario?.seccion_grado_anio?.anio_escolar_id;
-    if (
-      anioAsignacionId &&
-      anioAsignacionId !== periodo.anio_escolar_id
-    ) {
-      throw new ConflictException(
-        'El periodo académico no corresponde al año escolar de la asignación del curso',
-      );
-    }
+    this.validarPedagogia(
+      raiz.titulo,
+      raiz.descripcion ?? '',
+      Number(raiz.peso_componente),
+      raiz.fecha_limite,
+    );
+    await this.validarCompetencia(tx, raiz.competencia_id);
   }
 
-  /**
-   * Actualiza los datos de un entregable existente
-   */
   async update(
     id: string,
     datos: DatosActualizacionEntregable,
     cuentaUsuarioId?: string,
     roles?: string[],
   ): Promise<EntregableEntity> {
-    const existing = await this.findOne(id);
-
-    await this.validarPropiedadDocente(
-      existing.asignacionCursoId,
-      cuentaUsuarioId,
-      roles,
-    );
-
-    // 1. Inmutabilidad de entregables CERRADOS
-    if (existing.estado === estado_entregable.CERRADO) {
-      if (datos.estado !== undefined && datos.estado !== estado_entregable.CERRADO) {
-        throw new ConflictException(
-          'Un entregable en estado CERRADO no puede cambiar de estado',
-        );
-      }
-      throw new ConflictException(
-        'No se pueden modificar los datos pedagógicos ni la estructura de un entregable cerrado',
-      );
+    const previo = await this.registroActivo(id);
+    const origen = this.contextoDe(previo);
+    const n = this.normalizar(datos);
+    const destino = {
+      asignacionCursoId: n.asignacionCursoId ?? origen.asignacionCursoId,
+      periodoAcademicoId: n.periodoAcademicoId ?? origen.periodoAcademicoId,
+    };
+    if (
+      (n.asignacionCursoId !== undefined && !n.asignacionCursoId) ||
+      (n.periodoAcademicoId !== undefined && !n.periodoAcademicoId)
+    ) {
+      throw new BadRequestException('La asignación y el periodo académico no pueden vaciarse');
     }
-
-    const asignacionCursoId =
-      datos.asignacionCursoId !== undefined
-        ? datos.asignacionCursoId
-        : datos.asignacion_curso_id;
-    const periodoAcademicoId =
-      datos.periodoAcademicoId !== undefined
-        ? datos.periodoAcademicoId
-        : datos.periodo_academico_id;
-    const competenciaId =
-      datos.competenciaId !== undefined
-        ? datos.competenciaId
-        : datos.competencia_id;
-    const entregablePadreId =
-      datos.entregablePadreId !== undefined
-        ? datos.entregablePadreId
-        : datos.entregable_padre_id;
-    const pesoComponente =
-      datos.pesoComponente !== undefined
-        ? datos.pesoComponente
-        : datos.peso_componente;
-    const fechaLimite =
-      datos.fechaLimite !== undefined
-        ? datos.fechaLimite
-        : datos.fecha_limite;
-
-    // 2. Inmutabilidad de entregables HABILITADOS (publicados)
-    if (existing.estado === estado_entregable.HABILITADO) {
-      if (datos.estado === estado_entregable.BORRADOR) {
-        throw new ConflictException(
-          'No se puede revertir un entregable publicado a estado BORRADOR',
-        );
+    return transaccionEntregables(this.prisma, [origen, destino], async (tx) => {
+      const actual = await this.registroActivo(id, tx);
+      this.exigirContexto(actual, origen);
+      await this.contextoEditable(tx, origen, cuentaUsuarioId, roles);
+      if (
+        destino.asignacionCursoId !== origen.asignacionCursoId ||
+        destino.periodoAcademicoId !== origen.periodoAcademicoId
+      ) {
+        await this.contextoEditable(tx, destino, cuentaUsuarioId, roles);
       }
-      const camposPedagogicosYEstructura = [
-        datos.titulo,
-        datos.descripcion,
-        fechaLimite,
-        pesoComponente,
-        competenciaId,
-        entregablePadreId,
-        asignacionCursoId,
-        periodoAcademicoId,
-      ];
-      const intentaModificar = camposPedagogicosYEstructura.some(
-        (campo) => campo !== undefined,
-      );
-      if (intentaModificar) {
-        throw new ConflictException(
-          'No se pueden modificar los datos pedagógicos ni la estructura de un entregable publicado',
-        );
-      }
-    }
-
-    // 3. Reglas de transición desde BORRADOR
-    if (existing.estado === estado_entregable.BORRADOR) {
-      if (datos.estado === estado_entregable.CERRADO) {
-        throw new ConflictException(
-          'Un entregable en estado BORRADOR no puede pasar directamente a CERRADO',
-        );
-      }
-      if (datos.estado === estado_entregable.HABILITADO) {
+      const campos = Object.entries(datos)
+        .filter(([, valor]) => valor !== undefined)
+        .map(([campo]) => campo);
+      const soloPeso =
+        n.pesoComponente !== undefined &&
+        campos.every((campo) => ['pesoComponente', 'peso_componente'].includes(campo));
+      const data: Prisma.entregableUpdateInput = {};
+      if (datos.estado !== undefined) {
         if (
-          entregablePadreId !== undefined ||
-          asignacionCursoId !== undefined ||
-          periodoAcademicoId !== undefined
+          actual.estado !== estado_entregable.BORRADOR ||
+          datos.estado !== estado_entregable.HABILITADO
         ) {
           throw new ConflictException(
-            'No se puede modificar la estructura del entregable durante la publicación',
+            'La única transición ordinaria permitida es BORRADOR → HABILITADO',
           );
         }
-        await this.validarCondicionesPublicacion(id, existing);
+        if (campos.some((campo) => campo !== 'estado')) {
+          throw new ConflictException(
+            'La publicación solo admite el estado; no puede combinarse con cambios pedagógicos o de estructura',
+          );
+        }
+        await this.ramaBorrador(tx, id, origen);
+        await this.validarCondicionesPublicacion(tx, actual);
+        data.estado = estado_entregable.HABILITADO;
+      } else if (soloPeso) {
+        // Excepción AC10: solo peso, con contexto activo y autorización; nunca estado/jerarquía.
+        this.validatePeso(n.pesoComponente!);
+        data.peso_componente = n.pesoComponente;
+      } else {
+        await this.ramaBorrador(tx, id, origen);
+        const padre =
+          n.entregablePadreId !== undefined ? n.entregablePadreId : actual.entregable_padre_id;
+        await this.validarPadre(tx, padre, destino, id);
+        await this.validarCompetencia(tx, n.competenciaId);
+        const cambiaContexto =
+          destino.asignacionCursoId !== origen.asignacionCursoId ||
+          destino.periodoAcademicoId !== origen.periodoAcademicoId;
+        if (cambiaContexto && (await tx.entregable.count({ where: { entregable_padre_id: id } }))) {
+          throw new ConflictException(
+            'No se puede cambiar el curso o periodo de un nodo con descendientes',
+          );
+        }
+        if (
+          n.competenciaId &&
+          (await tx.entregable.count({
+            where: { entregable_padre_id: id, fecha_eliminacion: null },
+          }))
+        ) {
+          throw new ConflictException('Las competencias solo pueden vincularse a hojas');
+        }
+        this.validarPedagogia(
+          datos.titulo !== undefined ? datos.titulo : actual.titulo,
+          datos.descripcion !== undefined ? datos.descripcion : (actual.descripcion ?? ''),
+          n.pesoComponente !== undefined ? n.pesoComponente : Number(actual.peso_componente),
+          n.fechaLimite !== undefined ? n.fechaLimite : actual.fecha_limite,
+        );
+        if (n.asignacionCursoId !== undefined) {
+          data.asignacion_curso = { connect: { id: destino.asignacionCursoId } };
+        }
+        if (n.periodoAcademicoId !== undefined) {
+          data.periodo_academico = { connect: { id: destino.periodoAcademicoId } };
+        }
+        if (n.entregablePadreId !== undefined) {
+          data.entregable = padre ? { connect: { id: padre } } : { disconnect: true };
+        }
+        if (n.competenciaId !== undefined) {
+          data.competencia = n.competenciaId
+            ? { connect: { id: n.competenciaId } }
+            : { disconnect: true };
+        }
+        if (datos.titulo !== undefined) {
+          data.titulo = datos.titulo.trim();
+        }
+        if (datos.descripcion !== undefined) {
+          data.descripcion = datos.descripcion.trim();
+        }
+        if (n.fechaLimite !== undefined) {
+          data.fecha_limite = n.fechaLimite ? new Date(n.fechaLimite) : null;
+        }
+        if (n.pesoComponente !== undefined) {
+          data.peso_componente = n.pesoComponente;
+        }
       }
-    }
+      const actualizado = await tx.entregable.update({
+        where: { id },
+        data,
+        include: this.includeRelations,
+      });
+      return EntregableEntity.fromPrisma(actualizado);
+    });
+  }
 
-    if (asignacionCursoId && asignacionCursoId !== existing.asignacionCursoId) {
-      await this.validarPropiedadDocente(
-        asignacionCursoId,
-        cuentaUsuarioId,
-        roles,
-      );
-    }
-
-    if (pesoComponente !== undefined && pesoComponente !== null) {
-      this.validatePeso(pesoComponente);
-    }
-
-    await this.validateFKs(
-      asignacionCursoId && asignacionCursoId !== existing.asignacionCursoId
-        ? asignacionCursoId
-        : undefined,
-      periodoAcademicoId && periodoAcademicoId !== existing.periodoAcademicoId
-        ? periodoAcademicoId
-        : undefined,
-      competenciaId && competenciaId !== existing.competenciaId
-        ? competenciaId
-        : undefined,
-      entregablePadreId && entregablePadreId !== existing.entregablePadreId
-        ? entregablePadreId
-        : undefined,
-      id,
-    );
-
-    const data: Prisma.entregableUpdateInput = {};
-
-    if (asignacionCursoId) {
-      data.asignacion_curso = { connect: { id: asignacionCursoId } };
-    }
-    if (periodoAcademicoId) {
-      data.periodo_academico = { connect: { id: periodoAcademicoId } };
-    }
-    if (competenciaId !== undefined) {
-      data.competencia = competenciaId
-        ? { connect: { id: competenciaId } }
-        : { disconnect: true };
-    }
-    if (entregablePadreId !== undefined) {
-      data.entregable = entregablePadreId
-        ? { connect: { id: entregablePadreId } }
-        : { disconnect: true };
-    }
-    if (datos.titulo !== undefined) {
-      if (!datos.titulo?.trim()) {
-        throw new BadRequestException('El título del entregable no puede estar vacío');
-      }
-      data.titulo = datos.titulo.trim();
-    }
-    if (datos.descripcion !== undefined) {
-      if (!datos.descripcion?.trim()) {
-        throw new BadRequestException(
-          'La descripción del entregable no puede estar vacía',
+  async remove(id: string, cuentaUsuarioId?: string, roles?: string[]): Promise<EntregableEntity> {
+    const previo = await this.registroActivo(id);
+    const contexto = this.contextoDe(previo);
+    return transaccionEntregables(this.prisma, [contexto], async (tx) => {
+      await this.contextoEditable(tx, contexto, cuentaUsuarioId, roles);
+      await this.ramaBorrador(tx, id, contexto);
+      if (await tx.evidencia.count({ where: { entregable_id: id } })) {
+        throw new ConflictException(
+          'No se puede eliminar el entregable: existen evidencias asociadas',
         );
       }
-      data.descripcion = datos.descripcion.trim();
-    }
-    if (fechaLimite !== undefined) {
-      data.fecha_limite = fechaLimite ? new Date(fechaLimite) : null;
-    }
-    if (pesoComponente !== undefined) {
-      data.peso_componente = pesoComponente;
-    }
-    if (datos.estado !== undefined) {
-      data.estado = datos.estado;
-    }
-
-    const updated = await this.prisma.entregable.update({
-      where: { id },
-      data,
-      include: this.includeRelations,
+      if (
+        await tx.entregable.count({ where: { entregable_padre_id: id, fecha_eliminacion: null } })
+      ) {
+        throw new ConflictException(
+          'No se puede eliminar el entregable: existen sub-entregables activos vinculados',
+        );
+      }
+      return EntregableEntity.fromPrisma(
+        await tx.entregable.update({
+          where: { id },
+          data: { fecha_eliminacion: new Date() },
+          include: this.includeRelations,
+        }),
+      );
     });
-
-    return EntregableEntity.fromPrisma(updated);
   }
 
-  /**
-   * Realiza borrado lógico (soft delete) del entregable
-   */
-  async remove(
-    id: string,
-    cuentaUsuarioId?: string,
-    roles?: string[],
-  ): Promise<EntregableEntity> {
-    const existing = await this.findOne(id);
-
-    await this.validarPropiedadDocente(
-      existing.asignacionCursoId,
-      cuentaUsuarioId,
-      roles,
-    );
-
-    if (existing.estado !== estado_entregable.BORRADOR) {
-      throw new ConflictException(
-        `No se puede eliminar el entregable: solo se pueden eliminar entregables en estado BORRADOR (estado actual: ${existing.estado})`,
-      );
-    }
-
-    const evidenciaCount = await this.prisma.evidencia.count({
-      where: { entregable_id: id },
-    });
-    if (evidenciaCount > 0) {
-      throw new ConflictException(
-        'No se puede eliminar el entregable: existen evidencias asociadas',
-      );
-    }
-
-    const subEntregablesCount = await this.prisma.entregable.count({
-      where: { entregable_padre_id: id, fecha_eliminacion: null },
-    });
-    if (subEntregablesCount > 0) {
-      throw new ConflictException(
-        'No se puede eliminar el entregable: existen sub-entregables activos vinculados',
-      );
-    }
-
-    const updated = await this.prisma.entregable.update({
-      where: { id },
-      data: {
-        fecha_eliminacion: new Date(),
-      },
-      include: this.includeRelations,
-    });
-
-    return EntregableEntity.fromPrisma(updated);
-  }
-
-  /**
-   * Repondera en lote y de forma atómica los pesos de un conjunto de entregables de un curso y periodo
-   * @param dto DTO con asignación, periodo y lista de entregables con sus nuevos pesos
-   * @param cuentaUsuarioId Identificador de la cuenta de usuario en sesión (opcional)
-   * @param roles Arreglo de roles asignados al usuario en sesión (opcional)
-   * @returns Resumen de ponderación y fórmula matemática actualizada
-   * @throws {ForbiddenException} Si el docente no es titular del curso
-   * @throws {BadRequestException} Si los entregables no pertenecen a la asignación o periodo especificados
-   */
   async reponderar(
     dto: ReponderarEntregablesDto,
     cuentaUsuarioId?: string,
     roles?: string[],
   ): Promise<ResumenPonderacionEntity> {
-    await this.validarPropiedadDocente(
-      dto.asignacionCursoId,
-      cuentaUsuarioId,
-      roles,
-    );
-
-    await this.validateFKs(dto.asignacionCursoId, dto.periodoAcademicoId);
-
-    if (!dto.items || dto.items.length === 0) {
+    if (!dto.asignacionCursoId || !dto.periodoAcademicoId || !dto.items?.length) {
       throw new BadRequestException(
-        'Debe proporcionar al menos un entregable para reponderar',
+        'La asignación, el periodo y al menos un peso son obligatorios',
       );
     }
-
+    const ids = dto.items.map((item) => item.id);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException('No se permiten entregables duplicados en el lote');
+    }
     for (const item of dto.items) {
       this.validatePeso(item.pesoComponente);
     }
-
-    const entregableIds = dto.items.map((it) => it.id);
-    const entregablesEncontrados = await this.prisma.entregable.findMany({
-      where: {
-        id: { in: entregableIds },
-        fecha_eliminacion: null,
-      },
-    });
-
-    if (entregablesEncontrados.length !== entregableIds.length) {
-      const encontradosSet = new Set(entregablesEncontrados.map((e) => e.id));
-      const noEncontrados = entregableIds.filter((id) => !encontradosSet.has(id));
-      throw new BadRequestException(
-        `Los siguientes entregables no existen o están eliminados: ${noEncontrados.join(', ')}`,
-      );
-    }
-
-    for (const e of entregablesEncontrados) {
-      if (e.asignacion_curso_id !== dto.asignacionCursoId) {
-        throw new BadRequestException(
-          `El entregable '${e.titulo}' (${e.id}) no pertenece a la asignación de curso especificada`,
-        );
+    const contexto = {
+      asignacionCursoId: dto.asignacionCursoId,
+      periodoAcademicoId: dto.periodoAcademicoId,
+    };
+    return transaccionEntregables(this.prisma, [contexto], async (tx) => {
+      await this.contextoEditable(tx, contexto, cuentaUsuarioId, roles);
+      const registros = await tx.entregable.findMany({
+        where: { id: { in: ids }, fecha_eliminacion: null },
+      });
+      if (registros.length !== ids.length) {
+        throw new BadRequestException('El lote contiene entregables inexistentes o eliminados');
       }
-      if (e.periodo_academico_id !== dto.periodoAcademicoId) {
-        throw new BadRequestException(
-          `El entregable '${e.titulo}' (${e.id}) no pertenece al periodo académico especificado`,
-        );
+      for (const registro of registros) {
+        this.exigirContexto(registro, contexto);
       }
-    }
-
-    await this.prisma.$transaction(
-      dto.items.map((item) =>
-        this.prisma.entregable.update({
+      // Todo el lote se valida antes de escribir y todo fallo posterior revierte la transacción.
+      for (const item of [...dto.items].sort((a, b) => a.id.localeCompare(b.id))) {
+        await tx.entregable.update({
           where: { id: item.id },
           data: { peso_componente: item.pesoComponente },
-        }),
-      ),
-    );
-
-    return await this.getResumenPonderacion(
-      dto.asignacionCursoId,
-      dto.periodoAcademicoId,
-    );
+        });
+      }
+      return this.getResumenPonderacion(dto.asignacionCursoId, dto.periodoAcademicoId, tx);
+    });
   }
 
   /**
@@ -824,8 +705,9 @@ export class EntregablesService {
   async getResumenPonderacion(
     asignacionCursoId: string,
     periodoAcademicoId: string,
+    tx: Prisma.TransactionClient = this.prisma,
   ): Promise<ResumenPonderacionEntity> {
-    const entregablesPadre = await this.prisma.entregable.findMany({
+    const entregablesPadre = await tx.entregable.findMany({
       where: {
         asignacion_curso_id: asignacionCursoId,
         periodo_academico_id: periodoAcademicoId,
