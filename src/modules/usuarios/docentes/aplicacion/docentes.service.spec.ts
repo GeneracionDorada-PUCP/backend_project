@@ -55,7 +55,9 @@ describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
           const conflictivos = ids.filter((id) => asignacionesActivas.includes(id));
           return conflictivos.map((id) => ({
             id: 'asig-' + id,
-            componente_curricular: { nombre: 'Curso ' + id },
+            docente_componente: {
+              componente_curricular: { nombre: 'Curso ' + id },
+            },
           }));
         }),
       },

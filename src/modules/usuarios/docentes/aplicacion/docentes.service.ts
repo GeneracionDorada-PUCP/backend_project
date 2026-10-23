@@ -330,13 +330,21 @@ export class DocentesService {
               componente_curricular_id: { in: aEliminar },
             },
             include: {
-              componente_curricular: true,
+              docente_componente: {
+                include: {
+                  componente_curricular: true,
+                },
+              },
             },
           });
 
           if (asignaciones.length > 0) {
             const nombresCursos = [
-              ...new Set(asignaciones.map((a) => a.componente_curricular.nombre)),
+              ...new Set(
+                asignaciones.map(
+                  (a) => a.docente_componente.componente_curricular.nombre,
+                ),
+              ),
             ].join(', ');
             throw new ConflictException(
               `No se puede desasociar el curso '${nombresCursos}' porque el docente tiene asignaciones de horarios activas asociadas.`,
