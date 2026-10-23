@@ -252,7 +252,11 @@ export class ConfiguracionEvaluacionService {
     if (notasPeriodo > 0 || notasAnuales > 0) {
       motivos.push('Ya existen notas de competencias registradas.');
     }
-    if (periodosCerrados > 0 || promociones > 0) {
+    // Un año POR_ABRIR aún no tiene actas: sus periodos futuros se guardan como CERRADO porque
+    // solo uno puede estar ABIERTO, y eso no significa que se hayan cerrado actas.
+    const actasCerradas =
+      (anio.activo !== estado_anio_escolar.POR_ABRIR && periodosCerrados > 0) || promociones > 0;
+    if (actasCerradas) {
       motivos.push('Ya se cerraron actas de este año escolar.');
     }
 
