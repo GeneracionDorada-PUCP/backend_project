@@ -61,6 +61,18 @@ function crearServicio(escenario: Escenario = {}) {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       createMany: vi.fn().mockResolvedValue({ count: 4 }),
     },
+    componente_curricular: {
+      findMany: vi.fn().mockResolvedValue([{ id: 'c1' }, { id: 'c2' }]),
+    },
+    seccion_grado_anio: {
+      findMany: vi.fn().mockResolvedValue([{ grado_id: 'g1' }, { grado_id: 'g2' }]),
+    },
+    grado: {
+      findMany: vi.fn().mockResolvedValue([{ id: 'g1' }, { id: 'g2' }]),
+    },
+    componente_grado: {
+      createMany: vi.fn().mockResolvedValue({ count: 4 }),
+    },
   };
   const prisma = {
     anio_escolar: {
@@ -247,5 +259,46 @@ describe('ConfiguracionEvaluacionService.guardar', () => {
     await expect(
       servicio.guardar(ANIO_ID, { tipoRegistro: tipo_registro.CUALITATIVO }),
     ).rejects.toThrow(/ya está cerrado/);
+  });
+
+  it('vincula automáticamente todos los componentes con los grados cuando idStep es 3', async () => {
+    const { servicio, tx } = crearServicio({
+      configuracion: configuracionGuardada(),
+    });
+
+    await servicio.guardar(ANIO_ID, {
+      tipoRegistro: tipo_registro.CUANTITATIVO,
+      equivalencias: rangosValidos,
+      idStep: 3,
+    });
+
+    expect(tx.componente_curricular.findMany).toHaveBeenCalled();
+    expect(tx.grado.findMany).toHaveBeenCalledWith({
+      where: { vigente: true, fecha_eliminacion: null },
+      select: { id: true },
+    });
+    expect(tx.componente_grado.createMany).toHaveBeenCalledWith({
+      data: [
+        { componente_curricular_id: 'c1', grado_id: 'g1' },
+        { componente_curricular_id: 'c1', grado_id: 'g2' },
+        { componente_curricular_id: 'c2', grado_id: 'g1' },
+        { componente_curricular_id: 'c2', grado_id: 'g2' },
+      ],
+      skipDuplicates: true,
+    });
+  });
+
+  it('no vincula componentes cuando idStep es 1 o 2', async () => {
+    const { servicio, tx } = crearServicio({
+      configuracion: configuracionGuardada(),
+    });
+
+    await servicio.guardar(ANIO_ID, {
+      tipoRegistro: tipo_registro.CUANTITATIVO,
+      equivalencias: rangosValidos,
+      idStep: 1,
+    });
+
+    expect(tx.componente_grado.createMany).not.toHaveBeenCalled();
   });
 });
