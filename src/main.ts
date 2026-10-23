@@ -12,6 +12,8 @@ import { crearScriptAgrupacion } from './common/swagger/crear-script-agrupacion.
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     logger: new LoggerService(),
+    // Conserva el cuerpo crudo para verificar la firma de los webhooks de Stripe (AD-H06)
+    rawBody: true,
   });
 
   app.setGlobalPrefix('api', {

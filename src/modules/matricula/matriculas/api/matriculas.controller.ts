@@ -1,0 +1,275 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  StreamableFile,
+  UploadedFiles,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiForbiddenResponse,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { Rol } from '../../../../common/constants/roles.constants.js';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
+import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
+import { MatriculasService } from '../aplicacion/matriculas.service.js';
+import { GestionMatriculasService } from '../aplicacion/gestion-matriculas.service.js';
+import { DocumentoMatriculaEntity } from '../dominio/documento-matricula.entity.js';
+import { MatriculaEntity } from '../dominio/matricula.entity.js';
+import type { ArchivoSubido } from '../dominio/matricula.types.js';
+import { ResultadoMatriculaEntity } from '../dominio/resultado-matricula.entity.js';
+import { FilaProcesoMatriculaEntity } from '../dominio/fila-proceso-matricula.entity.js';
+import { ListadoProcesoEntity, ResumenProcesoEntity } from '../dominio/resumen-proceso.entity.js';
+import { RevisionSolicitudEntity } from '../dominio/revision-solicitud.entity.js';
+import { SeccionVacantesEntity } from '../dominio/seccion-vacantes.entity.js';
+import { TarifasAnioEscolarEntity } from '../dominio/tarifas-anio-escolar.entity.js';
+import {
+  MAXIMO_DOCUMENTOS_POR_CARGA,
+  TAMANO_MAXIMO_DOCUMENTO_BYTES,
+  TIPO_MIME_PDF,
+} from '../matriculas.constants.js';
+import { AprobarSolicitudDto } from './dto/aprobar-solicitud.dto.js';
+import { FilterAnioProcesoDto } from './dto/filter-anio-proceso.dto.js';
+import { FilterMatriculaDto } from './dto/filter-matricula.dto.js';
+import { FilterProcesoMatriculaDto } from './dto/filter-proceso-matricula.dto.js';
+import { ObservarSolicitudDto } from './dto/observar-solicitud.dto.js';
+import { FilterSeccionVacantesDto } from './dto/filter-seccion-vacantes.dto.js';
+import { UpdateDescuentoMatriculaDto } from './dto/update-descuento-matricula.dto.js';
+
+/**
+ * @description Controlador del encargado de matrícula (módulo Administración): panel del
+ * proceso, revisión y aprobación de las fichas enviadas por las familias en admisión (AD-H02) y
+ * continuidad (AD-H01), porcentaje de descuento (AD-H04) y documentación.
+ * Solo lo usan el Director y el Administrador.
+ */
+@ApiTags('matriculas')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
+@ApiForbiddenResponse({ description: 'Solo Director y Administrador' })
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+@Controller('matriculas')
+export class MatriculasController {
+  constructor(
+    private readonly matriculasService: MatriculasService,
+    private readonly gestionService: GestionMatriculasService,
+  ) {}
+
+  @Get('anios-escolares')
+  @ApiOperation({
+    summary: 'Años escolares que admiten matrícula, con sus tarifas vigentes',
+  })
+  @ApiResponse({ status: 200, type: [TarifasAnioEscolarEntity] })
+  listarAniosMatriculables(): Promise<TarifasAnioEscolarEntity[]> {
+    return this.matriculasService.listarAniosMatriculables();
+  }
+
+  @Get('tarifas/:anioEscolarId')
+  @ApiOperation({ summary: 'Tarifas de matrícula y pensiones de un año escolar' })
+  @ApiResponse({ status: 200, type: TarifasAnioEscolarEntity })
+  obtenerTarifas(
+    @Param('anioEscolarId', ParseUUIDPipe) anioEscolarId: string,
+  ): Promise<TarifasAnioEscolarEntity> {
+    return this.matriculasService.obtenerTarifas(anioEscolarId);
+  }
+
+  @Get('secciones-vacantes')
+  @ApiOperation({ summary: 'Secciones de un año escolar con aforo y vacantes disponibles' })
+  @ApiResponse({ status: 200, type: [SeccionVacantesEntity] })
+  listarSeccionesConVacantes(
+    @Query() filtro: FilterSeccionVacantesDto,
+  ): Promise<SeccionVacantesEntity[]> {
+    return this.matriculasService.listarSeccionesConVacantes(filtro.anioEscolarId, filtro.gradoId);
+  }
+
+  @Get('gestion/resumen')
+  @ApiOperation({ summary: 'Indicadores del proceso de matrícula del año' })
+  @ApiResponse({ status: 200, type: ResumenProcesoEntity })
+  obtenerResumen(@Query() filtro: FilterAnioProcesoDto): Promise<ResumenProcesoEntity> {
+    return this.gestionService.obtenerResumen(filtro.anioEscolarId);
+  }
+  @Post('gestion/registrar-estudiante')
+  @HttpCode(HttpStatus.CREATED)
+  @Auditar('REGISTRAR_ESTUDIANTE_ADMIN', 'matricula')
+  @ApiOperation({
+    summary: 'Registrar un estudiante nuevo desde el panel de administración',
+    description: 'Crea Persona, Estudiante, Apoderado, Matrícula Pendiente y Genera Credenciales.',
+  })
+  @ApiResponse({ status: 201, description: 'Estudiante y matrícula inicial creados correctamente' })
+  registrarEstudianteAdmin(
+    @Body() dto: any, // Puedes tiparlo si tienes un DTO definido para esto
+  ) {
+    return this.gestionService.registrarEstudianteAdmin(dto);
+  }
+
+  @Get('gestion/apoderados/buscar')
+  @ApiOperation({ summary: 'Buscar apoderados existentes' })
+  async buscarApoderados(@Query('q') query: string) {
+    return this.gestionService.buscarApoderados(query);
+  }
+  
+
+  @Get('gestion/pendientes')
+  @ApiOperation({
+    summary: 'Fichas enviadas por las familias pendientes de validación',
+    description: 'Ordenadas de la más antigua a la más reciente.',
+  })
+  @ApiResponse({ status: 200, type: [FilaProcesoMatriculaEntity] })
+  listarPendientes(
+    @Query() filtro: FilterProcesoMatriculaDto,
+  ): Promise<FilaProcesoMatriculaEntity[]> {
+    return this.gestionService.listarPendientes(filtro.anioEscolarId, filtro.gradoId);
+  }
+
+  @Get('gestion/listado')
+  @ApiOperation({ summary: 'Listado completo del proceso de matrícula con filtros y paginación' })
+  @ApiResponse({ status: 200, type: ListadoProcesoEntity })
+  listarProceso(@Query() filtro: FilterProcesoMatriculaDto): Promise<ListadoProcesoEntity> {
+    return this.gestionService.listar(filtro);
+  }
+
+  @Get(':id/revision')
+  @ApiOperation({
+    summary: 'Ficha de matrícula enviada por la familia, para revisarla',
+    description:
+      'Incluye los cambios respecto de los datos vigentes, los sustentos PDF, las secciones ' +
+      'con vacantes, las tarifas para la orden de pago y los impedimentos.',
+  })
+  @ApiResponse({ status: 200, type: RevisionSolicitudEntity })
+  @ApiResponse({ status: 404, description: 'Matrícula no encontrada' })
+  obtenerRevision(@Param('id', ParseUUIDPipe) id: string): Promise<RevisionSolicitudEntity> {
+    return this.gestionService.obtenerRevision(id);
+  }
+
+  @Post(':id/aprobar')
+  @HttpCode(HttpStatus.OK)
+  @Auditar('APROBAR_FICHA_MATRICULA', 'matricula')
+  @ApiOperation({
+    summary: 'Aprobar la ficha y emitir la orden de pago (AD-H01, AD-H02, AD-H04)',
+    description:
+      'Aplica los datos de la familia, asigna la sección (reserva la vacante), registra el ' +
+      'descuento, marca al estudiante como promovido y genera la cuota de matrícula y pensiones.',
+  })
+  @ApiResponse({ status: 200, type: RevisionSolicitudEntity })
+  @ApiResponse({ status: 409, description: 'La ficha ya fue aprobada' })
+  @ApiResponse({ status: 422, description: 'Impedimentos, sin vacantes o sección de otro grado' })
+  aprobar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AprobarSolicitudDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ): Promise<RevisionSolicitudEntity> {
+    return this.gestionService.aprobar(id, dto, usuario);
+  }
+
+  @Post(':id/observar')
+  @HttpCode(HttpStatus.OK)
+  @Auditar('OBSERVAR_FICHA_MATRICULA', 'matricula')
+  @ApiOperation({ summary: 'Devolver la ficha a la familia con observaciones' })
+  @ApiResponse({ status: 200, type: RevisionSolicitudEntity })
+  @ApiResponse({ status: 422, description: 'La ficha no está pendiente de validación' })
+  observar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ObservarSolicitudDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ): Promise<RevisionSolicitudEntity> {
+    return this.gestionService.observar(id, dto.observacion, usuario);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'Listar matrículas' })
+  @ApiResponse({ status: 200, type: [MatriculaEntity] })
+  listar(@Query() filtro: FilterMatriculaDto): Promise<MatriculaEntity[]> {
+    return this.matriculasService.listar(filtro);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Detalle de una matrícula con su compromiso de pago' })
+  @ApiResponse({ status: 200, type: MatriculaEntity })
+  @ApiResponse({ status: 404, description: 'Matrícula no encontrada' })
+  obtener(@Param('id', ParseUUIDPipe) id: string): Promise<MatriculaEntity> {
+    return this.matriculasService.obtener(id);
+  }
+
+  @Patch(':id/descuento')
+  @Auditar('ACTUALIZAR_DESCUENTO_MATRICULA', 'matricula')
+  @ApiOperation({
+    summary: 'Registrar el porcentaje de descuento del estudiante (AD-H04)',
+    description: 'Recalcula la cuota de matrícula y las pensiones que aún no se pagaron.',
+  })
+  @ApiResponse({ status: 200, type: ResultadoMatriculaEntity })
+  actualizarDescuento(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateDescuentoMatriculaDto,
+  ): Promise<ResultadoMatriculaEntity> {
+    return this.matriculasService.actualizarDescuento(id, dto.porcentajeDescuento);
+  }
+
+  @Post(':id/documentos')
+  @HttpCode(HttpStatus.CREATED)
+  @Auditar('ADJUNTAR_DOCUMENTOS_MATRICULA', 'matricula')
+  @UseInterceptors(
+    FilesInterceptor('archivos', MAXIMO_DOCUMENTOS_POR_CARGA, {
+      // multer corta los archivos muy grandes sin un mensaje en español; con margen, el servicio
+      // es quien rechaza los que pasan de 5 MB y explica el motivo
+      limits: { fileSize: TAMANO_MAXIMO_DOCUMENTO_BYTES * 2 },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        archivos: { type: 'array', items: { type: 'string', format: 'binary' } },
+      },
+    },
+  })
+  @ApiOperation({ summary: `Adjuntar documentación de la matrícula (solo ${TIPO_MIME_PDF})` })
+  @ApiResponse({ status: 201, type: [DocumentoMatriculaEntity] })
+  @ApiResponse({ status: 400, description: 'Algún archivo no es PDF o supera 5 MB' })
+  adjuntarDocumentos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFiles() archivos: ArchivoSubido[],
+  ): Promise<DocumentoMatriculaEntity[]> {
+    return this.matriculasService.adjuntarDocumentos(id, archivos);
+  }
+
+  @Get(':id/documentos')
+  @ApiOperation({ summary: 'Listar la documentación de una matrícula' })
+  @ApiResponse({ status: 200, type: [DocumentoMatriculaEntity] })
+  listarDocumentos(@Param('id', ParseUUIDPipe) id: string): Promise<DocumentoMatriculaEntity[]> {
+    return this.matriculasService.listarDocumentos(id);
+  }
+
+  @Get(':id/documentos/:nombre')
+  @ApiOperation({ summary: 'Descargar un documento PDF de la matrícula' })
+  async descargarDocumento(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('nombre') nombre: string,
+  ): Promise<StreamableFile> {
+    const contenido = await this.matriculasService.leerDocumento(id, nombre);
+    return new StreamableFile(contenido, {
+      type: TIPO_MIME_PDF,
+      disposition: `inline; filename="${nombre}"`,
+    });
+  }
+}

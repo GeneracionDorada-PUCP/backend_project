@@ -118,7 +118,7 @@ model competencia {
 model componente_curricular {
   id                 String               @id(map: "pk_componente_curricular") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   area_curricular_id String?              @db.Uuid
-  horas_semanas      Int?
+  horas_semanas      Int
   descripcion        String?
   nombre             String               @db.VarChar(100)
   codigo             String               @unique(map: "uq_componente_curricular_codigo") @db.VarChar(30)

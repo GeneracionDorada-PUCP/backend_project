@@ -1,7 +1,12 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { estado_evidencia, tipo_registro } from '@prisma/client';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { estado_entregable, estado_evidencia, tipo_registro } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import type { GuardarCalificacionesDto, ResultadoEstudianteDto } from '../api/dto/guardar-calificaciones.dto.js';
+import type { GuardarCalificacionesDto } from '../api/dto/guardar-calificaciones.dto.js';
 
 @Injectable()
 export class CalificacionesService {
@@ -9,13 +14,19 @@ export class CalificacionesService {
 
   private async docenteId(cuentaUsuarioId: string): Promise<string> {
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
-      where: { id: cuentaUsuarioId }, select: { persona_id: true },
+      where: { id: cuentaUsuarioId },
+      select: { persona_id: true },
     });
-    if (!cuenta) throw new ForbiddenException('La cuenta docente no está vinculada a una persona');
+    if (!cuenta) {
+      throw new ForbiddenException('La cuenta docente no está vinculada a una persona');
+    }
     const docente = await this.prisma.docente.findFirst({
-      where: { persona_id: cuenta.persona_id, activo: true }, select: { id: true },
+      where: { persona_id: cuenta.persona_id, activo: true },
+      select: { id: true },
     });
-    if (!docente) throw new ForbiddenException('No existe un perfil docente activo para esta cuenta');
+    if (!docente) {
+      throw new ForbiddenException('No existe un perfil docente activo para esta cuenta');
+    }
     return docente.id;
   }
 
@@ -25,30 +36,53 @@ export class CalificacionesService {
       where: { docente_id: docenteId },
       include: {
         docente_componente: { include: { componente_curricular: true } },
-        horario: { include: { seccion_grado_anio: { include: { grado: true, anio_escolar: true } } } },
+        horario: {
+          include: { seccion_grado_anio: { include: { grado: true, anio_escolar: true } } },
+        },
         entregable: {
           where: { fecha_eliminacion: null, estado: { not: 'BORRADOR' } },
           include: { other_entregable: { where: { fecha_eliminacion: null } }, evidencia: true },
         },
       },
     });
-    return Promise.all(cursos.flatMap((curso) => curso.entregable
-      .filter((item) => item.other_entregable.length === 0)
-      .map(async (item) => ({
-        id: item.id, titulo: item.titulo, descripcion: item.descripcion,
-        fechaLimite: item.fecha_limite, peso: Number(item.peso_componente),
-        asignacionCursoId: curso.id,
-        componente: curso.docente_componente.componente_curricular.nombre,
-        seccionId: curso.horario.seccion_grado_anio.id,
-        seccion: `${curso.horario.seccion_grado_anio.grado.nombre} ${curso.horario.seccion_grado_anio.nombre}`,
-        anioEscolarId: curso.horario.seccion_grado_anio.anio_escolar_id,
-        anio: curso.horario.seccion_grado_anio.anio_escolar.anio,
-        total: await this.prisma.matricula.count({ where: { seccion_grado_anio_id: curso.horario.seccion_grado_anio.id, estado: 'CONFIRMADA' } }),
-        registrados: item.evidencia.filter((e) => e.estado === estado_evidencia.CALIFICADA).length,
-      }))));
+    return Promise.all(
+      cursos.flatMap((curso) =>
+        curso.entregable
+          .filter((item) => item.other_entregable.length === 0)
+          .map(async (item) => ({
+            id: item.id,
+            titulo: item.titulo,
+            descripcion: item.descripcion,
+            fechaLimite: item.fecha_limite,
+            peso: Number(item.peso_componente),
+            asignacionCursoId: curso.id,
+            componente: curso.docente_componente.componente_curricular.nombre,
+            seccionId: curso.horario.seccion_grado_anio.id,
+            seccion: `${curso.horario.seccion_grado_anio.grado.nombre} ${curso.horario.seccion_grado_anio.nombre}`,
+            anioEscolarId: curso.horario.seccion_grado_anio.anio_escolar_id,
+            anio: curso.horario.seccion_grado_anio.anio_escolar.anio,
+            total: await this.prisma.matricula.count({
+              where: {
+                seccion_grado_anio_id: curso.horario.seccion_grado_anio.id,
+                estado: 'CONFIRMADA',
+              },
+            }),
+            registrados: item.evidencia.filter((e) => e.estado === estado_evidencia.CALIFICADA)
+              .length,
+          })),
+      ),
+    );
   }
 
   async obtener(entregableId: string, cuentaId: string) {
+    return this.obtenerDetalle(entregableId, cuentaId, 'consulta');
+  }
+
+  private async obtenerDetalle(
+    entregableId: string,
+    cuentaId: string,
+    operacion: 'consulta' | 'registro',
+  ) {
     const docenteId = await this.docenteId(cuentaId);
     const entregable = await this.prisma.entregable.findFirst({
       where: { id: entregableId, fecha_eliminacion: null },
@@ -78,9 +112,23 @@ export class CalificacionesService {
         other_entregable: { where: { fecha_eliminacion: null } },
       },
     });
-    if (!entregable) throw new NotFoundException('Entregable no encontrado');
+    if (!entregable) {
+      throw new NotFoundException('Entregable no encontrado');
+    }
     if (entregable.asignacion_curso.docente_id !== docenteId) {
       throw new ForbiddenException('No tiene permiso para calificar este entregable');
+    }
+    // AC09 conserva sus consultas de borradores; esta regla solo aplica a Registro de notas.
+    if (entregable.estado === estado_entregable.BORRADOR) {
+      throw new BadRequestException(
+        'El entregable está en estado BORRADOR y no está disponible en Registro de notas',
+      );
+    }
+    // Los cerrados se pueden consultar, pero solo los habilitados admiten cambios de notas.
+    if (operacion === 'registro' && entregable.estado !== estado_entregable.HABILITADO) {
+      throw new BadRequestException(
+        `No se pueden registrar, modificar ni eliminar notas en un entregable en estado ${entregable.estado}. Debe estar HABILITADO`,
+      );
     }
     if (entregable.other_entregable.length > 0) {
       throw new BadRequestException('Solo se pueden calificar entregables hoja');
@@ -95,23 +143,33 @@ export class CalificacionesService {
       orderBy: { estudiante: { persona: { apellido_paterno: 'asc' } } },
     });
     const configuracion = seccion.anio_escolar.configuracion_evaluacion;
-    const nivelesLogro = configuracion?.tipo_registro === tipo_registro.CUALITATIVO
-      ? await this.prisma.nivel_logro.findMany({ orderBy: { orden: 'asc' }, select: { nombre: true } })
-      : configuracion?.equivalencia_nivel_logro.map((e) => ({ nombre: e.nivel_logro.nombre })) ?? [];
+    const nivelesLogro =
+      configuracion?.tipo_registro === tipo_registro.CUALITATIVO
+        ? await this.prisma.nivel_logro.findMany({
+            orderBy: { orden: 'asc' },
+            select: { nombre: true },
+          })
+        : (configuracion?.equivalencia_nivel_logro.map((e) => ({ nombre: e.nivel_logro.nombre })) ??
+          []);
     return {
       entregable: {
-        id: entregable.id, titulo: entregable.titulo, fechaLimite: entregable.fecha_limite,
-        peso: Number(entregable.peso_componente), competencia: entregable.competencia?.nombre ?? null,
+        id: entregable.id,
+        titulo: entregable.titulo,
+        fechaLimite: entregable.fecha_limite,
+        peso: Number(entregable.peso_componente),
+        competencia: entregable.competencia?.nombre ?? null,
       },
       curso: entregable.asignacion_curso.docente_componente.componente_curricular.nombre,
       seccion: `${seccion.grado.nombre} ${seccion.nombre}`,
       anio: seccion.anio_escolar.anio,
-      configuracion: configuracion ? {
-        tipoRegistro: configuracion.tipo_registro,
-        minimo: configuracion.valor_minimo === null ? null : Number(configuracion.valor_minimo),
-        maximo: configuracion.valor_maximo === null ? null : Number(configuracion.valor_maximo),
-        niveles: nivelesLogro.map((nivel) => nivel.nombre),
-      } : null,
+      configuracion: configuracion
+        ? {
+            tipoRegistro: configuracion.tipo_registro,
+            minimo: configuracion.valor_minimo === null ? null : Number(configuracion.valor_minimo),
+            maximo: configuracion.valor_maximo === null ? null : Number(configuracion.valor_maximo),
+            niveles: nivelesLogro.map((nivel) => nivel.nombre),
+          }
+        : null,
       estudiantes: matriculas.map((matricula) => {
         const evidencia = matricula.evidencia[0];
         const nivel = evidencia?.nivel_logro?.nombre ?? null;
@@ -128,50 +186,87 @@ export class CalificacionesService {
   }
 
   async guardar(entregableId: string, cuentaId: string, dto: GuardarCalificacionesDto) {
-    const detalle = await this.obtener(entregableId, cuentaId);
+    const detalle = await this.obtenerDetalle(entregableId, cuentaId, 'registro');
     const configuracion = detalle.configuracion;
-    if (!configuracion) throw new BadRequestException('El año escolar no tiene un sistema de calificación configurado');
+    if (!configuracion) {
+      throw new BadRequestException(
+        'El año escolar no tiene un sistema de calificación configurado',
+      );
+    }
     const estudiantes = new Map(detalle.estudiantes.map((e) => [e.matriculaId, e]));
     const resultados = dto.resultados ?? [];
     const eliminaciones = dto.eliminar ?? [];
-    if (!resultados.length && !eliminaciones.length) throw new BadRequestException('Ingrese o elimine al menos un resultado');
-    const repetidos = resultados.map((r) => r.matriculaId).filter((id, index, all) => all.indexOf(id) !== index);
-    if (repetidos.length) throw new BadRequestException(`Matrículas repetidas: ${[...new Set(repetidos)].join(', ')}`);
+    if (!resultados.length && !eliminaciones.length) {
+      throw new BadRequestException('Ingrese o elimine al menos un resultado');
+    }
+    const repetidos = resultados
+      .map((r) => r.matriculaId)
+      .filter((id, index, all) => all.indexOf(id) !== index);
+    if (repetidos.length) {
+      throw new BadRequestException(`Matrículas repetidas: ${[...new Set(repetidos)].join(', ')}`);
+    }
 
     const errores: string[] = [];
     const registros: { matriculaId: string; nota: number | null; nivel: string | null }[] = [];
     for (const matriculaId of eliminaciones) {
       const estudiante = estudiantes.get(matriculaId);
-      if (!estudiante) errores.push(`Matrícula ${matriculaId}: no pertenece a esta sección`);
-      else if (estudiante.estado !== estado_evidencia.CALIFICADA) errores.push(`${estudiante.nombre}: no tiene un resultado calificado para eliminar`);
-      if (eliminaciones.filter((id) => id === matriculaId).length > 1) errores.push(`Matrícula ${matriculaId}: eliminación duplicada`);
+      if (!estudiante) {
+        errores.push(`Matrícula ${matriculaId}: no pertenece a esta sección`);
+      } else if (estudiante.estado !== estado_evidencia.CALIFICADA) {
+        errores.push(`${estudiante.nombre}: no tiene un resultado calificado para eliminar`);
+      }
+      if (eliminaciones.filter((id) => id === matriculaId).length > 1) {
+        errores.push(`Matrícula ${matriculaId}: eliminación duplicada`);
+      }
     }
     for (const resultado of resultados) {
       const estudiante = estudiantes.get(resultado.matriculaId);
-      if (!estudiante) { errores.push(`Matrícula ${resultado.matriculaId}: no pertenece a esta sección`); continue; }
+      if (!estudiante) {
+        errores.push(`Matrícula ${resultado.matriculaId}: no pertenece a esta sección`);
+        continue;
+      }
       if (configuracion.tipoRegistro === tipo_registro.CUANTITATIVO) {
-        if (resultado.nota === undefined || !Number.isFinite(resultado.nota) || resultado.nota < (configuracion.minimo ?? 0) || resultado.nota > (configuracion.maximo ?? 20)) {
-          errores.push(`${estudiante.nombre}: la nota debe estar entre ${configuracion.minimo ?? 0} y ${configuracion.maximo ?? 20}`);
+        if (
+          resultado.nota === undefined ||
+          !Number.isFinite(resultado.nota) ||
+          resultado.nota < (configuracion.minimo ?? 0) ||
+          resultado.nota > (configuracion.maximo ?? 20)
+        ) {
+          errores.push(
+            `${estudiante.nombre}: la nota debe estar entre ${configuracion.minimo ?? 0} y ${configuracion.maximo ?? 20}`,
+          );
           continue;
         }
         registros.push({ matriculaId: resultado.matriculaId, nota: resultado.nota, nivel: null });
       } else {
         if (!resultado.nivel || !configuracion.niveles.includes(resultado.nivel)) {
-          errores.push(`${estudiante.nombre}: seleccione un nivel válido (${configuracion.niveles.join(', ')})`);
+          errores.push(
+            `${estudiante.nombre}: seleccione un nivel válido (${configuracion.niveles.join(', ')})`,
+          );
           continue;
         }
         registros.push({ matriculaId: resultado.matriculaId, nota: null, nivel: resultado.nivel });
       }
     }
-    if (errores.length) throw new BadRequestException({ message: 'Corrija los resultados indicados', errors: errores });
+    if (errores.length) {
+      throw new BadRequestException({
+        message: 'Corrija los resultados indicados',
+        errors: errores,
+      });
+    }
 
     await this.prisma.$transaction(async (tx) => {
       for (const matriculaId of eliminaciones) {
-        await tx.evidencia.deleteMany({ where: { matricula_id: matriculaId, entregable_id: entregableId } });
+        await tx.evidencia.deleteMany({
+          where: { matricula_id: matriculaId, entregable_id: entregableId },
+        });
       }
       for (const registro of registros) {
         const nivel = registro.nivel
-          ? await tx.nivel_logro.findUniqueOrThrow({ where: { nombre: registro.nivel }, select: { id: true } })
+          ? await tx.nivel_logro.findUniqueOrThrow({
+              where: { nombre: registro.nivel },
+              select: { id: true },
+            })
           : null;
         const data = {
           matricula_id: registro.matriculaId,
@@ -181,12 +276,25 @@ export class CalificacionesService {
           estado: estado_evidencia.CALIFICADA,
         };
         await tx.evidencia.upsert({
-          where: { matricula_id_entregable_id: { matricula_id: registro.matriculaId, entregable_id: entregableId } },
+          where: {
+            matricula_id_entregable_id: {
+              matricula_id: registro.matriculaId,
+              entregable_id: entregableId,
+            },
+          },
           create: data,
-          update: { nota_original: data.nota_original, nivel_logro_id: data.nivel_logro_id, estado: data.estado, fecha_modificacion: new Date() },
+          update: {
+            nota_original: data.nota_original,
+            nivel_logro_id: data.nivel_logro_id,
+            estado: data.estado,
+            fecha_modificacion: new Date(),
+          },
         });
       }
     });
-    return { mensaje: `${registros.length} resultado(s) guardado(s), ${eliminaciones.length} eliminado(s) correctamente`, guardados: registros.length };
+    return {
+      mensaje: `${registros.length} resultado(s) guardado(s), ${eliminaciones.length} eliminado(s) correctamente`,
+      guardados: registros.length,
+    };
   }
 }
