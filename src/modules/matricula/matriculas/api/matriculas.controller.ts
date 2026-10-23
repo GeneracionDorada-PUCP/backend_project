@@ -53,6 +53,7 @@ import { FilterAnioProcesoDto } from './dto/filter-anio-proceso.dto.js';
 import { FilterMatriculaDto } from './dto/filter-matricula.dto.js';
 import { FilterProcesoMatriculaDto } from './dto/filter-proceso-matricula.dto.js';
 import { ObservarSolicitudDto } from './dto/observar-solicitud.dto.js';
+import { RegistrarEstudianteAdminDto } from './dto/registrar-estudiante-admin.dto.js';
 import { FilterSeccionVacantesDto } from './dto/filter-seccion-vacantes.dto.js';
 import { UpdateDescuentoMatriculaDto } from './dto/update-descuento-matricula.dto.js';
 
@@ -108,17 +109,23 @@ export class MatriculasController {
   obtenerResumen(@Query() filtro: FilterAnioProcesoDto): Promise<ResumenProcesoEntity> {
     return this.gestionService.obtenerResumen(filtro.anioEscolarId);
   }
+
   @Post('gestion/registrar-estudiante')
   @HttpCode(HttpStatus.CREATED)
   @Auditar('REGISTRAR_ESTUDIANTE_ADMIN', 'matricula')
   @ApiOperation({
     summary: 'Registrar un estudiante nuevo desde el panel de administración',
-    description: 'Crea Persona, Estudiante, Apoderado, Matrícula Pendiente y Genera Credenciales.',
+    description:
+      'Crea el estudiante y su matrícula pendiente. Crea al apoderado con su cuenta de acceso o vincula uno existente.',
   })
   @ApiResponse({ status: 201, description: 'Estudiante y matrícula inicial creados correctamente' })
-  registrarEstudianteAdmin(
-    @Body() dto: any, // Puedes tiparlo si tienes un DTO definido para esto
-  ) {
+  @ApiResponse({ status: 400, description: 'Datos del formulario inválidos' })
+  @ApiResponse({ status: 409, description: 'El DNI o el correo de acceso ya están registrados' })
+  @ApiResponse({
+    status: 422,
+    description: 'El año escolar no existe o está cerrado, o el apoderado no existe',
+  })
+  registrarEstudianteAdmin(@Body() dto: RegistrarEstudianteAdminDto) {
     return this.gestionService.registrarEstudianteAdmin(dto);
   }
 
