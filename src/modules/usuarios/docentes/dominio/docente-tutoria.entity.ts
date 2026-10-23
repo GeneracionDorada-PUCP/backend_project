@@ -24,8 +24,14 @@ export class DocenteTutoriaEntity {
   @ApiProperty({ description: 'ID de la sección grado año (UUID)' })
   seccionId: string;
 
+  @ApiProperty({ description: 'Identificador único de la sección (alias de seccionId)' })
+  id: string;
+
   @ApiProperty({ description: 'Nombre de la sección', example: 'Sección A' })
   seccionNombre: string;
+
+  @ApiProperty({ description: 'Nombre de la sección (alias de seccionNombre)', example: 'Sección A' })
+  nombre: string;
 
   @ApiProperty({ description: 'Aforo máximo de estudiantes en la sección', example: 30 })
   aforo: number;
@@ -66,7 +72,9 @@ export class DocenteTutoriaEntity {
 
     return new DocenteTutoriaEntity({
       seccionId: record.id,
+      id: record.id,
       seccionNombre: record.nombre,
+      nombre: record.nombre,
       aforo: record.aforo,
       grado: {
         id: record.grado.id,

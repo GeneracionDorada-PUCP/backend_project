@@ -49,6 +49,9 @@ export class DocentesService {
    * @throws {BadRequestException} Si uno o más componentes pertenecen a áreas curriculares no vigentes
    */
   private async validarComponentesCurriculares(componentesIds: string[]): Promise<void> {
+    if (!componentesIds || componentesIds.length === 0) {
+      return;
+    }
     const componentes = await this.prisma.componente_curricular.findMany({
       where: {
         id: { in: componentesIds },
@@ -310,16 +313,60 @@ export class DocentesService {
       }
 
       if (dto.componentesCurricularesIds !== undefined) {
-        await tx.docente_componente.deleteMany({
+        const actuales = await tx.docente_componente.findMany({
           where: { docente_id: id },
+          select: { componente_curricular_id: true },
         });
+        const actualesIds = new Set(actuales.map((a) => a.componente_curricular_id));
+        const nuevosIds = new Set(dto.componentesCurricularesIds);
 
-        await tx.docente_componente.createMany({
-          data: dto.componentesCurricularesIds.map((componenteId: string) => ({
-            docente_id: id,
-            componente_curricular_id: componenteId,
-          })),
-        });
+        const aEliminar = [...actualesIds].filter((compId) => !nuevosIds.has(compId));
+        const aAgregar = [...nuevosIds].filter((compId) => !actualesIds.has(compId));
+
+        if (aEliminar.length > 0) {
+          const asignaciones = await tx.asignacion_curso.findMany({
+            where: {
+              docente_id: id,
+              componente_curricular_id: { in: aEliminar },
+            },
+            include: {
+              docente_componente: {
+                include: {
+                  componente_curricular: true,
+                },
+              },
+            },
+          });
+
+          if (asignaciones.length > 0) {
+            const nombresCursos = [
+              ...new Set(
+                asignaciones.map(
+                  (a) => a.docente_componente.componente_curricular.nombre,
+                ),
+              ),
+            ].join(', ');
+            throw new ConflictException(
+              `No se puede desasociar el curso '${nombresCursos}' porque el docente tiene asignaciones de horarios activas asociadas.`,
+            );
+          }
+
+          await tx.docente_componente.deleteMany({
+            where: {
+              docente_id: id,
+              componente_curricular_id: { in: aEliminar },
+            },
+          });
+        }
+
+        if (aAgregar.length > 0) {
+          await tx.docente_componente.createMany({
+            data: aAgregar.map((componenteId: string) => ({
+              docente_id: id,
+              componente_curricular_id: componenteId,
+            })),
+          });
+        }
       }
     });
 

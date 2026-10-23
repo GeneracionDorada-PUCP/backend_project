@@ -140,6 +140,10 @@ export class ConfiguracionEvaluacionService {
           });
         }
       }
+
+      if (datos.idStep === 3) {
+        await this.vincularComponentesConGrados(tx, anioEscolarId);
+      }
     });
 
     return this.obtenerPorAnioEscolar(anioEscolarId);
@@ -303,6 +307,56 @@ export class ConfiguracionEvaluacionService {
       equivalencias,
       bloqueado: motivosBloqueo.length > 0,
       motivosBloqueo,
+    });
+  }
+
+  /**
+   * Vincula automáticamente todos los componentes curriculares con todos los grados del periodo (año escolar).
+   * Al finalizar la configuración académica (Paso 3), todos los cursos registrados se asocian
+   * a los grados vigentes de la institución garantizando la disponibilidad para las secciones del año lectivo.
+   */
+  private async vincularComponentesConGrados(
+    tx: Prisma.TransactionClient,
+    anioEscolarId: string,
+  ): Promise<void> {
+    const componentes = await tx.componente_curricular.findMany({
+      select: { id: true },
+    });
+
+    if (componentes.length === 0) {
+      return;
+    }
+
+    // Verificar si el año escolar tiene secciones específicas registradas
+    const secciones = await tx.seccion_grado_anio.findMany({
+      where: { anio_escolar_id: anioEscolarId },
+      select: { grado_id: true },
+      distinct: ['grado_id'],
+    });
+
+    // Obtener todos los grados vigentes no eliminados
+    const gradosVigentes = await tx.grado.findMany({
+      where: { vigente: true, fecha_eliminacion: null },
+      select: { id: true },
+    });
+
+    // Vinculamos a los grados vigentes (garantizando los grados de dicho periodo/año)
+    const gradoIds = gradosVigentes.map((g) => g.id);
+
+    if (gradoIds.length === 0) {
+      return;
+    }
+
+    const registros = componentes.flatMap((comp) =>
+      gradoIds.map((gradoId) => ({
+        componente_curricular_id: comp.id,
+        grado_id: gradoId,
+      })),
+    );
+
+    await tx.componente_grado.createMany({
+      data: registros,
+      skipDuplicates: true,
     });
   }
 }

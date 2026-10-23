@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID } from 'class-validator';
+import { IsOptional, IsUUID, ValidateIf } from 'class-validator';
 import { DatosAsignarTutor } from '../../dominio/seccion-grado-anio.types.js';
 
 /**
@@ -13,6 +13,7 @@ export class AsignarTutorDto implements DatosAsignarTutor {
     nullable: true,
   })
   @IsOptional()
+  @ValidateIf((_, val) => val !== null && val !== undefined)
   @IsUUID('4', { message: 'El docenteId debe ser un UUID v4 válido' })
   docenteId?: string | null;
 }
