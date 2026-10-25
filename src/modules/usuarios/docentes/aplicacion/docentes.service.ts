@@ -301,7 +301,35 @@ export class DocentesService {
         personaUpdateData.telefono = dto.telefono?.trim() ?? null;
       }
       if (dto.correo !== undefined) {
-        personaUpdateData.correo = dto.correo?.trim().toLowerCase() ?? null;
+        const correoNormalizado = dto.correo?.trim().toLowerCase() ?? null;
+        personaUpdateData.correo = correoNormalizado;
+
+        if (correoNormalizado) {
+          const cuenta = await tx.cuenta_usuario.findUnique({
+            where: { persona_id: docenteActual.persona.id },
+          });
+
+          if (cuenta && cuenta.correo_acceso !== correoNormalizado) {
+            const cuentaExistente = await tx.cuenta_usuario.findFirst({
+              where: {
+                correo_acceso: correoNormalizado,
+                id: { not: cuenta.id },
+              },
+            });
+            if (cuentaExistente) {
+              throw new ConflictException(
+                `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
+              );
+            }
+            await tx.cuenta_usuario.update({
+              where: { id: cuenta.id },
+              data: {
+                correo_acceso: correoNormalizado,
+                fecha_modificacion: new Date(),
+              },
+            });
+          }
+        }
       }
 
       if (Object.keys(personaUpdateData).length > 0) {
