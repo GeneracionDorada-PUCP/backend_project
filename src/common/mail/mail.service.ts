@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { LoggerService } from '../logger/logger.service.js';
 import type { DatosCorreoCredenciales, ResultadoEnvioCorreo } from './mail.types.js';
 
@@ -12,11 +13,62 @@ import type { DatosCorreoCredenciales, ResultadoEnvioCorreo } from './mail.types
 @Injectable()
 export class MailService {
   private ultimoCorreoEnviado: DatosCorreoCredenciales | null = null;
+  private transporter: Transporter | null = null;
+  private transporterInicializado = false;
 
   constructor(
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
   ) {}
+
+  /**
+   * Inicializa o devuelve el transporter de nodemailer si están configuradas las variables SMTP.
+   * Si no están configuradas, opera en modo sandbox seguro.
+   */
+  private obtenerTransporter(): Transporter | null {
+    if (this.transporterInicializado) {
+      return this.transporter;
+    }
+    this.transporterInicializado = true;
+
+    const host = this.configService.get<string>('SMTP_HOST');
+    const user = this.configService.get<string>('SMTP_USER');
+    const rawPass = this.configService.get<string>('SMTP_PASS');
+    const port = Number(this.configService.get<string | number>('SMTP_PORT') ?? 465);
+    const secure = port === 465;
+
+    if (!host || !user || !rawPass) {
+      this.logger.log(
+        '[MailService] Configuración SMTP no detectada; operando en modo sandbox/simulación.',
+      );
+      this.transporter = null;
+      return null;
+    }
+
+    // Limpia espacios en blanco de la clave de aplicación generada por Google
+    const pass = rawPass.replace(/\s+/g, '');
+
+    try {
+      this.transporter = nodemailer.createTransport({
+        host,
+        port,
+        secure,
+        auth: {
+          user: user.trim(),
+          pass,
+        },
+      });
+      this.logger.log(
+        `[MailService] Transporter SMTP inicializado para host=${host}, user=${user.trim()}`,
+      );
+    } catch (err: unknown) {
+      const msj = err instanceof Error ? err.message : String(err);
+      this.logger.error(`[MailService] Error al crear transporter SMTP: ${msj}`);
+      this.transporter = null;
+    }
+
+    return this.transporter;
+  }
 
   /**
    * Obtiene el último correo procesado en memoria (útil para pruebas unitarias)
@@ -100,14 +152,50 @@ export class MailService {
   ): Promise<ResultadoEnvioCorreo> {
     this.ultimoCorreoEnviado = { ...datos };
 
-    this.logger.log(
-      `[MailService] Correo de credenciales preparado para '${datos.destinatario}' ` +
-        `(Rol: ${datos.rol}, Usuario: ${datos.correoAcceso})`,
-    );
+    const transporter = this.obtenerTransporter();
+    const html = this.generarPlantillaCredenciales(datos);
+    const asunto = 'Credenciales de Acceso - Colegio de Educación Secundaria';
+    const remitente =
+      this.configService.get<string>('SMTP_FROM') ??
+      `"Colegio La Generación Dorada" <${this.configService.get<string>('SMTP_USER') ?? 'no-reply@colegio.edu.pe'}>`;
 
-    return {
-      exito: true,
-      mensajeId: `mock-${Date.now()}-${datos.destinatario}`,
-    };
+    if (!transporter) {
+      this.logger.log(
+        `[MailService] [SANDBOX] Correo simulado para '${datos.destinatario}' ` +
+          `(Rol: ${datos.rol}, Usuario: ${datos.correoAcceso})`,
+      );
+      return {
+        exito: true,
+        mensajeId: `sandbox-${Date.now()}-${datos.destinatario}`,
+      };
+    }
+
+    try {
+      const info = await transporter.sendMail({
+        from: remitente,
+        to: datos.destinatario,
+        subject: asunto,
+        html,
+      });
+
+      this.logger.log(
+        `[MailService] Correo enviado exitosamente a '${datos.destinatario}' ` +
+          `(MessageId: ${info.messageId})`,
+      );
+
+      return {
+        exito: true,
+        mensajeId: info.messageId,
+      };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `[MailService] Error al enviar correo a '${datos.destinatario}': ${errorMsg}`,
+      );
+      return {
+        exito: false,
+        error: errorMsg,
+      };
+    }
   }
 }

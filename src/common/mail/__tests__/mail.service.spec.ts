@@ -11,7 +11,10 @@ import { MailService } from '../mail.service.js';
 
 describe('MailService: Envío de correos y plantillas', () => {
   const configService = {
-    get: vi.fn().mockReturnValue('https://colegio.edu.pe'),
+    get: vi.fn().mockImplementation((key: string) => {
+      if (key === 'FRONTEND_URL') return 'https://colegio.edu.pe';
+      return undefined;
+    }),
   } as unknown as ConfigService;
 
   const loggerService = {
@@ -38,7 +41,7 @@ describe('MailService: Envío de correos y plantillas', () => {
     expect(html).toContain('https://colegio.edu.pe/login');
   });
 
-  it('registra el último correo enviado y retorna éxito', async () => {
+  it('opera en modo sandbox cuando no hay SMTP configurado y registra el correo', async () => {
     const servicio = new MailService(configService, loggerService);
 
     const resultado = await servicio.enviarCredencialesIniciales({
@@ -50,6 +53,7 @@ describe('MailService: Envío de correos y plantillas', () => {
     });
 
     expect(resultado.exito).toBe(true);
+    expect(resultado.mensajeId).toContain('sandbox-');
     expect(servicio.obtenerUltimoCorreo()?.destinatario).toBe('apoderado@colegio.edu.pe');
 
     servicio.limpiarUltimoCorreo();
