@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { estado_matricula, Prisma } from '@prisma/client';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 import { LoggerService } from '../../../../common/logger/logger.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
@@ -218,7 +219,7 @@ export class DocentesService {
       // Si la persona ya tenía cuenta de usuario, vincular el rol de docente
       if (personaExistente?.cuenta_usuario) {
         const rolDocente = await tx.rol.findFirst({
-          where: { nombre: 'DOCENTE' },
+          where: { nombre: { equals: Rol.DOCENTE, mode: 'insensitive' } },
         });
         if (rolDocente) {
           await tx.cuenta_rol.upsert({

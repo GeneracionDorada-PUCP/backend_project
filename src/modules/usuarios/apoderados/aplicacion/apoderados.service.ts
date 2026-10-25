@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
   DatosActualizacionApoderado,
@@ -137,7 +138,7 @@ export class ApoderadosService {
       // Si la persona ya tenía cuenta de usuario, vincular el rol de apoderado
       if (personaExistente?.cuenta_usuario) {
         const rolApoderado = await tx.rol.findFirst({
-          where: { nombre: 'APODERADO' },
+          where: { nombre: { equals: Rol.APODERADO, mode: 'insensitive' } },
         });
         if (rolApoderado) {
           await tx.cuenta_rol.upsert({
