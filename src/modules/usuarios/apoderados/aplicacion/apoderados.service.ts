@@ -53,7 +53,28 @@ export class ApoderadosService {
       }
     }
 
-    // 3. Ejecutar creación atómica en transacción
+    // 3. Validar que el correo no esté en uso si se especifica
+    if (dto.correo) {
+      const correoNormalizado = dto.correo.trim().toLowerCase();
+      const cuentaConCorreo = await this.prisma.cuenta_usuario.findFirst({
+        where: { correo_acceso: correoNormalizado },
+      });
+      if (cuentaConCorreo) {
+        throw new ConflictException(
+          `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
+        );
+      }
+      const personaConCorreo = await this.prisma.persona.findFirst({
+        where: { correo: correoNormalizado },
+      });
+      if (personaConCorreo) {
+        throw new ConflictException(
+          `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
+        );
+      }
+    }
+
+    // 4. Ejecutar creación atómica en transacción
     const apoderadoCreado = await this.prisma.$transaction(async (tx) => {
       const persona = await tx.persona.create({
         data: {
@@ -199,22 +220,35 @@ export class ApoderadosService {
         personaUpdateData.correo = correoNormalizado;
 
         if (correoNormalizado) {
+          const personaConCorreo = await tx.persona.findFirst({
+            where: {
+              correo: correoNormalizado,
+              id: { not: apoderadoActual.persona.id },
+            },
+          });
+          if (personaConCorreo) {
+            throw new ConflictException(
+              `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
+            );
+          }
+
           const cuenta = await tx.cuenta_usuario.findUnique({
             where: { persona_id: apoderadoActual.persona.id },
           });
 
+          const cuentaExistente = await tx.cuenta_usuario.findFirst({
+            where: {
+              correo_acceso: correoNormalizado,
+              ...(cuenta ? { id: { not: cuenta.id } } : {}),
+            },
+          });
+          if (cuentaExistente) {
+            throw new ConflictException(
+              `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
+            );
+          }
+
           if (cuenta && cuenta.correo_acceso !== correoNormalizado) {
-            const cuentaExistente = await tx.cuenta_usuario.findFirst({
-              where: {
-                correo_acceso: correoNormalizado,
-                id: { not: cuenta.id },
-              },
-            });
-            if (cuentaExistente) {
-              throw new ConflictException(
-                `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
-              );
-            }
             await tx.cuenta_usuario.update({
               where: { id: cuenta.id },
               data: {
