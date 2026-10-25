@@ -111,8 +111,8 @@ export class MailService {
       '.val { font-family: monospace; font-weight: bold; }' +
       '.alert { background: #fffbeb; border-left: 4px solid #f59e0b; padding: 10px; ' +
       'font-size: 13px; color: #92400e; margin: 16px 0; }' +
-      '.btn { display: inline-block; background: #1e3a8a; color: #ffffff; ' +
-      'padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: bold; }' +
+      '.btn { display: inline-block; background-color: #1e3a8a; color: #ffffff !important; ' +
+      'padding: 12px 26px; border-radius: 6px; text-decoration: none !important; font-weight: bold; }' +
       '</style>' +
       '</head>' +
       '<body>' +
@@ -133,8 +133,15 @@ export class MailService {
       '<strong>Importante:</strong> Esta contraseña es temporal. Al iniciar sesión por primera ' +
       'vez se le solicitará cambiarla obligatoriamente por su clave definitiva.' +
       '</div>' +
-      '<div style="text-align: center; margin-top: 20px;">' +
-      `<a href="${urlPortal}/login" class="btn">Ingresar al Sistema</a>` +
+      '<div style="text-align: center; margin-top: 24px; margin-bottom: 8px;">' +
+      `<a href="${urlPortal}/login" target="_blank" class="btn" ` +
+      'style="display: inline-block; background-color: #1e3a8a; color: #ffffff !important; ' +
+      'padding: 12px 26px; border-radius: 6px; text-decoration: none !important; ' +
+      'font-weight: bold; font-family: sans-serif; font-size: 15px;">' +
+      '<span style="color: #ffffff !important; text-decoration: none !important; font-weight: bold;">' +
+      'Ingresar al Sistema' +
+      '</span>' +
+      '</a>' +
       '</div>' +
       '</div>' +
       '</body>' +
