@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { PersonasService } from '../aplicacion/personas.service.js';
 import { PersonaEntity } from '../dominio/persona.entity.js';
@@ -42,5 +42,18 @@ export class PersonasController {
   })
   async listarPersonas(@Query() filtro: FilterPersonaDto): Promise<PersonaEntity[]> {
     return await this.personasService.listarPersonas(filtro);
+  }
+
+  @Get('/dni/:dni')
+  @ApiOperation({
+    summary: 'Buscar persona registrada por DNI exacto',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Persona encontrada o null si no existe',
+    type: PersonaEntity,
+  })
+  async buscarPorDni(@Param('dni') dni: string): Promise<PersonaEntity | null> {
+    return await this.personasService.buscarPorDni(dni);
   }
 }

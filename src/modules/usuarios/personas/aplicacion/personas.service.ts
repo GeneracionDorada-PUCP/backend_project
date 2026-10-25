@@ -245,4 +245,49 @@ export class PersonasService {
 
     return registros.map((registro) => this.mapearEntidad(registro));
   }
+
+  /**
+   * Busca una persona por su DNI exacto
+   * @param dni DNI de 8 dígitos de la persona
+   */
+  async buscarPorDni(dni: string): Promise<PersonaEntity | null> {
+    const registro = await this.prisma.persona.findFirst({
+      where: { dni: dni.trim(), fecha_eliminacion: null },
+      select: {
+        id: true,
+        nombres: true,
+        apellido_paterno: true,
+        apellido_materno: true,
+        dni: true,
+        correo: true,
+        telefono: true,
+        docente: {
+          select: {
+            id: true,
+            codigo_docente: true,
+            activo: true,
+          },
+        },
+        estudiante: {
+          select: {
+            id: true,
+            codigo_estudiante: true,
+            fecha_eliminacion: true,
+          },
+          orderBy: { fecha_creacion: 'asc' },
+          take: 1,
+        },
+        apoderado: {
+          select: {
+            id: true,
+          },
+          orderBy: { fecha_creacion: 'asc' },
+          take: 1,
+        },
+      },
+    });
+
+    if (!registro) return null;
+    return this.mapearEntidad(registro);
+  }
 }
