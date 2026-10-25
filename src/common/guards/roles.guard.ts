@@ -38,6 +38,12 @@ export class RolesGuard implements CanActivate {
       );
     }
 
+    if (user.debeCambiarPassword) {
+      throw new ForbiddenException(
+        'Debe cambiar su contraseña temporal antes de continuar',
+      );
+    }
+
     // Verifica si el usuario tiene al menos uno de los roles requeridos
     const tieneRol = requiredRoles.some((rol) => user.roles.includes(rol));
 

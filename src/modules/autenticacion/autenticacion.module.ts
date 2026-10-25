@@ -8,11 +8,14 @@ import { JwtStrategy } from './infraestructura/jwt.strategy.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
 
+import { MailModule } from '../../common/mail/mail.module.js';
+
 /**
  * @description Módulo transversal de autenticación (login con JWT, protección de endpoints y RBAC)
  */
 @Module({
   imports: [
+    MailModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       inject: [ConfigService],

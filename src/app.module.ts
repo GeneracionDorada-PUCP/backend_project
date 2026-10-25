@@ -7,6 +7,7 @@ import { LoggerService } from './common/logger/logger.service.js';
 import { HttpExceptionFilter } from './common/filtros/http-exception.filter.js';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { MailModule } from './common/mail/mail.module.js';
 import { AcademicoModule } from './modules/academico/academico.module.js';
 import { AsistenciaModule } from './modules/asistencia/asistencia.module.js';
 import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
@@ -23,6 +24,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validarEntorno }),
     PrismaModule,
+    MailModule,
     AcademicoModule,
     AsistenciaModule,
     AuditoriaModule,

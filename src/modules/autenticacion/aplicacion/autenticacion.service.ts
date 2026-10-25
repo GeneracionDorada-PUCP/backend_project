@@ -8,12 +8,14 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { estado_cuenta } from '@prisma/client';
+import { Prisma, estado_cuenta } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { MailService } from '../../../common/mail/mail.service.js';
 import { PrismaCuentaUsuarioWithRelations } from '../dominio/entities/cuenta-usuario.entity.js';
 import {
   CredencialesApoderadoResponse,
+  CredencialesPersonaResponse,
   JwtPayload,
   LoginResponse,
   UsuarioAutenticado,
@@ -24,7 +26,7 @@ import {
   MINUTOS_BLOQUEO,
 } from '../autenticacion.constants.js';
 import { GenerarCredencialesApoderadoDto } from '../api/dto/generar-credenciales-apoderado.dto.js';
-import { Rol } from '../../../common/constants/roles.constants.js';
+import { Rol, type RolTipo } from '../../../common/constants/roles.constants.js';
 
 /** Mensaje genérico: no revela si falló el correo o la contraseña */
 const MENSAJE_CREDENCIALES = 'Credenciales incorrectas';
@@ -34,11 +36,19 @@ type CuentaConRelaciones = PrismaCuentaUsuarioWithRelations & {
   cuenta_rol: NonNullable<PrismaCuentaUsuarioWithRelations['cuenta_rol']>;
 };
 
+/**
+ * @fileoverview Servicio de aplicación para autenticación, gestión de sesiones y credenciales.
+ * @author Claudia Fernanda Chauca Polanco / Generación Dorada
+ * @date 25/10/2026
+ * @description Modela la validación de contraseñas, emisión de JWT y generación
+ * de cuentas temporales.
+ */
 @Injectable()
 export class AutenticacionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly mailService: MailService,
   ) {}
 
   /**
@@ -94,7 +104,10 @@ export class AutenticacionService {
       return null;
     }
 
-    if (cuenta.estado !== estado_cuenta.ACTIVA) {
+    if (
+      cuenta.estado !== estado_cuenta.ACTIVA &&
+      cuenta.estado !== estado_cuenta.PENDIENTE
+    ) {
       throw new UnauthorizedException(
         'La cuenta no se encuentra habilitada para iniciar sesión',
       );
@@ -106,7 +119,8 @@ export class AutenticacionService {
         (cuenta.bloqueado_hasta.getTime() - ahora.getTime()) / 60000,
       );
       throw new UnauthorizedException(
-        `Cuenta bloqueada temporalmente por intentos fallidos. Intente nuevamente en ${minutosRestantes} minuto(s)`,
+        'Cuenta bloqueada temporalmente por intentos fallidos. ' +
+          `Intente nuevamente en ${minutosRestantes} minuto(s)`,
       );
     }
 
@@ -168,6 +182,8 @@ export class AutenticacionService {
       roles,
     };
 
+    const debeCambiarPassword = cuenta.estado === estado_cuenta.PENDIENTE;
+
     return {
       access_token: this.jwtService.sign(payload),
       usuario: {
@@ -177,7 +193,9 @@ export class AutenticacionService {
         apellidoMaterno: cuenta.persona.apellido_materno,
         correo: cuenta.correo_acceso,
         roles,
+        debeCambiarPassword,
       },
+      debeCambiarPassword,
     };
   }
 
@@ -201,7 +219,10 @@ export class AutenticacionService {
       throw new UnauthorizedException('Cuenta no encontrada');
     }
 
-    if (cuenta.estado !== estado_cuenta.ACTIVA) {
+    if (
+      cuenta.estado !== estado_cuenta.ACTIVA &&
+      cuenta.estado !== estado_cuenta.PENDIENTE
+    ) {
       throw new UnauthorizedException(
         'La cuenta no se encuentra habilitada para acceder',
       );
@@ -231,21 +252,185 @@ export class AutenticacionService {
       apellidoMaterno: cuenta.persona.apellido_materno,
       correo: cuenta.correo_acceso,
       roles,
+      debeCambiarPassword: cuenta.estado === estado_cuenta.PENDIENTE,
+    };
+  }
+
+  /**
+   * Permite a un usuario con credenciales temporales establecer su contraseña definitiva
+   * y activa su cuenta de acceso.
+   * @param usuarioId Identificador UUID de la cuenta de usuario
+   * @param nuevaContrasena Nueva contraseña definida por el usuario
+   * @returns Objeto con mensaje descriptivo del resultado
+   */
+  async cambiarPasswordInicial(
+    usuarioId: string,
+    nuevaContrasena: string,
+  ): Promise<{ mensaje: string }> {
+    const cuenta = await this.prisma.cuenta_usuario.findUnique({
+      where: { id: usuarioId },
+    });
+
+    if (!cuenta) {
+      throw new NotFoundException('Cuenta no encontrada');
+    }
+
+    if (
+      cuenta.estado !== estado_cuenta.PENDIENTE &&
+      cuenta.estado !== estado_cuenta.ACTIVA
+    ) {
+      throw new UnauthorizedException(
+        'La cuenta no se encuentra habilitada para cambiar contraseña',
+      );
+    }
+
+    const esMisma = await bcrypt.compare(
+      nuevaContrasena,
+      cuenta.contrasena_hash,
+    );
+    if (esMisma) {
+      throw new BadRequestException(
+        'La nueva contraseña debe ser diferente a la contraseña temporal asignada',
+      );
+    }
+
+    const nuevoHash = await bcrypt.hash(nuevaContrasena, BCRYPT_ROUNDS);
+
+    await this.prisma.cuenta_usuario.update({
+      where: { id: usuarioId },
+      data: {
+        contrasena_hash: nuevoHash,
+        estado: estado_cuenta.ACTIVA,
+        intentos_fallidos: 0,
+        bloqueado_hasta: null,
+        fecha_modificacion: new Date(),
+      },
+    });
+
+    return {
+      mensaje: 'Contraseña actualizada exitosamente. Cuenta activada.',
+    };
+  }
+
+  /**
+   * Genera credenciales temporales de acceso para una persona y le envía correo institucional
+   * @param datos Objeto con los datos de la persona, correo y rol asignado
+   * @param txClient Cliente transaccional opcional de Prisma
+   * @returns Datos de la cuenta creada con la contraseña temporal
+   */
+  async generarCredencialesPersona(
+    datos: {
+      personaId: string;
+      correoAcceso: string;
+      rolNombre: RolTipo;
+      nombresPersona?: string;
+    },
+    txClient?: Prisma.TransactionClient,
+  ): Promise<CredencialesPersonaResponse> {
+    const db = txClient ?? this.prisma;
+    const correoNormalizado = datos.correoAcceso.trim().toLowerCase();
+
+    // 1. Validar que la persona exista
+    const persona = await db.persona.findUnique({
+      where: { id: datos.personaId },
+    });
+    if (!persona) {
+      throw new NotFoundException('Persona no encontrada');
+    }
+
+    // 2. Verificar que no exista ya una cuenta_usuario para esa persona
+    const cuentaExistente = await db.cuenta_usuario.findUnique({
+      where: { persona_id: datos.personaId },
+    });
+    if (cuentaExistente) {
+      throw new ConflictException(
+        'La persona ya tiene una cuenta de acceso registrada',
+      );
+    }
+
+    // 3. Verificar que el correoAcceso no esté en uso
+    const correoExistente = await db.cuenta_usuario.findUnique({
+      where: { correo_acceso: correoNormalizado },
+    });
+    if (correoExistente) {
+      throw new ConflictException(
+        'El correo de acceso ya está registrado en el sistema',
+      );
+    }
+
+    // 4. Buscar el rol solicitado en la tabla rol
+    const rol = await db.rol.findFirst({
+      where: { nombre: datos.rolNombre },
+    });
+    if (!rol) {
+      throw new InternalServerErrorException(
+        `Rol '${datos.rolNombre}' no configurado en el sistema`,
+      );
+    }
+
+    // 5. Generar contraseña temporal aleatoria segura (12 caracteres)
+    const contrasenaTemporal = this.generateRandomPassword(12);
+
+    // 6. Hashear contraseña con bcrypt (10 rounds)
+    const contrasenaHash = await bcrypt.hash(contrasenaTemporal, BCRYPT_ROUNDS);
+
+    // 7. Operación en BD (usa txClient si existe o abre una transacción)
+    const ejecutarEscritura = async (tx: Prisma.TransactionClient) => {
+      const cuenta = await tx.cuenta_usuario.create({
+        data: {
+          persona_id: datos.personaId,
+          correo_acceso: correoNormalizado,
+          contrasena_hash: contrasenaHash,
+          estado: estado_cuenta.PENDIENTE,
+          correo_confirmado: true,
+        },
+      });
+
+      await tx.cuenta_rol.create({
+        data: {
+          cuenta_usuario_id: cuenta.id,
+          rol_id: rol.id,
+        },
+      });
+
+      return cuenta;
+    };
+
+    const cuentaCreada = txClient
+      ? await ejecutarEscritura(txClient)
+      : await this.prisma.$transaction(ejecutarEscritura);
+
+    // 8. Enviar correo de bienvenida con credenciales de acceso inicial
+    const nombreCompleto =
+      datos.nombresPersona ??
+      `${persona.nombres} ${persona.apellido_paterno}`;
+
+    await this.mailService.enviarCredencialesIniciales({
+      destinatario: correoNormalizado,
+      nombrePersona: nombreCompleto,
+      correoAcceso: correoNormalizado,
+      contrasenaTemporal,
+      rol: datos.rolNombre,
+    });
+
+    return {
+      correoAcceso: correoNormalizado,
+      contrasenaTemporal,
+      cuentaUsuarioId: cuentaCreada.id,
     };
   }
 
   /**
    * Genera credenciales de acceso para un apoderado registrado (TR-H10).
-   * Crea una cuenta_usuario con estado ACTIVA, hashea la contraseña con bcrypt (10 rounds)
-   * y asigna el rol Apoderado en cuenta_rol de forma atómica.
+   * Crea una cuenta_usuario con estado PENDIENTE, hashea la contraseña con bcrypt (10 rounds),
+   * asigna el rol Apoderado en cuenta_rol y envía correo de bienvenida.
    * Retorna la contraseña temporal en texto plano UNA SOLA VEZ.
+   * @param dto Objeto de transferencia con el ID de la persona y correo de acceso
+   * @returns Datos de la cuenta y contraseña temporal
    */
   async generarCredencialesApoderado(
     dto: GenerarCredencialesApoderadoDto,
   ): Promise<CredencialesApoderadoResponse> {
-    const correoNormalizado = dto.correoAcceso.trim().toLowerCase();
-
-    // a) Verificar que la persona existe
     const persona = await this.prisma.persona.findUnique({
       where: { id: dto.personaId },
     });
@@ -253,7 +438,6 @@ export class AutenticacionService {
       throw new NotFoundException('Persona no encontrada');
     }
 
-    // b) Verificar que la persona es apoderado
     const apoderado = await this.prisma.apoderado.findFirst({
       where: {
         persona_id: dto.personaId,
@@ -266,65 +450,11 @@ export class AutenticacionService {
       );
     }
 
-    // c) Verificar que no exista ya una cuenta_usuario para esa persona
-    const cuentaExistente = await this.prisma.cuenta_usuario.findUnique({
-      where: { persona_id: dto.personaId },
+    return this.generarCredencialesPersona({
+      personaId: dto.personaId,
+      correoAcceso: dto.correoAcceso,
+      rolNombre: Rol.APODERADO,
+      nombresPersona: `${persona.nombres} ${persona.apellido_paterno}`,
     });
-    if (cuentaExistente) {
-      throw new ConflictException('La persona ya tiene una cuenta de acceso');
-    }
-
-    // d) Verificar que el correoAcceso no esté en uso
-    const correoExistente = await this.prisma.cuenta_usuario.findUnique({
-      where: { correo_acceso: correoNormalizado },
-    });
-    if (correoExistente) {
-      throw new ConflictException(
-        'El correo ya está registrado en el sistema',
-      );
-    }
-
-    // e) Generar contraseña temporal aleatoria segura (12 caracteres)
-    const contrasenaTemporal = this.generateRandomPassword(12);
-
-    // f) Hash de contraseña con bcrypt (10 rounds)
-    const contrasenaHash = await bcrypt.hash(contrasenaTemporal, BCRYPT_ROUNDS);
-
-    // g) Buscar el rol 'Apoderado' en tabla rol
-    const rolApoderado = await this.prisma.rol.findFirst({
-      where: { nombre: Rol.APODERADO },
-    });
-    if (!rolApoderado) {
-      throw new InternalServerErrorException('Rol Apoderado no configurado');
-    }
-
-    // h) Operación atómica en BD con $transaction
-    const cuentaCreada = await this.prisma.$transaction(async (tx) => {
-      const cuenta = await tx.cuenta_usuario.create({
-        data: {
-          persona_id: dto.personaId,
-          correo_acceso: correoNormalizado,
-          contrasena_hash: contrasenaHash,
-          estado: estado_cuenta.ACTIVA,
-          correo_confirmado: true,
-        },
-      });
-
-      await tx.cuenta_rol.create({
-        data: {
-          cuenta_usuario_id: cuenta.id,
-          rol_id: rolApoderado.id,
-        },
-      });
-
-      return cuenta;
-    });
-
-    // i) Retornar resultado (la contraseña temporal solo se retorna en esta llamada)
-    return {
-      correoAcceso: correoNormalizado,
-      contrasenaTemporal,
-      cuentaUsuarioId: cuentaCreada.id,
-    };
   }
 }

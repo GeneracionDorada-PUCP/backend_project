@@ -55,7 +55,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Cuenta no encontrada o token inválido');
     }
 
-    if (cuenta.estado !== estado_cuenta.ACTIVA) {
+    if (
+      cuenta.estado !== estado_cuenta.ACTIVA &&
+      cuenta.estado !== estado_cuenta.PENDIENTE
+    ) {
       throw new UnauthorizedException(
         'La cuenta no se encuentra habilitada para acceder',
       );
@@ -85,6 +88,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       nombres: cuenta.persona.nombres,
       apellidoPaterno: cuenta.persona.apellido_paterno,
       apellidoMaterno: cuenta.persona.apellido_materno,
+      debeCambiarPassword: cuenta.estado === estado_cuenta.PENDIENTE,
     };
   }
 }
