@@ -30,6 +30,11 @@ const DOCENTE_INCLUDE_RELACIONES = {
   },
 } as const satisfies Prisma.docenteInclude;
 
+interface CacheEntry<T> {
+  data: T;
+  expiraEn: number;
+}
+
 /**
  * @author Claudia Fernanda Chauca Polanco / Generación Dorada
  * @date 07/10/2026
@@ -37,10 +42,22 @@ const DOCENTE_INCLUDE_RELACIONES = {
  */
 @Injectable()
 export class DocentesService {
+  private readonly asignacionesCache = new Map<string, CacheEntry<DocenteAsignacionEntity[]>>();
+  private readonly asignacionDetalleCache = new Map<string, CacheEntry<DocenteAsignacionEntity>>();
+  private readonly CACHE_TTL_MS = 60_000; // 60 segundos de caché en memoria para asignaciones
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
   ) {}
+
+  /**
+   * Invalida la memoria caché de asignaciones docentes y sus detalles
+   */
+  invalidarCacheAsignaciones(): void {
+    this.asignacionesCache.clear();
+    this.asignacionDetalleCache.clear();
+  }
 
   /**
    * Valida la existencia y vigencia de una lista de componentes curriculares
@@ -370,6 +387,7 @@ export class DocentesService {
       }
     });
 
+    this.invalidarCacheAsignaciones();
     this.logger.log(`Docente con ID '${id}' actualizado exitosamente`);
     return this.findOne(id);
   }
@@ -388,6 +406,7 @@ export class DocentesService {
       data: { activo: false },
     });
 
+    this.invalidarCacheAsignaciones();
     this.logger.log(`Docente con ID '${id}' desactivado exitosamente (activo = false)`);
 
     return {
@@ -426,19 +445,13 @@ export class DocentesService {
   }
 
   /**
-   * Consulta la carga lectiva / asignación de cursos de un docente
-   * @param id Identificador único del docente (UUID)
-   * @param dto Filtros opcionales por año escolar y/o periodo académico
-   * @returns Lista de cursos asignados al docente
-   * @throws {NotFoundException} Si el docente no existe
+   * Ejecuta la consulta de asignaciones optimizada usando solo las relaciones que consume la aplicación,
+   * omitiendo bloques horarios y franjas horarias no empleadas.
    */
-  async findAsignaciones(
+  private async ejecutarConsultaAsignaciones(
     id: string,
     dto: FiltroAsignacionesDocente,
   ): Promise<DocenteAsignacionEntity[]> {
-    // Validar previamente que el docente exista
-    await this.findOne(id);
-
     const whereClause: Prisma.asignacion_cursoWhereInput = {
       docente_id: id,
     };
@@ -490,11 +503,6 @@ export class DocentesService {
             },
           },
         },
-        bloque_horario: {
-          include: {
-            franja_horaria: true,
-          },
-        },
       },
       orderBy: [
         {
@@ -515,6 +523,35 @@ export class DocentesService {
   }
 
   /**
+   * Consulta la carga lectiva / asignación de cursos de un docente
+   * @param id Identificador único del docente (UUID)
+   * @param dto Filtros opcionales por año escolar y/o periodo académico
+   * @returns Lista de cursos asignados al docente
+   * @throws {NotFoundException} Si el docente no existe
+   */
+  async findAsignaciones(
+    id: string,
+    dto: FiltroAsignacionesDocente,
+  ): Promise<DocenteAsignacionEntity[]> {
+    const clave = `docente:${id}:${dto.anioEscolarId ?? ''}:${dto.periodoAcademicoId ?? ''}`;
+    const enCache = this.asignacionesCache.get(clave);
+    if (enCache && enCache.expiraEn > Date.now()) {
+      return enCache.data;
+    }
+
+    // Validar previamente que el docente exista
+    await this.findOne(id);
+
+    const asignaciones = await this.ejecutarConsultaAsignaciones(id, dto);
+    this.asignacionesCache.set(clave, {
+      data: asignaciones,
+      expiraEn: Date.now() + this.CACHE_TTL_MS,
+    });
+
+    return asignaciones;
+  }
+
+  /**
    * Consulta las asignaciones de cursos del docente autenticado según su cuenta de usuario
    * @param cuentaUsuarioId Identificador único (UUID) de la cuenta de usuario en sesión
    * @param dto Filtros opcionales por año escolar y/o periodo académico
@@ -525,6 +562,14 @@ export class DocentesService {
     cuentaUsuarioId: string,
     dto: FiltroAsignacionesDocente,
   ): Promise<DocenteAsignacionEntity[]> {
+    const anio = dto.anioEscolarId ?? '';
+    const periodo = dto.periodoAcademicoId ?? '';
+    const clave = `mis:${cuentaUsuarioId}:${anio}:${periodo}`;
+    const enCache = this.asignacionesCache.get(clave);
+    if (enCache && enCache.expiraEn > Date.now()) {
+      return enCache.data;
+    }
+
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
       where: { id: cuentaUsuarioId },
       include: {
@@ -543,7 +588,13 @@ export class DocentesService {
       );
     }
 
-    return await this.findAsignaciones(docente.id, dto);
+    const asignaciones = await this.ejecutarConsultaAsignaciones(docente.id, dto);
+    this.asignacionesCache.set(clave, {
+      data: asignaciones,
+      expiraEn: Date.now() + this.CACHE_TTL_MS,
+    });
+
+    return asignaciones;
   }
 
   /**
@@ -557,6 +608,12 @@ export class DocentesService {
     cuentaUsuarioId: string,
     asignacionId: string,
   ): Promise<DocenteAsignacionEntity> {
+    const clave = `detalle:${cuentaUsuarioId}:${asignacionId}`;
+    const enCache = this.asignacionDetalleCache.get(clave);
+    if (enCache && enCache.expiraEn > Date.now()) {
+      return enCache.data;
+    }
+
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
       where: { id: cuentaUsuarioId },
       include: {
@@ -608,11 +665,6 @@ export class DocentesService {
             },
           },
         },
-        bloque_horario: {
-          include: {
-            franja_horaria: true,
-          },
-        },
       },
     });
 
@@ -622,6 +674,12 @@ export class DocentesService {
       );
     }
 
-    return DocenteAsignacionEntity.fromPrisma(record);
+    const resultado = DocenteAsignacionEntity.fromPrisma(record);
+    this.asignacionDetalleCache.set(clave, {
+      data: resultado,
+      expiraEn: Date.now() + this.CACHE_TTL_MS,
+    });
+
+    return resultado;
   }
 }

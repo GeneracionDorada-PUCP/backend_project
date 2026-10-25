@@ -8,9 +8,94 @@ import { estado_entregable, estado_evidencia, tipo_registro } from '@prisma/clie
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { GuardarCalificacionesDto } from '../api/dto/guardar-calificaciones.dto.js';
 
+interface CacheEntry<T> {
+  data: T;
+  expiraEn: number;
+}
+
+export interface CalificacionEntregableResumen {
+  id: string;
+  titulo: string;
+  descripcion: string | null;
+  fechaLimite: Date | null;
+  peso: number;
+  asignacionCursoId: string;
+  componente: string;
+  seccionId: string;
+  seccion: string;
+  anioEscolarId: string;
+  anio: number;
+  total: number;
+  registrados: number;
+}
+
+export interface EstudianteCalificacionDetalle {
+  matriculaId: string;
+  codigo: string;
+  nombre: string;
+  nota: number | null;
+  nivel: string | null;
+  estado: estado_evidencia;
+}
+
+export interface ConfiguracionEvaluacionDetalle {
+  tipoRegistro: tipo_registro;
+  minimo: number | null;
+  maximo: number | null;
+  niveles: string[];
+}
+
+export interface DetalleCalificacionesRespuesta {
+  entregable: {
+    id: string;
+    titulo: string;
+    fechaLimite: Date | null;
+    peso: number;
+    competencia: string | null;
+  };
+  curso: string;
+  seccion: string;
+  anio: number;
+  configuracion: ConfiguracionEvaluacionDetalle | null;
+  estudiantes: EstudianteCalificacionDetalle[];
+}
+
+export interface GuardarCalificacionesRespuesta {
+  mensaje: string;
+  guardados: number;
+}
+
+/**
+ * @fileoverview Servicio de aplicación para la gestión y registro de calificaciones de entregables.
+ * @author Claudia Fernanda Chauca Polanco / Generación Dorada
+ * @date 02/10/2026
+ * @description Modela la consulta de entregables hoja, consolidación de nóminas y persistencia de notas.
+ */
 @Injectable()
 export class CalificacionesService {
+  private readonly detalleCache = new Map<
+    string,
+    CacheEntry<DetalleCalificacionesRespuesta>
+  >();
+  private readonly CACHE_TTL_MS = 60_000; // 60 segundos de caché en memoria
+
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Invalida la memoria caché del detalle de calificaciones
+   * @param entregableId Identificador UUID opcional del entregable a invalidar
+   */
+  invalidarCache(entregableId?: string): void {
+    if (entregableId) {
+      for (const clave of this.detalleCache.keys()) {
+        if (clave.endsWith(`:${entregableId}`)) {
+          this.detalleCache.delete(clave);
+        }
+      }
+    } else {
+      this.detalleCache.clear();
+    }
+  }
 
   private async docenteId(cuentaUsuarioId: string): Promise<string> {
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
@@ -30,7 +115,12 @@ export class CalificacionesService {
     return docente.id;
   }
 
-  async listar(cuentaId: string) {
+  /**
+   * Lista los entregables hoja asignados al docente con avance de calificaciones
+   * @param cuentaId Identificador UUID de la cuenta de usuario docente
+   * @returns Lista de entregables y métricas de avance de registro
+   */
+  async listar(cuentaId: string): Promise<CalificacionEntregableResumen[]> {
     const docenteId = await this.docenteId(cuentaId);
     const cursos = await this.prisma.asignacion_curso.findMany({
       where: { docente_id: docenteId },
@@ -58,7 +148,9 @@ export class CalificacionesService {
             asignacionCursoId: curso.id,
             componente: curso.docente_componente.componente_curricular.nombre,
             seccionId: curso.horario.seccion_grado_anio.id,
-            seccion: `${curso.horario.seccion_grado_anio.grado.nombre} ${curso.horario.seccion_grado_anio.nombre}`,
+            seccion:
+              `${curso.horario.seccion_grado_anio.grado.nombre} ` +
+              `${curso.horario.seccion_grado_anio.nombre}`,
             anioEscolarId: curso.horario.seccion_grado_anio.anio_escolar_id,
             anio: curso.horario.seccion_grado_anio.anio_escolar.anio,
             total: await this.prisma.matricula.count({
@@ -74,15 +166,36 @@ export class CalificacionesService {
     );
   }
 
-  async obtener(entregableId: string, cuentaId: string) {
-    return this.obtenerDetalle(entregableId, cuentaId, 'consulta');
+  /**
+   * Obtiene la nómina y resultados de un entregable con soporte de caché
+   * @param entregableId Identificador UUID del entregable hoja
+   * @param cuentaId Identificador UUID de la cuenta de usuario docente
+   * @returns Detalle pedagógico, configuración de evaluación y nómina de estudiantes
+   */
+  async obtener(
+    entregableId: string,
+    cuentaId: string,
+  ): Promise<DetalleCalificacionesRespuesta> {
+    const clave = `${cuentaId}:${entregableId}`;
+    const enCache = this.detalleCache.get(clave);
+    if (enCache && enCache.expiraEn > Date.now()) {
+      return enCache.data;
+    }
+
+    const resultado = await this.obtenerDetalle(entregableId, cuentaId, 'consulta');
+    this.detalleCache.set(clave, {
+      data: resultado,
+      expiraEn: Date.now() + this.CACHE_TTL_MS,
+    });
+
+    return resultado;
   }
 
   private async obtenerDetalle(
     entregableId: string,
     cuentaId: string,
     operacion: 'consulta' | 'registro',
-  ) {
+  ): Promise<DetalleCalificacionesRespuesta> {
     const docenteId = await this.docenteId(cuentaId);
     const entregable = await this.prisma.entregable.findFirst({
       where: { id: entregableId, fecha_eliminacion: null },
@@ -98,7 +211,9 @@ export class CalificacionesService {
                     anio_escolar: {
                       include: {
                         configuracion_evaluacion: {
-                          include: { equivalencia_nivel_logro: { include: { nivel_logro: true } } },
+                          include: {
+                            equivalencia_nivel_logro: { include: { nivel_logro: true } },
+                          },
                         },
                       },
                     },
@@ -127,7 +242,8 @@ export class CalificacionesService {
     // Los cerrados se pueden consultar, pero solo los habilitados admiten cambios de notas.
     if (operacion === 'registro' && entregable.estado !== estado_entregable.HABILITADO) {
       throw new BadRequestException(
-        `No se pueden registrar, modificar ni eliminar notas en un entregable en estado ${entregable.estado}. Debe estar HABILITADO`,
+        `No se pueden registrar, modificar ni eliminar notas en un entregable en estado ` +
+          `${entregable.estado}. Debe estar HABILITADO`,
       );
     }
     if (entregable.other_entregable.length > 0) {
@@ -149,8 +265,9 @@ export class CalificacionesService {
             orderBy: { orden: 'asc' },
             select: { nombre: true },
           })
-        : (configuracion?.equivalencia_nivel_logro.map((e) => ({ nombre: e.nivel_logro.nombre })) ??
-          []);
+        : (configuracion?.equivalencia_nivel_logro.map((e) => ({
+            nombre: e.nivel_logro.nombre,
+          })) ?? []);
     return {
       entregable: {
         id: entregable.id,
@@ -176,7 +293,9 @@ export class CalificacionesService {
         return {
           matriculaId: matricula.id,
           codigo: matricula.estudiante.codigo_estudiante,
-          nombre: `${matricula.estudiante.persona.apellido_paterno}, ${matricula.estudiante.persona.nombres}`,
+          nombre:
+            `${matricula.estudiante.persona.apellido_paterno}, ` +
+            `${matricula.estudiante.persona.nombres}`,
           nota: evidencia?.nota_original == null ? null : Number(evidencia.nota_original),
           nivel,
           estado: evidencia?.estado ?? estado_evidencia.PENDIENTE,
@@ -185,7 +304,18 @@ export class CalificacionesService {
     };
   }
 
-  async guardar(entregableId: string, cuentaId: string, dto: GuardarCalificacionesDto) {
+  /**
+   * Guarda o elimina calificaciones de los estudiantes en un entregable habilitado
+   * @param entregableId Identificador UUID del entregable hoja
+   * @param cuentaId Identificador UUID de la cuenta de usuario docente
+   * @param dto Objeto con resultados a registrar y matrículas a eliminar
+   * @returns Resumen con mensaje y cantidad de registros procesados
+   */
+  async guardar(
+    entregableId: string,
+    cuentaId: string,
+    dto: GuardarCalificacionesDto,
+  ): Promise<GuardarCalificacionesRespuesta> {
     const detalle = await this.obtenerDetalle(entregableId, cuentaId, 'registro');
     const configuracion = detalle.configuracion;
     if (!configuracion) {
@@ -233,7 +363,8 @@ export class CalificacionesService {
           resultado.nota > (configuracion.maximo ?? 20)
         ) {
           errores.push(
-            `${estudiante.nombre}: la nota debe estar entre ${configuracion.minimo ?? 0} y ${configuracion.maximo ?? 20}`,
+            `${estudiante.nombre}: la nota debe estar entre ${configuracion.minimo ?? 0} y ` +
+              `${configuracion.maximo ?? 20}`,
           );
           continue;
         }
@@ -241,7 +372,8 @@ export class CalificacionesService {
       } else {
         if (!resultado.nivel || !configuracion.niveles.includes(resultado.nivel)) {
           errores.push(
-            `${estudiante.nombre}: seleccione un nivel válido (${configuracion.niveles.join(', ')})`,
+            `${estudiante.nombre}: seleccione un nivel válido ` +
+              `(${configuracion.niveles.join(', ')})`,
           );
           continue;
         }
@@ -292,8 +424,13 @@ export class CalificacionesService {
         });
       }
     });
+
+    this.invalidarCache(entregableId);
+
     return {
-      mensaje: `${registros.length} resultado(s) guardado(s), ${eliminaciones.length} eliminado(s) correctamente`,
+      mensaje:
+        `${registros.length} resultado(s) guardado(s), ` +
+        `${eliminaciones.length} eliminado(s) correctamente`,
       guardados: registros.length,
     };
   }
