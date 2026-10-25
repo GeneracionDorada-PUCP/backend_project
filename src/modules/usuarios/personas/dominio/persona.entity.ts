@@ -67,4 +67,10 @@ export class PersonaEntity {
     nullable: true,
   })
   apoderado: InformacionApoderado | null;
+
+  @ApiProperty({
+    description: 'Indica si la persona ya posee cuenta de usuario en el sistema',
+    required: false,
+  })
+  tiene_cuenta?: boolean;
 }

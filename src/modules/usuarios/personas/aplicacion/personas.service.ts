@@ -25,6 +25,9 @@ interface RegistroPersonaConsulta {
   apoderado: {
     id: string;
   }[];
+  cuenta_usuario?: {
+    id: string;
+  } | null;
 }
 
 /**
@@ -174,6 +177,7 @@ export class PersonasService {
       docente: registro.docente,
       estudiante,
       apoderado,
+      tiene_cuenta: Boolean(registro.cuenta_usuario),
     };
   }
 
@@ -235,6 +239,11 @@ export class PersonasService {
           orderBy: { fecha_creacion: 'asc' },
           take: 1,
         },
+        cuenta_usuario: {
+          select: {
+            id: true,
+          },
+        },
       },
       orderBy: [
         { apellido_paterno: 'asc' },
@@ -283,6 +292,11 @@ export class PersonasService {
           },
           orderBy: { fecha_creacion: 'asc' },
           take: 1,
+        },
+        cuenta_usuario: {
+          select: {
+            id: true,
+          },
         },
       },
     });
