@@ -23,6 +23,7 @@ import { CreateEntregableDto } from './dto/create-entregable.dto.js';
 import { UpdateEntregableDto } from './dto/update-entregable.dto.js';
 import { ReponderarEntregablesDto } from './dto/reponderar-entregables.dto.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
+import { CompetenciaEntity } from '../../../estructura-escolar/competencias/dominio/competencia.entity.js';
 import { ResumenPonderacionEntity } from '../dominio/resumen-ponderacion.entity.js';
 import { estado_entregable } from '../dominio/entregable.types.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
@@ -162,6 +163,32 @@ export class EntregablesController {
     @Param('asignacionCursoId', ParseUUIDPipe) asignacionCursoId: string,
   ): Promise<EntregableEntity[]> {
     return await this.entregableService.findByAsignacionCurso(asignacionCursoId);
+  }
+
+  @Get('asignacion/:asignacionCursoId/competencias')
+  @ApiOperation({
+    summary: 'Listar competencias curriculares correspondientes a la asignación de curso',
+    description:
+      'Retorna la lista de competencias del área curricular del componente correspondiente a la asignación de curso.',
+  })
+  @ApiParam({
+    name: 'asignacionCursoId',
+    description: 'ID de la asignación de curso (UUID)',
+    example: '123e4567-e89b-12d3-a456-426614174000',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lista de competencias del área curricular obtenida exitosamente',
+    type: [CompetenciaEntity],
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Asignación de curso no encontrada',
+  })
+  async listarCompetenciasPorAsignacion(
+    @Param('asignacionCursoId', ParseUUIDPipe) asignacionCursoId: string,
+  ): Promise<CompetenciaEntity[]> {
+    return await this.entregableService.listarCompetenciasPorAsignacion(asignacionCursoId);
   }
 
   @Get('asignacion/:asignacionCursoId/periodo/:periodoAcademicoId/resumen')

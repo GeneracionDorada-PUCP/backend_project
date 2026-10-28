@@ -9,6 +9,7 @@ import { Prisma, estado_anio_escolar, estado_periodo, type entregable } from '@p
 import { transaccionEntregables, type ContextoEntregable } from './transaccion-entregables.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
+import { CompetenciaEntity } from '../../../estructura-escolar/competencias/dominio/competencia.entity.js';
 import {
   DatosRegistroEntregable,
   DatosActualizacionEntregable,
@@ -230,9 +231,40 @@ export class EntregablesService {
   private async validarCompetencia(
     tx: Prisma.TransactionClient,
     id: string | null | undefined,
+    asignacionCursoId?: string,
   ): Promise<void> {
-    if (id && !(await tx.competencia.findFirst({ where: { id, fecha_eliminacion: null } }))) {
+    if (!id) {
+      return;
+    }
+    const comp = await tx.competencia.findFirst({ where: { id, fecha_eliminacion: null } });
+    if (!comp) {
       throw new NotFoundException('Competencia no encontrada o eliminada');
+    }
+
+    if (asignacionCursoId) {
+      const asignacion = await tx.asignacion_curso.findUnique({
+        where: { id: asignacionCursoId },
+        include: {
+          docente_componente: {
+            include: {
+              componente_curricular: true,
+            },
+          },
+        },
+      });
+
+      const areaCurricularId =
+        asignacion?.docente_componente?.componente_curricular?.area_curricular_id;
+
+      if (
+        areaCurricularId &&
+        comp.area_curricular_id &&
+        comp.area_curricular_id !== areaCurricularId
+      ) {
+        throw new BadRequestException(
+          'La competencia seleccionada no pertenece al área curricular del curso asignado',
+        );
+      }
     }
   }
 
@@ -344,7 +376,7 @@ export class EntregablesService {
     };
     return transaccionEntregables(this.prisma, [contexto], async (tx) => {
       await this.contextoEditable(tx, contexto, cuentaUsuarioId, roles);
-      await this.validarCompetencia(tx, n.competenciaId);
+      await this.validarCompetencia(tx, n.competenciaId, contexto.asignacionCursoId);
       await this.validarPadre(tx, n.entregablePadreId, contexto);
       const record = await tx.entregable.create({
         data: {
@@ -465,6 +497,45 @@ export class EntregablesService {
     return this.findAll({ asignacionCursoId });
   }
 
+  /**
+   * Obtiene la lista de competencias asociadas al área curricular de una asignación de curso
+   * @param asignacionCursoId Identificador UUID de la asignación de curso
+   */
+  async listarCompetenciasPorAsignacion(
+    asignacionCursoId: string,
+  ): Promise<CompetenciaEntity[]> {
+    const asignacion = await this.prisma.asignacion_curso.findUnique({
+      where: { id: asignacionCursoId },
+      include: {
+        docente_componente: {
+          include: {
+            componente_curricular: {
+              include: {
+                area_curricular: {
+                  include: {
+                    competencia: {
+                      where: { fecha_eliminacion: null },
+                      orderBy: { nombre: 'asc' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!asignacion) {
+      throw new NotFoundException('Asignación de curso no encontrada');
+    }
+
+    const competencias =
+      asignacion.docente_componente?.componente_curricular?.area_curricular?.competencia ?? [];
+
+    return competencias.map((comp) => CompetenciaEntity.fromPrisma(comp));
+  }
+
   /** Recorre cualquier profundidad. Los eliminados no cuentan como habilitados, pero no
    * pueden ocultar nietos activos inconsistentes bajo una rama eliminada.
    */
@@ -523,7 +594,7 @@ export class EntregablesService {
       Number(raiz.peso_componente),
       raiz.fecha_limite,
     );
-    await this.validarCompetencia(tx, raiz.competencia_id);
+    await this.validarCompetencia(tx, raiz.competencia_id, raiz.asignacion_curso_id);
   }
 
   async update(
@@ -588,7 +659,7 @@ export class EntregablesService {
         const padre =
           n.entregablePadreId !== undefined ? n.entregablePadreId : actual.entregable_padre_id;
         await this.validarPadre(tx, padre, destino, id);
-        await this.validarCompetencia(tx, n.competenciaId);
+        await this.validarCompetencia(tx, n.competenciaId, destino.asignacionCursoId);
         const cambiaContexto =
           destino.asignacionCursoId !== origen.asignacionCursoId ||
           destino.periodoAcademicoId !== origen.periodoAcademicoId;
