@@ -70,7 +70,7 @@ export class PeriodosAcademicosController {
     name: 'estado',
     required: false,
     enum: estado_periodo,
-    description: 'Filtrar por estado del periodo (ABIERTO / CERRADO)',
+    description: 'Filtrar por estado del periodo (POR_ABRIR / ABIERTO / CERRADO)',
   })
   @ApiResponse({
     status: 200,

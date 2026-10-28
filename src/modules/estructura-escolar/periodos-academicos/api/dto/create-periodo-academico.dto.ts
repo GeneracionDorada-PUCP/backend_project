@@ -98,12 +98,12 @@ export class CreatePeriodoAcademicoDto
   @ApiPropertyOptional({
     description: 'Estado del periodo académico',
     enum: estado_periodo,
-    default: estado_periodo.ABIERTO,
-    example: estado_periodo.ABIERTO,
+    default: estado_periodo.POR_ABRIR,
+    example: estado_periodo.POR_ABRIR,
   })
   @IsOptional()
   @IsEnum(estado_periodo, {
-    message: 'El estado debe ser ABIERTO o CERRADO',
+    message: 'El estado debe ser POR_ABRIR, ABIERTO o CERRADO',
   })
   estado?: estado_periodo;
 }
