@@ -492,7 +492,7 @@ model periodo_academico {
   fecha_inicio             DateTime                   @db.Date
   fecha_fin                DateTime                   @db.Date
   orden                    Int
-  estado                   estado_periodo             @default(ABIERTO)
+  estado                   estado_periodo             @default(POR_ABRIR)
   fecha_cierre             DateTime?                  @db.Timestamptz(6)
   entregable               entregable[]
   nota_competencia_periodo nota_competencia_periodo[]
@@ -804,6 +804,7 @@ enum condicion_nivel_logro {
 enum estado_periodo {
   ABIERTO
   CERRADO
+  POR_ABRIR
 }
 
 enum parentesco {
