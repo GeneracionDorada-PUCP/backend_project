@@ -76,7 +76,7 @@ describe('FinalizacionAsignacionPeriodoService', () => {
 
     expect(resultado.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
     expect(resultado.finalizadoPorId).toBe(CUENTA_ID);
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(3);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(4);
     expect(
       tx.$executeRaw.mock.calls.some((llamada) => String(llamada[0]).includes('FOR UPDATE')),
     ).toBe(true);

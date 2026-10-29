@@ -23,6 +23,7 @@ import {
 } from '../dominio/resumen-ponderacion.entity.js';
 import { ReponderarEntregablesDto } from '../api/dto/reponderar-entregables.dto.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
+import { asegurarAsignacionPeriodoNoFinalizada } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 
 interface SubEntregableNodo {
   id: string;
@@ -165,6 +166,11 @@ export class EntregablesService {
     if (!asignacion) {
       throw new NotFoundException('Asignación de curso no encontrada');
     }
+    await asegurarAsignacionPeriodoNoFinalizada(
+      tx,
+      contexto.asignacionCursoId,
+      contexto.periodoAcademicoId,
+    );
     if (periodo.estado !== estado_periodo.ABIERTO) {
       throw new ConflictException('El periodo académico está cerrado y no admite modificaciones');
     }

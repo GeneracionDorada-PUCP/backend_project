@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, estado_asignacion_periodo_enum, estado_periodo } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { bloquearAsignacionPeriodo } from './bloqueo-asignacion-periodo.js';
 
 export interface EstadoAsignacionPeriodoRespuesta {
   asignacionCursoId: string;
@@ -56,8 +57,7 @@ export class FinalizacionAsignacionPeriodoService {
           // Serializa las solicitudes que compiten por la misma asignación y periodo.
           // La clave primaria compuesta protege además la inserción concurrente.
           await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
-          await tx.$executeRaw`SELECT id FROM asignacion_curso WHERE id = ${asignacionCursoId}::uuid FOR UPDATE`;
-          await tx.$executeRaw`SELECT id FROM periodo_academico WHERE id = ${periodoAcademicoId}::uuid FOR UPDATE`;
+          await bloquearAsignacionPeriodo(tx, asignacionCursoId, periodoAcademicoId, 'UPDATE');
 
           const contexto = await this.validarContexto(
             tx,

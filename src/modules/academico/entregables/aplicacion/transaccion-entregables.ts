@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
+import { BLOQUEO_ASIGNACION_PERIODO } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 
 export interface ContextoEntregable {
   asignacionCursoId: string;
@@ -10,7 +11,7 @@ export interface ContextoEntregable {
 /** Namespace separado de los bloqueos de Horarios (7001/7002). Las colisiones de hash
  * solo serializan contextos adicionales; no reducen la protección.
  */
-export const BLOQUEO_ENTREGABLES = 3909;
+export const BLOQUEO_ENTREGABLES = BLOQUEO_ASIGNACION_PERIODO;
 
 /** Todas las escrituras AC09/AC10 toman los mismos bloqueos ANTES de validar.
  * READ COMMITTED obtiene datos recientes después de esperar el advisory lock.

@@ -4,7 +4,12 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { estado_anio_escolar, estado_entregable, estado_periodo } from '@prisma/client';
+import {
+  estado_anio_escolar,
+  estado_asignacion_periodo_enum,
+  estado_entregable,
+  estado_periodo,
+} from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
@@ -34,6 +39,7 @@ interface MockOpciones {
   anioAsignacionId?: string;
   existeEntregable?: boolean;
   docenteTitular?: boolean;
+  finalizado?: boolean;
 }
 
 function crearServicioConMocks(opciones: MockOpciones = {}) {
@@ -45,6 +51,7 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
   const anioAsignacionId = opciones.anioAsignacionId ?? ANIO_ID;
   const existeEntregable = opciones.existeEntregable ?? true;
   const docenteTitular = opciones.docenteTitular ?? true;
+  const finalizado = opciones.finalizado ?? false;
   const estadoPadre = opciones.estadoPadre ?? estado_entregable.BORRADOR;
 
   const mockEntregableRecord = {
@@ -187,6 +194,11 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
             return Promise.resolve(null);
           },
         ),
+    },
+    estado_asignacion_periodo: {
+      findUnique: vi.fn().mockResolvedValue(
+        finalizado ? { estado: estado_asignacion_periodo_enum.FINALIZADO } : null,
+      ),
     },
     asignacion_curso: {
       findFirst: vi
@@ -838,5 +850,47 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         ),
       ).rejects.toThrow(ConflictException);
     });
+  });
+});
+
+describe('EntregablesService - bloqueo por asignacion FINALIZADA', () => {
+  it('rechaza crear un entregable finalizado antes de escribir', async () => {
+    const { service, mockPrisma } = crearServicioConMocks({ finalizado: true });
+
+    await expect(
+      service.create(
+        {
+          asignacionCursoId: ASIGNACION_ID,
+          periodoAcademicoId: PERIODO_ID,
+          titulo: 'Nuevo entregable',
+          descripcion: 'Descripcion',
+          pesoComponente: 20,
+        },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mockPrisma.entregable.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['update', 'remove', 'reponderar'])('rechaza %s en un contexto finalizado', async (operacion) => {
+    const { service, mockPrisma } = crearServicioConMocks({ finalizado: true });
+    const promesa =
+      operacion === 'update'
+        ? service.update(ENTREGABLE_ID, { titulo: 'Cambio' }, CUENTA_DOCENTE_ID, [Rol.DOCENTE])
+        : operacion === 'remove'
+          ? service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE])
+          : service.reponderar(
+              {
+                asignacionCursoId: ASIGNACION_ID,
+                periodoAcademicoId: PERIODO_ID,
+                items: [{ id: ENTREGABLE_ID, pesoComponente: 30 }],
+              },
+              CUENTA_DOCENTE_ID,
+              [Rol.DOCENTE],
+            );
+
+    await expect(promesa).rejects.toMatchObject({ status: 409 });
+    expect(mockPrisma.entregable.update).not.toHaveBeenCalled();
   });
 });
