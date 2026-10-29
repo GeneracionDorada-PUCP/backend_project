@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { generarFranjas } from '../dominio/reglas/generador-franjas.js';
 import type { ParametrosHorario } from '../dominio/tipos/configuracion-horario.types.js';
 import { ErrorConfiguracion } from '../dominio/errores/error-configuracion.js';
-import { fechaEnLima } from '../dominio/reglas/fecha-en-lima.js';
+import { fechaEnLima } from '../../../../common/fechas/fecha-en-lima.js';
 import type {
   JornadaConfigurada,
   JornadaGuardada,
