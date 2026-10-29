@@ -8,6 +8,7 @@ import {
   IsString,
   IsUUID,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import type { EstadoAsistencia } from '../../dominio/tipos/asistencia.types.js';
@@ -28,7 +29,8 @@ export class CambioAsistenciaDto {
   matriculaId: string;
 
   @ApiPropertyOptional({ enum: ESTADOS_ASISTENCIA, example: 'TARDANZA' })
-  @IsOptional()
+  // IsOptional también omitiría null; aquí solo se omite cuando el estado no viene.
+  @ValidateIf((_, valor) => valor !== undefined)
   @IsIn(ESTADOS_ASISTENCIA, { message: 'El estado debe ser PRESENTE, TARDANZA o AUSENTE.' })
   estado?: EstadoAsistencia;
 

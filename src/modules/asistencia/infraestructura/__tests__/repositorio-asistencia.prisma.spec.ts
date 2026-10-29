@@ -55,6 +55,24 @@ describe('RepositorioAsistenciaPrisma.buscarSeccionDelTutor', () => {
     expect(sql).toContain('LIMIT 1');
   });
 
+  it('exige que el docente tutor esté activo', async () => {
+    const { prisma, repositorio } = crearEntorno();
+
+    await repositorio.buscarSeccionDelTutor('cuenta-1');
+
+    expect(sqlDe(prisma.$queryRaw.mock.calls[0])).toContain(
+      'JOIN docente d ON d.id = s.tutor_docente_id AND d.activo = true',
+    );
+  });
+
+  it('ordena por año descendente antes de LIMIT 1 para elegir siempre la misma sección', async () => {
+    const { prisma, repositorio } = crearEntorno();
+
+    await repositorio.buscarSeccionDelTutor('cuenta-1');
+
+    expect(sqlDe(prisma.$queryRaw.mock.calls[0])).toContain('ORDER BY a.anio DESC LIMIT 1');
+  });
+
   it('devuelve la sección con el nombre del grado', async () => {
     const { prisma, repositorio } = crearEntorno();
     prisma.$queryRaw.mockResolvedValue([
@@ -261,6 +279,34 @@ describe('RepositorioAsistenciaPrisma.corregirRegistros', () => {
       where: { matricula_id_fecha: { matricula_id: 'm1', fecha: FECHA_DB } },
       data: { estado: 'AUSENTE', observacion: null, fecha_modificacion: expect.any(Date) },
     });
+  });
+
+  it('traduce la violación de unicidad de la transacción a REGISTRO_YA_EXISTE', async () => {
+    const { prisma, repositorio } = crearEntorno();
+    prisma.$transaction.mockRejectedValue(errorP2002());
+
+    const error = await repositorio
+      .corregirRegistros(FECHA, {
+        crear: [{ matriculaId: 'm3', estado: 'PRESENTE', observacion: null }],
+        actualizar: [],
+      })
+      .catch((fallo: unknown) => fallo);
+
+    expect(error).toBeInstanceOf(ErrorAsistencia);
+    expect((error as ErrorAsistencia).codigo).toBe(CodigoErrorAsistencia.REGISTRO_YA_EXISTE);
+  });
+
+  it('deja pasar sin cambios cualquier otro error de la transacción', async () => {
+    const { prisma, repositorio } = crearEntorno();
+    const inesperado = new Error('conexión perdida');
+    prisma.$transaction.mockRejectedValue(inesperado);
+
+    await expect(
+      repositorio.corregirRegistros(FECHA, {
+        crear: [{ matriculaId: 'm3', estado: 'PRESENTE', observacion: null }],
+        actualizar: [],
+      }),
+    ).rejects.toBe(inesperado);
   });
 
   it('abre la transacción con solo altas', async () => {

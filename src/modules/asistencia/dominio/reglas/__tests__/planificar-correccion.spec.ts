@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CodigoErrorAsistencia } from '../../errores/codigo-error-asistencia.js';
 import { ErrorAsistencia } from '../../errores/error-asistencia.js';
-import type { DatosRegistro } from '../../tipos/asistencia.types.js';
+import type { DatosRegistro, EstadoAsistencia } from '../../tipos/asistencia.types.js';
 import { planificarCorreccion } from '../planificar-correccion.js';
 
 const existentes = new Map<string, DatosRegistro>([
@@ -30,6 +30,20 @@ describe('planificarCorreccion', () => {
     ]);
 
     expect(plan).toEqual({ crear: [], actualizar: [] });
+  });
+
+  it('un estado nulo cuenta como sin cambio de estado y no falla', () => {
+    // El DTO ya lo rechaza; aquí se protege la regla por si llega un null por otra vía.
+    const sinEstado = null as unknown as EstadoAsistencia;
+
+    const plan = planificarCorreccion(existentes, confirmadas, [
+      { matriculaId: 'm1', estado: sinEstado },
+      { matriculaId: 'm2', estado: sinEstado, observacion: 'Con permiso' },
+    ]);
+
+    expect(plan.crear).toEqual([]);
+    expect(plan.actualizar).toEqual([{ matriculaId: 'm2', observacion: 'Con permiso' }]);
+    expect(plan.actualizar[0]).not.toHaveProperty('estado');
   });
 
   it('cambiar solo la observación actualiza sin enviar el estado', () => {

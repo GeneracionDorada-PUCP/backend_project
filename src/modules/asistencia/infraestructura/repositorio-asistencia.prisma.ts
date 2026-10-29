@@ -37,15 +37,17 @@ export class RepositorioAsistenciaPrisma extends RepositorioAsistencia {
   }
 
   async buscarSeccionDelTutor(cuentaId: string): Promise<SeccionDelTutor | null> {
-    // Un índice único garantiza una sola sección por docente y año; LIMIT 1 solo lo hace explícito.
+    // Un índice único garantiza una sola sección por docente y año; ORDER BY y LIMIT 1 fijan la
+    // elección si hubiera más de un año activo.
     const filas = await this.prisma.$queryRaw<FilaSeccion[]>`
       SELECT s.id, s.nombre, g.nombre AS grado
       FROM seccion_grado_anio s
       JOIN anio_escolar a ON a.id = s.anio_escolar_id AND a.activo = 'ACTIVO'
-      JOIN docente d ON d.id = s.tutor_docente_id
+      JOIN docente d ON d.id = s.tutor_docente_id AND d.activo = true
       JOIN cuenta_usuario c ON c.persona_id = d.persona_id
       JOIN grado g ON g.id = s.grado_id
       WHERE c.id = ${cuentaId}::uuid
+      ORDER BY a.anio DESC
       LIMIT 1`;
     const fila = filas[0];
     return fila ? { id: fila.id, nombre: fila.nombre, grado: fila.grado } : null;
@@ -83,15 +85,9 @@ export class RepositorioAsistenciaPrisma extends RepositorioAsistencia {
   }
 
   async crearRegistros(fecha: string, registros: readonly RegistroEntrada[]): Promise<void> {
-    try {
-      await this.prisma.registro_asistencia.createMany({ data: this.aAltas(fecha, registros) });
-    } catch (error) {
-      // Otra petición pudo guardar el día entre la lectura y esta escritura: la clave única lo impide.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw ErrorAsistencia.registroYaExiste();
-      }
-      throw error;
-    }
+    await this.traducirUnicidad(() =>
+      this.prisma.registro_asistencia.createMany({ data: this.aAltas(fecha, registros) }),
+    );
   }
 
   async corregirRegistros(
@@ -114,7 +110,19 @@ export class RepositorioAsistenciaPrisma extends RepositorioAsistencia {
         this.prisma.registro_asistencia.createMany({ data: this.aAltas(fecha, plan.crear) }),
       );
     }
-    await this.prisma.$transaction(operaciones);
+    await this.traducirUnicidad(() => this.prisma.$transaction(operaciones));
+  }
+
+  /** Otra petición pudo guardar el día entre la lectura y esta escritura: la clave única lo impide. */
+  private async traducirUnicidad(escribir: () => Promise<unknown>): Promise<void> {
+    try {
+      await escribir();
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw ErrorAsistencia.registroYaExiste();
+      }
+      throw error;
+    }
   }
 
   private aAltas(

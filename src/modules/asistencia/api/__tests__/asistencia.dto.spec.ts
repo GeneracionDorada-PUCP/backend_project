@@ -33,14 +33,20 @@ describe('ConsultarAsistenciaDto', () => {
     expect(await mensajesDe(ConsultarAsistenciaDto, { fecha: '2026-10-27' })).toEqual([]);
   });
 
-  it.each(['2026-02-30', '26-10-2026', '2026-10-27T10:00:00Z', 'ayer'])(
-    'rechaza la fecha %s',
-    async (fecha) => {
-      const mensajes = await mensajesDe(ConsultarAsistenciaDto, { fecha });
+  const FORMATO = 'La fecha debe tener el formato AAAA-MM-DD.';
+  const EXISTENCIA = 'La fecha debe existir en el calendario.';
 
-      expect(mensajes).toContain('La fecha debe ser una fecha real con el formato AAAA-MM-DD.');
-    },
-  );
+  // Cada motivo se informa una sola vez, con su propio mensaje.
+  it.each([
+    ['2026-02-30', [EXISTENCIA]],
+    ['26-10-2026', [FORMATO, EXISTENCIA]],
+    ['2026-10-27T10:00:00Z', [FORMATO]],
+    ['ayer', [FORMATO, EXISTENCIA]],
+  ])('rechaza la fecha %s', async (fecha, esperados) => {
+    const mensajes = await mensajesDe(ConsultarAsistenciaDto, { fecha });
+
+    expect([...mensajes].sort()).toEqual([...esperados].sort());
+  });
 });
 
 describe('RegistrarAsistenciaDto', () => {
@@ -164,6 +170,14 @@ describe('CorregirAsistenciaDto', () => {
     });
 
     expect(mensajes).toContain('El estado debe ser PRESENTE, TARDANZA o AUSENTE.');
+  });
+
+  it('rechaza un estado nulo en un cambio', async () => {
+    const mensajes = await mensajesDe(CorregirAsistenciaDto, {
+      cambios: [{ matriculaId: MATRICULA_A, estado: null }],
+    });
+
+    expect(mensajes).toEqual(['El estado debe ser PRESENTE, TARDANZA o AUSENTE.']);
   });
 
   it('rechaza una observación de 501 caracteres', async () => {

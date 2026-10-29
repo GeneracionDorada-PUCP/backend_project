@@ -181,6 +181,7 @@ export class AsistenciaService {
       }
 
       for (const { matriculaId, estado, observacion } of plan.actualizar) {
+        // Seguro: el plan solo actualiza matrículas que ya tienen registro.
         const previo = registros.get(matriculaId)!;
         registros.set(matriculaId, {
           estado: estado ?? previo.estado,
