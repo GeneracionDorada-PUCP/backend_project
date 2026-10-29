@@ -4,6 +4,7 @@ import { EntregablesModule } from './entregables/entregables.module.js';
 import { NivelesLogroModule } from './niveles-logro/niveles-logro.module.js';
 import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
 import { CalificacionesModule } from './calificaciones/calificaciones.module.js';
+import { FinalizacionAsignacionPeriodoModule } from './finalizacion-asignacion-periodo/finalizacion-asignacion-periodo.module.js';
 
 /**
  * @description Módulo agregador del dominio académico
@@ -14,8 +15,15 @@ import { CalificacionesModule } from './calificaciones/calificaciones.module.js'
     ConfiguracionEvaluacionModule,
     EntregablesModule,
     CalificacionesModule,
+    FinalizacionAsignacionPeriodoModule,
     NivelesLogroModule,
   ],
-  exports: [ConfiguracionEvaluacionModule, EntregablesModule, NivelesLogroModule, CalificacionesModule],
+  exports: [
+    ConfiguracionEvaluacionModule,
+    EntregablesModule,
+    NivelesLogroModule,
+    CalificacionesModule,
+    FinalizacionAsignacionPeriodoModule,
+  ],
 })
 export class AcademicoModule {}
