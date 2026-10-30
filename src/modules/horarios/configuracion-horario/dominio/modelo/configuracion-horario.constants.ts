@@ -11,6 +11,3 @@ export const MAX_DURACION_HORA_MIN = 180;
 
 /** Duración máxima, en minutos, de un receso. */
 export const MAX_DURACION_RECESO_MIN = 180;
-
-/** Zona horaria con la que se decide si las clases de un año ya iniciaron. */
-export const ZONA_HORARIA_COLEGIO = 'America/Lima';
