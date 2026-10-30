@@ -21,6 +21,8 @@ describe('traducirErrorAsistencia', () => {
     [CodigoErrorAsistencia.ESTADO_OBLIGATORIO, BadRequestException, 400],
     [CodigoErrorAsistencia.SECCION_SIN_ALUMNOS, BadRequestException, 400],
     [CodigoErrorAsistencia.FUERA_DEL_ANIO, BadRequestException, 400],
+    [CodigoErrorAsistencia.PERIODO_INVALIDO, BadRequestException, 400],
+    [CodigoErrorAsistencia.PERIODO_SIN_INICIAR, BadRequestException, 400],
   ])('traduce %s a la excepción HTTP %s', (codigo, clase, estado) => {
     const traducido = traducirErrorAsistencia(new ErrorAsistencia(codigo, 'mensaje', { dato: 1 }));
 

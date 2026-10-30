@@ -91,4 +91,18 @@ export class ErrorAsistencia extends Error {
       'La fecha indicada no es válida.',
     );
   }
+
+  static periodoInvalido(): ErrorAsistencia {
+    return new ErrorAsistencia(
+      CodigoErrorAsistencia.PERIODO_INVALIDO,
+      'El periodo indicado no existe en el año escolar activo.',
+    );
+  }
+
+  static periodoSinIniciar(): ErrorAsistencia {
+    return new ErrorAsistencia(
+      CodigoErrorAsistencia.PERIODO_SIN_INICIAR,
+      'El periodo indicado aún no ha empezado.',
+    );
+  }
 }
