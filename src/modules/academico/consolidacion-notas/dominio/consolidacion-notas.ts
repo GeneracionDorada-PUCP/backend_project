@@ -1,0 +1,97 @@
+import { Prisma } from '@prisma/client';
+
+export type DecimalLike = Prisma.Decimal | number | string;
+
+export interface EquivalenciaConNivel {
+  nivelLogroId: string;
+  nombre: string;
+  valorOrdinal: number;
+  valorMinimo: DecimalLike;
+  valorMaximo: DecimalLike;
+}
+
+export interface ResultadoNotaNumerica {
+  promedioExacto: Prisma.Decimal;
+  promedioMostrado: string;
+  equivalencia: EquivalenciaConNivel;
+}
+
+/**
+ * Normaliza una nota cuantitativa. El valor vacío representa PENDIENTE y no cero.
+ * La validación se mantiene en dominio para que no dependa únicamente de ValidationPipe.
+ */
+export function normalizarNotaCuantitativa(valor: unknown): Prisma.Decimal | null {
+  if (valor === undefined || valor === null || valor === '') {
+    return null;
+  }
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) {
+    throw new Error('La nota debe ser un número');
+  }
+
+  const decimal = new Prisma.Decimal(valor);
+  if (decimal.lt(0) || decimal.gt(20)) {
+    throw new Error('La nota debe estar entre 0 y 20');
+  }
+  if (decimal.decimalPlaces() > 2) {
+    throw new Error('La nota puede tener como máximo dos decimales');
+  }
+  return decimal;
+}
+
+/**
+ * Clasifica sin redondear el promedio. Las fronteras se obtienen de los mínimos
+ * configurados; el máximo guardado solo se usa para la frontera absoluta superior.
+ * Esto conserva tablas históricas enteras (0-10, 11-13, ...) y permite clasificar
+ * promedios decimales sin huecos artificiales.
+ */
+export function clasificarPromedio(
+  promedio: DecimalLike,
+  equivalencias: EquivalenciaConNivel[],
+): EquivalenciaConNivel | null {
+  const valor = new Prisma.Decimal(promedio);
+  const ordenadas = [...equivalencias].sort((a, b) =>
+    new Prisma.Decimal(a.valorMinimo).comparedTo(new Prisma.Decimal(b.valorMinimo)),
+  );
+
+  for (let i = 0; i < ordenadas.length; i += 1) {
+    const actual = ordenadas[i];
+    const minimo = new Prisma.Decimal(actual.valorMinimo);
+    const siguiente = ordenadas[i + 1];
+    const dentro = siguiente
+      ? valor.gte(minimo) && valor.lt(new Prisma.Decimal(siguiente.valorMinimo))
+      : valor.gte(minimo) && valor.lte(new Prisma.Decimal(actual.valorMaximo));
+    if (dentro) {
+      return actual;
+    }
+  }
+  return null;
+}
+
+export function calcularPromedioNumerico(valores: DecimalLike[]): Prisma.Decimal | null {
+  if (!valores.length) {
+    return null;
+  }
+  return valores
+    .map((valor) => new Prisma.Decimal(valor))
+    .reduce((total, valor) => total.plus(valor), new Prisma.Decimal(0))
+    .div(valores.length);
+}
+
+export function consolidarPromedioNumerico(
+  valores: DecimalLike[],
+  equivalencias: EquivalenciaConNivel[],
+): ResultadoNotaNumerica | null {
+  const promedioExacto = calcularPromedioNumerico(valores);
+  if (!promedioExacto) {
+    return null;
+  }
+  const equivalencia = clasificarPromedio(promedioExacto, equivalencias);
+  if (!equivalencia) {
+    throw new Error('El promedio no pertenece a ninguna equivalencia configurada');
+  }
+  return {
+    promedioExacto,
+    promedioMostrado: promedioExacto.toFixed(2),
+    equivalencia,
+  };
+}

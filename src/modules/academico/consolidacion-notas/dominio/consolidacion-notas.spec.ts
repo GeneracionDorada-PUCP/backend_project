@@ -1,0 +1,51 @@
+import { Prisma } from '@prisma/client';
+import { describe, expect, it } from 'vitest';
+import {
+  calcularPromedioNumerico,
+  clasificarPromedio,
+  consolidarPromedioNumerico,
+  normalizarNotaCuantitativa,
+  type EquivalenciaConNivel,
+} from './consolidacion-notas.js';
+
+const equivalencias: EquivalenciaConNivel[] = [
+  { nivelLogroId: 'c', nombre: 'C', valorOrdinal: 1, valorMinimo: 0, valorMaximo: 10 },
+  { nivelLogroId: 'b', nombre: 'B', valorOrdinal: 2, valorMinimo: 11, valorMaximo: 13 },
+  { nivelLogroId: 'a', nombre: 'A', valorOrdinal: 3, valorMinimo: 14, valorMaximo: 17 },
+  { nivelLogroId: 'ad', nombre: 'AD', valorOrdinal: 4, valorMinimo: 18, valorMaximo: 20 },
+];
+
+describe('motor de consolidación cuantitativa', () => {
+  it('calcula 16, 18 y 19 sin redondear antes de clasificar y muestra 17,67', () => {
+    const resultado = consolidarPromedioNumerico([16, 18, 19], equivalencias);
+    expect(resultado?.promedioExacto.toString()).toBe('17.666666666666666667');
+    expect(resultado?.promedioMostrado).toBe('17.67');
+    expect(resultado?.equivalencia.nombre).toBe('A');
+  });
+
+  it('clasifica 17,995 como A aunque se muestre 18,00', () => {
+    const resultado = consolidarPromedioNumerico([new Prisma.Decimal('17.995')], equivalencias);
+    expect(resultado?.promedioMostrado).toBe('18.00');
+    expect(resultado?.equivalencia.nombre).toBe('A');
+  });
+
+  it('usa aritmética decimal para el promedio', () => {
+    expect(calcularPromedioNumerico(['0.1', '0.2'])?.toString()).toBe('0.15');
+  });
+
+  it.each([20.01, 18.123, -0.01])('rechaza la nota %s', (nota) => {
+    expect(() => normalizarNotaCuantitativa(nota)).toThrow();
+  });
+
+  it('acepta cero y trata vacío como PENDIENTE', () => {
+    expect(normalizarNotaCuantitativa(0)?.toString()).toBe('0');
+    expect(normalizarNotaCuantitativa('')).toBeNull();
+    expect(normalizarNotaCuantitativa(undefined)).toBeNull();
+  });
+
+  it('deriva la frontera superior del siguiente umbral', () => {
+    expect(clasificarPromedio('10.999', equivalencias)?.nombre).toBe('C');
+    expect(clasificarPromedio('11', equivalencias)?.nombre).toBe('B');
+    expect(clasificarPromedio('20', equivalencias)?.nombre).toBe('AD');
+  });
+});

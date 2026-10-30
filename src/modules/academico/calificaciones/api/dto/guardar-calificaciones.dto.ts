@@ -1,9 +1,14 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { IsArray, IsNumber, IsOptional, IsString, IsUUID, Max, Min, ValidateNested } from 'class-validator';
 
 export class ResultadoEstudianteDto {
   @IsUUID('4') matriculaId: string;
-  @IsOptional() @IsNumber() @Min(0) @Max(20) @Type(() => Number) nota?: number;
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? undefined : value))
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(20)
+  nota?: number | null;
   @IsOptional() @IsString() nivel?: string;
 }
 

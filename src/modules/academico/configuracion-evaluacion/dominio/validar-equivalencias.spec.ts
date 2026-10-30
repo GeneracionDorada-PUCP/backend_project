@@ -105,11 +105,11 @@ describe('validarTablaEquivalencias', () => {
     ]);
   });
 
-  it('rechaza notas decimales', () => {
+  it('exige continuidad de centésimas cuando se usan límites decimales', () => {
     const tabla = tablaValida();
     tabla[1] = { nivelLogroId: 'a', valorMinimo: 14, valorMaximo: 17.5 };
     expect(validarTablaEquivalencias(tabla, niveles)).toEqual([
-      'Las notas del nivel A deben ser números enteros.',
+      'Hay un vacío entre los niveles A y AD: AD debe empezar en 17.51.',
     ]);
   });
 

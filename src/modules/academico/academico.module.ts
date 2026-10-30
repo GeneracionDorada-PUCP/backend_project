@@ -6,6 +6,7 @@ import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
 import { CalificacionesModule } from './calificaciones/calificaciones.module.js';
 import { FinalizacionAsignacionPeriodoModule } from './finalizacion-asignacion-periodo/finalizacion-asignacion-periodo.module.js';
 import { ExoneracionesModule } from './exoneraciones/exoneraciones.module.js';
+import { ConsolidacionNotasModule } from './consolidacion-notas/consolidacion-notas.module.js';
 
 /**
  * @description Módulo agregador del dominio académico
@@ -17,6 +18,7 @@ import { ExoneracionesModule } from './exoneraciones/exoneraciones.module.js';
     EntregablesModule,
     CalificacionesModule,
     FinalizacionAsignacionPeriodoModule,
+    ConsolidacionNotasModule,
     NivelesLogroModule,
     ExoneracionesModule,
   ],
@@ -27,6 +29,7 @@ import { ExoneracionesModule } from './exoneraciones/exoneraciones.module.js';
     CalificacionesModule,
     FinalizacionAsignacionPeriodoModule,
     ExoneracionesModule,
+    ConsolidacionNotasModule,
   ],
 })
 export class AcademicoModule {}

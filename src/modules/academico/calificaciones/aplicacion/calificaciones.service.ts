@@ -11,6 +11,7 @@ import {
   asegurarAsignacionPeriodoNoFinalizada,
   bloquearAsignacionPeriodo,
 } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
+import { normalizarNotaCuantitativa } from '../../consolidacion-notas/dominio/consolidacion-notas.js';
 
 interface CacheEntry<T> {
   data: T;
@@ -345,7 +346,12 @@ export class CalificacionesService {
     }
 
     const errores: string[] = [];
-    const registros: { matriculaId: string; nota: number | null; nivel: string | null }[] = [];
+    const registros: {
+      matriculaId: string;
+      nota: number | null;
+      nivel: string | null;
+      estado: estado_evidencia;
+    }[] = [];
     for (const matriculaId of eliminaciones) {
       const estudiante = estudiantes.get(matriculaId);
       if (!estudiante) {
@@ -364,19 +370,21 @@ export class CalificacionesService {
         continue;
       }
       if (configuracion.tipoRegistro === tipo_registro.CUANTITATIVO) {
-        if (
-          resultado.nota === undefined ||
-          !Number.isFinite(resultado.nota) ||
-          resultado.nota < (configuracion.minimo ?? 0) ||
-          resultado.nota > (configuracion.maximo ?? 20)
-        ) {
+        let nota: ReturnType<typeof normalizarNotaCuantitativa>;
+        try {
+          nota = normalizarNotaCuantitativa(resultado.nota);
+        } catch (error) {
           errores.push(
-            `${estudiante.nombre}: la nota debe estar entre ${configuracion.minimo ?? 0} y ` +
-              `${configuracion.maximo ?? 20}`,
+            `${estudiante.nombre}: ${error instanceof Error ? error.message : 'la nota no es válida'}`,
           );
           continue;
         }
-        registros.push({ matriculaId: resultado.matriculaId, nota: resultado.nota, nivel: null });
+        registros.push({
+          matriculaId: resultado.matriculaId,
+          nota: nota?.toNumber() ?? null,
+          nivel: null,
+          estado: nota ? estado_evidencia.CALIFICADA : estado_evidencia.PENDIENTE,
+        });
       } else {
         if (!resultado.nivel || !configuracion.niveles.includes(resultado.nivel)) {
           errores.push(
@@ -385,7 +393,12 @@ export class CalificacionesService {
           );
           continue;
         }
-        registros.push({ matriculaId: resultado.matriculaId, nota: null, nivel: resultado.nivel });
+        registros.push({
+          matriculaId: resultado.matriculaId,
+          nota: null,
+          nivel: resultado.nivel,
+          estado: estado_evidencia.CALIFICADA,
+        });
       }
     }
     if (errores.length) {
@@ -424,7 +437,7 @@ export class CalificacionesService {
           entregable_id: entregableId,
           nota_original: registro.nota,
           nivel_logro_id: nivel?.id ?? null,
-          estado: estado_evidencia.CALIFICADA,
+          estado: registro.estado,
         };
         await tx.evidencia.upsert({
           where: {

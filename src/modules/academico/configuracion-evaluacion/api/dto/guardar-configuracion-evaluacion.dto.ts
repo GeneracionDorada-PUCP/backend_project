@@ -6,6 +6,7 @@ import {
   IsInt,
   IsOptional,
   IsUUID,
+  IsNumber,
   Max,
   Min,
   ValidateIf,
@@ -34,7 +35,7 @@ export class RangoEquivalenciaDto implements RangoEquivalencia {
     maximum: NOTA_MAXIMA_ESCALA,
     example: 18,
   })
-  @IsInt({ message: 'La nota mínima debe ser un número entero' })
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'La nota mínima debe tener como máximo dos decimales' })
   @Min(NOTA_MINIMA_ESCALA, { message: `La nota mínima no puede ser menor a ${NOTA_MINIMA_ESCALA}` })
   @Max(NOTA_MAXIMA_ESCALA, { message: `La nota mínima no puede ser mayor a ${NOTA_MAXIMA_ESCALA}` })
   valorMinimo!: number;
@@ -45,7 +46,7 @@ export class RangoEquivalenciaDto implements RangoEquivalencia {
     maximum: NOTA_MAXIMA_ESCALA,
     example: 20,
   })
-  @IsInt({ message: 'La nota máxima debe ser un número entero' })
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'La nota máxima debe tener como máximo dos decimales' })
   @Min(NOTA_MINIMA_ESCALA, { message: `La nota máxima no puede ser menor a ${NOTA_MINIMA_ESCALA}` })
   @Max(NOTA_MAXIMA_ESCALA, { message: `La nota máxima no puede ser mayor a ${NOTA_MAXIMA_ESCALA}` })
   valorMaximo!: number;
