@@ -54,12 +54,21 @@ export class ReporteAsistenciaService {
     return (await this.armar(cuentaId, periodoId)).reporte;
   }
 
-  /** El mismo reporte que `consultar`, más el registro día por día de cada alumno. */
+  /**
+   * El mismo reporte que `consultar`, más el registro día por día de cada alumno.
+   *
+   * @throws BadRequestException `PERIODO_SIN_INICIAR` si ningún periodo ha empezado: no hay nada que
+   * exportar.
+   */
   async prepararExcel(
     cuentaId: string,
     periodoId?: string,
   ): Promise<{ reporte: ReporteDeAsistencia; detalle: DetalleDiarioAlumno[] }> {
-    return this.armar(cuentaId, periodoId);
+    const resultado = await this.armar(cuentaId, periodoId);
+    if (!resultado.reporte.periodo) {
+      throw traducirErrorAsistencia(ErrorAsistencia.periodoSinIniciar());
+    }
+    return resultado;
   }
 
   private async armar(

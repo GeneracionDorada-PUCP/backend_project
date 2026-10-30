@@ -317,13 +317,13 @@ describe('ReporteAsistenciaService', () => {
       expect(detalle[1].filas[0].estado).toBeNull();
     });
 
-    it('sin ningún periodo que haya empezado el detalle es una lista vacía', async () => {
+    it('sin ningún periodo que haya empezado no hay nada que exportar: PERIODO_SIN_INICIAR', async () => {
       repositorio.periodos = [FUTURO];
 
-      const { reporte, detalle } = await servicio.prepararExcel('cuenta-1');
+      const error = (await servicio.prepararExcel('cuenta-1').catch((e: unknown) => e)) as HttpException;
 
-      expect(reporte.periodo).toBeNull();
-      expect(detalle).toEqual([]);
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect(error.getResponse()).toMatchObject({ codigo: 'PERIODO_SIN_INICIAR' });
     });
 
     it('los errores del dominio salen traducidos', async () => {
