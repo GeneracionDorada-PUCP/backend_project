@@ -25,7 +25,8 @@ function crearServicioConMocks() {
     persona_id: 'per-1',
     correo_acceso: 'usuario@colegio.edu.pe',
     contrasena_hash: hashValido,
-    estado: estado_cuenta.PENDIENTE,
+    // Se tipa con el enum completo: las pruebas cambian el estado a ACTIVA y BLOQUEADA.
+    estado: estado_cuenta.PENDIENTE as estado_cuenta,
     intentos_fallidos: 0,
     bloqueado_hasta: null,
     persona: {
