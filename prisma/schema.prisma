@@ -99,18 +99,19 @@ model cobro_extracurricular {
 }
 
 model competencia {
-  id                       String                     @id(map: "pk_competencia") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  area_curricular_id       String                     @db.Uuid
-  nombre                   String                     @db.VarChar(255)
-  descripcion              String?
-  ciclo                    String                     @db.VarChar(30)
-  fecha_creacion           DateTime                   @default(now()) @db.Timestamptz(6)
-  fecha_modificacion       DateTime                   @default(now()) @db.Timestamptz(6)
-  fecha_eliminacion        DateTime?                  @db.Timestamptz(6)
-  area_curricular          area_curricular            @relation(fields: [area_curricular_id], references: [id], onUpdate: NoAction, map: "fk_competencia_area_curricular")
-  entregable               entregable[]
-  nota_competencia_anual   nota_competencia_anual[]
-  nota_competencia_periodo nota_competencia_periodo[]
+  id                           String                         @id(map: "pk_competencia") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  area_curricular_id           String                         @db.Uuid
+  nombre                       String                         @db.VarChar(255)
+  descripcion                  String?
+  ciclo                        String                         @db.VarChar(30)
+  fecha_creacion               DateTime                       @default(now()) @db.Timestamptz(6)
+  fecha_modificacion           DateTime                       @default(now()) @db.Timestamptz(6)
+  fecha_eliminacion            DateTime?                      @db.Timestamptz(6)
+  area_curricular              area_curricular                @relation(fields: [area_curricular_id], references: [id], onUpdate: NoAction, map: "fk_competencia_area_curricular")
+  componente_grado_competencia componente_grado_competencia[]
+  entregable                   entregable[]
+  nota_competencia_anual       nota_competencia_anual[]
+  nota_competencia_periodo     nota_competencia_periodo[]
 
   @@index([area_curricular_id], map: "ix_competencia_area_curricular_id")
 }
@@ -616,13 +617,27 @@ model cobro_seccion {
 }
 
 model componente_grado {
-  componente_curricular_id String                @db.Uuid
-  grado_id                 String                @db.Uuid
-  componente_curricular    componente_curricular @relation(fields: [componente_curricular_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_componente_curricular")
-  grado                    grado                 @relation(fields: [grado_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_grado")
+  componente_curricular_id     String                         @db.Uuid
+  grado_id                     String                         @db.Uuid
+  componente_curricular        componente_curricular          @relation(fields: [componente_curricular_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_componente_curricular")
+  grado                        grado                          @relation(fields: [grado_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_grado")
+  componente_grado_competencia componente_grado_competencia[]
 
   @@id([componente_curricular_id, grado_id], map: "pk_componente_grado")
   @@index([grado_id], map: "ix_componente_grado_grado_id")
+}
+
+/// Competencias exigibles para una oferta curricular concreta (componente + grado).
+model componente_grado_competencia {
+  componente_curricular_id String           @db.Uuid
+  grado_id                 String           @db.Uuid
+  competencia_id           String           @db.Uuid
+  ciclo_aplicable          String           @db.VarChar(30)
+  componente_grado         componente_grado @relation(fields: [componente_curricular_id, grado_id], references: [componente_curricular_id, grado_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_competencia_oferta")
+  competencia              competencia      @relation(fields: [competencia_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_componente_grado_competencia_competencia")
+
+  @@id([componente_curricular_id, grado_id, competencia_id], map: "pk_componente_grado_competencia")
+  @@index([competencia_id], map: "ix_componente_grado_competencia_competencia_id")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.

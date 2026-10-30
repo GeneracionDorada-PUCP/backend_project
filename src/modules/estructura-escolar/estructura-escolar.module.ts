@@ -11,6 +11,7 @@ import { PeriodosAcademicosModule } from './periodos-academicos/periodos-academi
 import { PoliticasPromocionModule } from './politicas-promocion/politicas-promocion.module.js';
 import { SeccionesGradoAnioModule } from './secciones-grado-anio/secciones-grado-anio.module.js';
 import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
+import { CompetenciasExigiblesModule } from './competencias-exigibles/competencias-exigibles.module.js';
 
 /**
  * @description Módulo agregador del dominio de estructura escolar
@@ -29,6 +30,7 @@ import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
     ComponentesGradoModule,
     PeriodosAcademicosModule,
     DocentesComponentesModule,
+    CompetenciasExigiblesModule,
   ],
   exports: [
     InstitucionesModule,
@@ -42,6 +44,7 @@ import { AutenticacionModule } from '../autenticacion/autenticacion.module.js';
     ComponentesGradoModule,
     PeriodosAcademicosModule,
     DocentesComponentesModule,
+    CompetenciasExigiblesModule,
   ],
 })
 export class EstructuraEscolarModule {}

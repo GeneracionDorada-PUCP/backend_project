@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, estado_anio_escolar, estado_periodo, type entregable } from '@prisma/client';
 import { transaccionEntregables, type ContextoEntregable } from './transaccion-entregables.js';
@@ -24,6 +25,7 @@ import {
 import { ReponderarEntregablesDto } from '../api/dto/reponderar-entregables.dto.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { asegurarAsignacionPeriodoNoFinalizada } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
+import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
 
 interface SubEntregableNodo {
   id: string;
@@ -51,7 +53,10 @@ export class EntregablesService {
   private readonly resumenCache = new Map<string, CacheEntry<ResumenPonderacionEntity>>();
   private readonly CACHE_TTL_MS = 60_000; // 60 segundos de caché en memoria
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly competenciasExigibles?: CompetenciasExigiblesService,
+  ) {}
 
   /**
    * Invalida las memorias caché de entregables
@@ -510,6 +515,26 @@ export class EntregablesService {
   async listarCompetenciasPorAsignacion(
     asignacionCursoId: string,
   ): Promise<CompetenciaEntity[]> {
+    if (this.competenciasExigibles) {
+      const contexto = await this.competenciasExigibles.consultar(asignacionCursoId);
+      return contexto.competencias.map((competencia) =>
+        CompetenciaEntity.fromPrisma({
+          id: competencia.id,
+          nombre: competencia.nombre,
+          descripcion: competencia.descripcion,
+          ciclo: competencia.ciclo,
+          area_curricular_id: competencia.areaCurricularId,
+          fecha_creacion: new Date(0),
+          fecha_modificacion: new Date(0),
+          fecha_eliminacion: null,
+          area_curricular: undefined,
+          entregable: [],
+          nota_competencia_anual: [],
+          nota_competencia_periodo: [],
+          componente_grado_competencia: [],
+        } as never),
+      );
+    }
     const asignacion = await this.prisma.asignacion_curso.findUnique({
       where: { id: asignacionCursoId },
       include: {
