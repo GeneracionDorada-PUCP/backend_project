@@ -99,6 +99,14 @@ export class ErrorAsistencia extends Error {
     );
   }
 
+  /** Mismo código que `periodoSinIniciar`, pero sin hablar de un periodo indicado: nadie indicó ninguno. */
+  static sinPeriodosIniciados(): ErrorAsistencia {
+    return new ErrorAsistencia(
+      CodigoErrorAsistencia.PERIODO_SIN_INICIAR,
+      'Todavía no empezó ningún periodo del año escolar.',
+    );
+  }
+
   static periodoSinIniciar(): ErrorAsistencia {
     return new ErrorAsistencia(
       CodigoErrorAsistencia.PERIODO_SIN_INICIAR,

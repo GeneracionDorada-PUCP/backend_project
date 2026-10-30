@@ -66,7 +66,7 @@ export class ReporteAsistenciaService {
   ): Promise<{ reporte: ReporteDeAsistencia; detalle: DetalleDiarioAlumno[] }> {
     const resultado = await this.armar(cuentaId, periodoId);
     if (!resultado.reporte.periodo) {
-      throw traducirErrorAsistencia(ErrorAsistencia.periodoSinIniciar());
+      throw traducirErrorAsistencia(ErrorAsistencia.sinPeriodosIniciados());
     }
     return resultado;
   }
@@ -134,12 +134,20 @@ export class ReporteAsistenciaService {
         : this.repositorio.leerAsistenciaDelPeriodo(seccion.id, periodoId),
     ]);
 
-    const periodo =
-      periodoId === ID_PERIODO_ANIO ? periodoDelAnio(periodos) : periodos.find((p) => p.id === periodoId);
-    if (periodoId !== ID_PERIODO_ANIO && !periodo) {
+    if (periodoId === ID_PERIODO_ANIO) {
+      const anio = periodoDelAnio(periodos);
+      if (!anio || !esPeriodoSeleccionable(anio, hoy)) {
+        throw ErrorAsistencia.sinPeriodosIniciados();
+      }
+      return { periodos, periodo: anio, asistencia };
+    }
+
+    // La base de datos devuelve el id en minúsculas, pero admite el UUID en mayúsculas al leer.
+    const periodo = periodos.find((p) => p.id === periodoId.toLowerCase());
+    if (!periodo) {
       throw ErrorAsistencia.periodoInvalido();
     }
-    if (!periodo || !esPeriodoSeleccionable(periodo, hoy)) {
+    if (!esPeriodoSeleccionable(periodo, hoy)) {
       throw ErrorAsistencia.periodoSinIniciar();
     }
     return { periodos, periodo, asistencia };

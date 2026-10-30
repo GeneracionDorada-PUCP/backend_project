@@ -183,6 +183,12 @@ describe('ReporteAsistenciaService', () => {
       expect(reporte.periodo).toEqual({ ...I, seleccionable: true });
     });
 
+    it('acepta el id del periodo escrito en mayúsculas, como lo admite la base de datos', async () => {
+      const reporte = await servicio.consultar('cuenta-1', 'P4');
+
+      expect(reporte.periodo).toEqual({ ...IV, seleccionable: true });
+    });
+
     it('un periodoId que no está en el año da PERIODO_INVALIDO', async () => {
       const error = (await servicio.consultar('cuenta-1', 'otro').catch((e: unknown) => e)) as HttpException;
 
@@ -244,7 +250,10 @@ describe('ReporteAsistenciaService', () => {
         .consultar('cuenta-1', ID_PERIODO_ANIO)
         .catch((e: unknown) => e)) as HttpException;
 
-      expect(error.getResponse()).toMatchObject({ codigo: 'PERIODO_SIN_INICIAR' });
+      expect(error.getResponse()).toMatchObject({
+        codigo: 'PERIODO_SIN_INICIAR',
+        message: 'Todavía no empezó ningún periodo del año escolar.',
+      });
     });
 
     it('sin periodoId lee primero los periodos y luego el que contiene hoy', async () => {
@@ -323,7 +332,10 @@ describe('ReporteAsistenciaService', () => {
       const error = (await servicio.prepararExcel('cuenta-1').catch((e: unknown) => e)) as HttpException;
 
       expect(error).toBeInstanceOf(BadRequestException);
-      expect(error.getResponse()).toMatchObject({ codigo: 'PERIODO_SIN_INICIAR' });
+      expect(error.getResponse()).toMatchObject({
+        codigo: 'PERIODO_SIN_INICIAR',
+        message: 'Todavía no empezó ningún periodo del año escolar.',
+      });
     });
 
     it('los errores del dominio salen traducidos', async () => {
