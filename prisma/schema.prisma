@@ -51,6 +51,7 @@ model area_curricular {
   fecha_eliminacion     DateTime?               @db.Timestamptz(6)
   competencia           competencia[]
   componente_curricular componente_curricular[]
+  exoneracion           exoneracion[]
 }
 
 model asignacion_curso {
@@ -111,6 +112,7 @@ model competencia {
   entregable               entregable[]
   nota_competencia_anual   nota_competencia_anual[]
   nota_competencia_periodo nota_competencia_periodo[]
+  exoneracion              exoneracion[]
 
   @@index([area_curricular_id], map: "ix_competencia_area_curricular_id")
 }
@@ -187,6 +189,9 @@ model cuenta_usuario {
   horario                                horario[]
   log_auditoria                          log_auditoria[]
   estados_asignacion_periodo_finalizados estado_asignacion_periodo[] @relation("estadoAsignacionPeriodoFinalizadoPor")
+  exoneraciones_solicitadas             exoneracion[]               @relation("exoneracionSolicitadaPor")
+  exoneraciones_autorizadas             exoneracion[]               @relation("exoneracionAutorizadaPor")
+  exoneraciones_revocadas               exoneracion[]               @relation("exoneracionRevocadaPor")
 }
 
 model docente {
@@ -225,6 +230,7 @@ model entregable {
   other_entregable     entregable[]      @relation("entregableToentregable")
   periodo_academico    periodo_academico @relation(fields: [periodo_academico_id], references: [id], onUpdate: NoAction, map: "fk_entregable_periodo_academico")
   evidencia            evidencia[]
+  exoneracion          exoneracion[]
 
   @@index([asignacion_curso_id], map: "ix_entregable_asignacion_curso_id")
   @@index([competencia_id], map: "ix_entregable_competencia_id")
@@ -386,10 +392,46 @@ model matricula {
   obligacion_pago          obligacion_pago[]
   registro_asistencia      registro_asistencia[]
   resultado_promocion      resultado_promocion?
+  exoneracion              exoneracion[]
 
   @@unique([estudiante_id, anio_escolar_id], map: "uq_matricula_estudiante_id_anio_escolar_id")
   @@index([anio_escolar_id], map: "ix_matricula_anio_escolar_id")
   @@index([seccion_grado_anio_id], map: "ix_matricula_seccion_grado_anio_id")
+}
+
+model exoneracion {
+  id                 String             @id(map: "pk_exoneracion") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricula_id       String             @db.Uuid
+  area_curricular_id String             @db.Uuid
+  alcance            alcance_exoneracion
+  clave_alcance      String             @db.VarChar(120)
+  competencia_id     String?            @db.Uuid
+  entregable_id      String?            @db.Uuid
+  estado             estado_exoneracion @default(PENDIENTE)
+  fecha_inicio       DateTime           @db.Date
+  fecha_fin          DateTime?          @db.Date
+  motivo             String?
+  solicitada_por_id  String             @db.Uuid
+  autorizada_por_id  String?            @db.Uuid
+  fecha_autorizacion DateTime?          @db.Timestamptz(6)
+  revocada_por_id    String?            @db.Uuid
+  fecha_revocacion   DateTime?          @db.Timestamptz(6)
+  fecha_creacion     DateTime           @default(now()) @db.Timestamptz(6)
+  fecha_modificacion DateTime           @default(now()) @db.Timestamptz(6)
+
+  matricula       matricula        @relation(fields: [matricula_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_exoneracion_matricula")
+  area_curricular area_curricular  @relation(fields: [area_curricular_id], references: [id], onUpdate: NoAction, map: "fk_exoneracion_area_curricular")
+  competencia     competencia?     @relation(fields: [competencia_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_competencia")
+  entregable      entregable?     @relation(fields: [entregable_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_entregable")
+  solicitada_por  cuenta_usuario   @relation("exoneracionSolicitadaPor", fields: [solicitada_por_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_solicitada_por")
+  autorizada_por  cuenta_usuario? @relation("exoneracionAutorizadaPor", fields: [autorizada_por_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_autorizada_por")
+  revocada_por    cuenta_usuario? @relation("exoneracionRevocadaPor", fields: [revocada_por_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_revocada_por")
+
+  @@unique([matricula_id, clave_alcance, fecha_inicio], map: "uq_exoneracion_matricula_clave_inicio")
+  @@index([matricula_id, estado], map: "ix_exoneracion_matricula_estado")
+  @@index([area_curricular_id], map: "ix_exoneracion_area_curricular_id")
+  @@index([competencia_id], map: "ix_exoneracion_competencia_id")
+  @@index([entregable_id], map: "ix_exoneracion_entregable_id")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -749,6 +791,19 @@ enum estado_evidencia {
   ENTREGADA
   CALIFICADA
   EXONERADO
+}
+
+enum estado_exoneracion {
+  PENDIENTE
+  AUTORIZADA
+  RECHAZADA
+  REVOCADA
+}
+
+enum alcance_exoneracion {
+  AREA
+  COMPETENCIA
+  ENTREGABLE
 }
 
 enum estado_horario {
