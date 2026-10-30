@@ -1,4 +1,4 @@
-import { ErrorAsistencia } from '../errores/error-asistencia.js';
+import { ErrorAsistencia } from '../../../compartido/dominio/errores/error-asistencia.js';
 import type { RegistroEntrada } from '../tipos/asistencia.types.js';
 
 /**

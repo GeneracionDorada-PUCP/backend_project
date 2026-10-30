@@ -1,4 +1,12 @@
-export type EstadoAsistencia = 'PRESENTE' | 'TARDANZA' | 'AUSENTE';
+import type {
+  AlumnoConfirmado,
+  EstadoAsistencia,
+  SeccionDelTutor,
+} from '../../../compartido/dominio/tipos/asistencia-comun.types.js';
+
+// El registro diario usa estos tres tipos como parte de su vocabulario; viven en `compartido` porque
+// el reporte también los necesita.
+export type { AlumnoConfirmado, EstadoAsistencia, SeccionDelTutor };
 
 /**
  * Relación de una fecha con hoy: fuera del año escolar no se registra nada, los fines de semana no
@@ -10,25 +18,6 @@ export type TipoDia = 'FUERA_DEL_ANIO' | 'SIN_CLASES' | 'FUTURO' | 'HOY' | 'PASA
 export interface RangoAnioEscolar {
   inicio: string;
   fin: string;
-}
-
-export interface SeccionDelTutor {
-  id: string;
-  nombre: string;
-  grado: string;
-  /** Primer día del año escolar de la sección, `AAAA-MM-DD`. */
-  anioInicio: string;
-  /** Último día del año escolar de la sección, `AAAA-MM-DD`. */
-  anioFin: string;
-}
-
-/** Alumno con matrícula confirmada en la sección. */
-export interface AlumnoConfirmado {
-  matriculaId: string;
-  nombres: string;
-  apellidoPaterno: string;
-  apellidoMaterno: string | null;
-  dni: string;
 }
 
 export interface DatosRegistro {

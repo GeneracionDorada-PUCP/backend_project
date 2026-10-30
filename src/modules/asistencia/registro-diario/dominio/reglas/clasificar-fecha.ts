@@ -1,4 +1,4 @@
-import { esDiaLectivo } from '../../../../common/fechas/dia-lectivo.js';
+import { esDiaLectivo } from '../../../../../common/fechas/dia-lectivo.js';
 import type { RangoAnioEscolar, TipoDia } from '../tipos/asistencia.types.js';
 
 /**

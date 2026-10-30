@@ -10,12 +10,12 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { Rol } from '../../../common/constants/roles.constants.js';
-import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
-import { Roles } from '../../../common/decorators/roles.decorator.js';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard.js';
-import { RolesGuard } from '../../../common/guards/roles.guard.js';
-import { Auditar } from '../../auditoria/api/auditar.decorator.js';
+import { Rol } from '../../../../common/constants/roles.constants.js';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
+import { Roles } from '../../../../common/decorators/roles.decorator.js';
+import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 import { AsistenciaService } from '../aplicacion/asistencia.service.js';
 import { ConsultarAsistenciaDto } from './dto/consultar-asistencia.dto.js';
 import { CorregirAsistenciaDto } from './dto/corregir-asistencia.dto.js';

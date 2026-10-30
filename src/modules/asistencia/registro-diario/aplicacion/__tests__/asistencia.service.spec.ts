@@ -1,6 +1,7 @@
 import { HttpException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ErrorAsistencia } from '../../dominio/errores/error-asistencia.js';
+import { ErrorAsistencia } from '../../../compartido/dominio/errores/error-asistencia.js';
+import { RepositorioSeccionTutor } from '../../../compartido/dominio/puertos/repositorio-seccion-tutor.js';
 import { RepositorioAsistencia } from '../../dominio/puertos/repositorio-asistencia.js';
 import type { planificarCorreccion } from '../../dominio/reglas/planificar-correccion.js';
 import type {
@@ -38,6 +39,17 @@ function alumno(matriculaId: string, apellidoPaterno: string): AlumnoConfirmado 
 const ALUMNOS = [alumno('m1', 'Alva'), alumno('m2', 'Bravo'), alumno('m3', 'Cueva')];
 
 type Plan = ReturnType<typeof planificarCorreccion>;
+
+/** Entrega la sección del repositorio en memoria, que cuenta cada consulta. */
+class SeccionTutorEnMemoria extends RepositorioSeccionTutor {
+  constructor(private readonly memoria: RepositorioEnMemoria) {
+    super();
+  }
+
+  buscarSeccionDelTutor(): Promise<SeccionDelTutor | null> {
+    return this.memoria.buscarSeccionDelTutor();
+  }
+}
 
 /** Repositorio en memoria que cuenta las llamadas y guarda lo que recibe. */
 class RepositorioEnMemoria extends RepositorioAsistencia {
@@ -104,7 +116,7 @@ describe('AsistenciaService', () => {
     vi.useFakeTimers();
     vi.setSystemTime(LUNES_15_UTC);
     repositorio = new RepositorioEnMemoria();
-    servicio = new AsistenciaService(repositorio);
+    servicio = new AsistenciaService(repositorio, new SeccionTutorEnMemoria(repositorio));
   });
 
   afterEach(() => {

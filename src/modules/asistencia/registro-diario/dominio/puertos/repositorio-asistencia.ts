@@ -2,21 +2,14 @@ import type {
   AlumnoConfirmado,
   RegistroEntrada,
   RegistroGuardado,
-  SeccionDelTutor,
 } from '../tipos/asistencia.types.js';
 import type { planificarCorreccion } from '../reglas/planificar-correccion.js';
 
 /**
- * @description Puerto de persistencia de la asistencia diaria: la sección que tutorea una cuenta,
- * sus alumnos confirmados y los registros de un día.
+ * @description Puerto de persistencia de la asistencia diaria: los alumnos confirmados de una sección y
+ * los registros de un día.
  */
 export abstract class RepositorioAsistencia {
-  /**
-   * Devuelve la sección que la cuenta tutorea en el año escolar activo, o `null` si no tiene una o
-   * no hay año activo.
-   */
-  abstract buscarSeccionDelTutor(cuentaId: string): Promise<SeccionDelTutor | null>;
-
   /** Lista a los alumnos con matrícula confirmada en la sección, ordenados por apellidos y nombres. */
   abstract listarAlumnosConfirmados(seccionId: string): Promise<AlumnoConfirmado[]>;
 

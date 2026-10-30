@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CodigoErrorAsistencia } from '../../errores/codigo-error-asistencia.js';
-import { ErrorAsistencia } from '../../errores/error-asistencia.js';
+import { CodigoErrorAsistencia } from '../../../../compartido/dominio/errores/codigo-error-asistencia.js';
+import { ErrorAsistencia } from '../../../../compartido/dominio/errores/error-asistencia.js';
 import type { DatosRegistro, EstadoAsistencia } from '../../tipos/asistencia.types.js';
 import { planificarCorreccion } from '../planificar-correccion.js';
 

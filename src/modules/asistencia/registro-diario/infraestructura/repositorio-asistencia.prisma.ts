@@ -1,22 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service.js';
-import { ErrorAsistencia } from '../dominio/errores/error-asistencia.js';
+import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { ErrorAsistencia } from '../../compartido/dominio/errores/error-asistencia.js';
 import { RepositorioAsistencia } from '../dominio/puertos/repositorio-asistencia.js';
 import type {
   AlumnoConfirmado,
   RegistroEntrada,
   RegistroGuardado,
-  SeccionDelTutor,
 } from '../dominio/tipos/asistencia.types.js';
-
-interface FilaSeccion {
-  id: string;
-  nombre: string;
-  grado: string;
-  anio_inicio: string;
-  anio_fin: string;
-}
 
 interface FilaAlumno {
   matricula_id: string;
@@ -36,34 +27,6 @@ interface FilaAlumno {
 export class RepositorioAsistenciaPrisma extends RepositorioAsistencia {
   constructor(private readonly prisma: PrismaService) {
     super();
-  }
-
-  async buscarSeccionDelTutor(cuentaId: string): Promise<SeccionDelTutor | null> {
-    // Un índice único garantiza una sola sección por docente y año; ORDER BY y LIMIT 1 fijan la
-    // elección si hubiera más de un año activo. Los límites del año vienen en esta misma consulta,
-    // como texto para que ninguna zona horaria los desplace, y así no hace falta otra consulta.
-    const filas = await this.prisma.$queryRaw<FilaSeccion[]>`
-      SELECT s.id, s.nombre, g.nombre AS grado,
-             to_char(a.fecha_inicio, 'YYYY-MM-DD') AS anio_inicio,
-             to_char(a.fecha_fin, 'YYYY-MM-DD') AS anio_fin
-      FROM seccion_grado_anio s
-      JOIN anio_escolar a ON a.id = s.anio_escolar_id AND a.activo = 'ACTIVO'
-      JOIN docente d ON d.id = s.tutor_docente_id AND d.activo = true
-      JOIN cuenta_usuario c ON c.persona_id = d.persona_id
-      JOIN grado g ON g.id = s.grado_id
-      WHERE c.id = ${cuentaId}::uuid
-      ORDER BY a.anio DESC
-      LIMIT 1`;
-    const fila = filas[0];
-    return fila
-      ? {
-          id: fila.id,
-          nombre: fila.nombre,
-          grado: fila.grado,
-          anioInicio: fila.anio_inicio,
-          anioFin: fila.anio_fin,
-        }
-      : null;
   }
 
   async listarAlumnosConfirmados(seccionId: string): Promise<AlumnoConfirmado[]> {

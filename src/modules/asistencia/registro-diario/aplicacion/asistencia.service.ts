@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { fechaEnLima } from '../../../common/fechas/fecha-en-lima.js';
-import { ErrorAsistencia } from '../dominio/errores/error-asistencia.js';
+import { fechaEnLima } from '../../../../common/fechas/fecha-en-lima.js';
+import { ErrorAsistencia } from '../../compartido/dominio/errores/error-asistencia.js';
+import { RepositorioSeccionTutor } from '../../compartido/dominio/puertos/repositorio-seccion-tutor.js';
 import { RepositorioAsistencia } from '../dominio/puertos/repositorio-asistencia.js';
 import { clasificarFecha } from '../dominio/reglas/clasificar-fecha.js';
 import { normalizarObservacion } from '../dominio/reglas/normalizar-observacion.js';
@@ -17,7 +18,7 @@ import type {
   SeccionDelTutor,
   TipoDia,
 } from '../dominio/tipos/asistencia.types.js';
-import { traducirErrorAsistencia } from './traducir-error-asistencia.js';
+import { traducirErrorAsistencia } from '../../compartido/aplicacion/traducir-error-asistencia.js';
 
 type RegistrosPorMatricula = Map<string, DatosRegistro>;
 
@@ -80,7 +81,10 @@ function armarDia(
  */
 @Injectable()
 export class AsistenciaService {
-  constructor(private readonly repositorio: RepositorioAsistencia) {}
+  constructor(
+    private readonly repositorio: RepositorioAsistencia,
+    private readonly seccionTutor: RepositorioSeccionTutor,
+  ) {}
 
   /**
    * Devuelve la asistencia de la sección en una fecha. Las fechas fuera del año escolar, los fines
@@ -208,7 +212,7 @@ export class AsistenciaService {
   }
 
   private async exigirSeccion(cuentaId: string): Promise<SeccionDelTutor> {
-    const seccion = await this.repositorio.buscarSeccionDelTutor(cuentaId);
+    const seccion = await this.seccionTutor.buscarSeccionDelTutor(cuentaId);
     if (!seccion) {
       // Sin sección asignada y sin año activo dan la misma respuesta vacía en la consulta.
       throw ErrorAsistencia.sinSeccionTutor();
