@@ -12,6 +12,9 @@ import { Prisma, estado_cuenta } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { MailService } from '../../../common/mail/mail.service.js';
+import { AuditoriaService } from '../../auditoria/aplicacion/auditoria.service.js';
+import { PREFIJO_IPV4_EN_IPV6 } from '../../auditoria/auditoria.constants.js';
+import { ResultadoAuditoria } from '../../auditoria/dominio/registro-auditoria.types.js';
 import { PrismaCuentaUsuarioWithRelations } from '../dominio/entities/cuenta-usuario.entity.js';
 import {
   CredencialesApoderadoResponse,
@@ -49,7 +52,34 @@ export class AutenticacionService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly mailService: MailService,
+    private readonly auditoria: AuditoriaService,
   ) {}
+
+  /** La IP sin el prefijo con el que Node representa una IPv4 dentro de una dirección IPv6. */
+  private ipLimpia(ip?: string | null): string | null {
+    return ip?.replace(PREFIJO_IPV4_EN_IPV6, '') || null;
+  }
+
+  /**
+   * Registra un intento de inicio de sesión rechazado con su motivo. Guarda el correo escrito, nunca la
+   * contraseña. El registro no se espera: no demora la respuesta ni la deshace si falla.
+   */
+  private auditarInicioRechazado(
+    correoAcceso: string,
+    ip: string | null | undefined,
+    motivo: string,
+    cuentaId: string | null,
+  ): void {
+    void this.auditoria.registrar({
+      cuentaUsuarioId: cuentaId,
+      ip: this.ipLimpia(ip),
+      accion: 'INICIAR_SESION',
+      entidadAfectada: cuentaId ? 'cuenta_usuario' : null,
+      entidadId: cuentaId,
+      datosDespues: { correo: correoAcceso.trim(), motivo },
+      resultado: ResultadoAuditoria.RECHAZADO,
+    });
+  }
 
   /**
    * Genera una contraseña aleatoria criptográficamente segura de longitud especificada.
@@ -91,6 +121,7 @@ export class AutenticacionService {
   async validarUsuario(
     correoAcceso: string,
     contrasena: string,
+    ip?: string | null,
   ): Promise<CuentaConRelaciones | null> {
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
       where: { correo_acceso: correoAcceso.trim() },
@@ -101,6 +132,7 @@ export class AutenticacionService {
     });
 
     if (!cuenta) {
+      this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_INEXISTENTE', null);
       return null;
     }
 
@@ -108,6 +140,7 @@ export class AutenticacionService {
       cuenta.estado !== estado_cuenta.ACTIVA &&
       cuenta.estado !== estado_cuenta.PENDIENTE
     ) {
+      this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_DESHABILITADA', cuenta.id);
       throw new UnauthorizedException(
         'La cuenta no se encuentra habilitada para iniciar sesión',
       );
@@ -118,6 +151,7 @@ export class AutenticacionService {
       const minutosRestantes = Math.ceil(
         (cuenta.bloqueado_hasta.getTime() - ahora.getTime()) / 60000,
       );
+      this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_BLOQUEADA', cuenta.id);
       throw new UnauthorizedException(
         'Cuenta bloqueada temporalmente por intentos fallidos. ' +
           `Intente nuevamente en ${minutosRestantes} minuto(s)`,
@@ -143,6 +177,18 @@ export class AutenticacionService {
         },
       });
 
+      this.auditarInicioRechazado(correoAcceso, ip, 'CREDENCIALES_INVALIDAS', cuenta.id);
+      if (bloquear) {
+        void this.auditoria.registrar({
+          cuentaUsuarioId: cuenta.id,
+          ip: this.ipLimpia(ip),
+          accion: 'BLOQUEAR_CUENTA',
+          entidadAfectada: 'cuenta_usuario',
+          entidadId: cuenta.id,
+          resultado: ResultadoAuditoria.EXITO,
+        });
+      }
+
       return null;
     }
 
@@ -165,8 +211,12 @@ export class AutenticacionService {
   /**
    * Inicia sesión y emite un token JWT
    */
-  async login(correoAcceso: string, contrasena: string): Promise<LoginResponse> {
-    const cuenta = await this.validarUsuario(correoAcceso, contrasena);
+  async login(
+    correoAcceso: string,
+    contrasena: string,
+    ip?: string | null,
+  ): Promise<LoginResponse> {
+    const cuenta = await this.validarUsuario(correoAcceso, contrasena, ip);
 
     if (!cuenta) {
       throw new UnauthorizedException(MENSAJE_CREDENCIALES);
@@ -184,6 +234,15 @@ export class AutenticacionService {
 
     const debeCambiarPassword = cuenta.estado === estado_cuenta.PENDIENTE;
 
+    void this.auditoria.registrar({
+      cuentaUsuarioId: cuenta.id,
+      ip: this.ipLimpia(ip),
+      accion: 'INICIAR_SESION',
+      entidadAfectada: 'cuenta_usuario',
+      entidadId: cuenta.id,
+      resultado: ResultadoAuditoria.EXITO,
+    });
+
     return {
       access_token: this.jwtService.sign(payload),
       usuario: {
@@ -197,6 +256,22 @@ export class AutenticacionService {
       },
       debeCambiarPassword,
     };
+  }
+
+  /**
+   * Cierra la sesión de la cuenta y deja constancia en la bitácora. Hoy el cierre efectivo ocurre en el
+   * cliente, que descarta el token; el servidor aún no lo invalida.
+   */
+  cerrarSesion(cuentaId: string, ip?: string | null): { message: string } {
+    void this.auditoria.registrar({
+      cuentaUsuarioId: cuentaId,
+      ip: this.ipLimpia(ip),
+      accion: 'CERRAR_SESION',
+      entidadAfectada: 'cuenta_usuario',
+      entidadId: cuentaId,
+      resultado: ResultadoAuditoria.EXITO,
+    });
+    return { message: 'Sesión cerrada correctamente' };
   }
 
   /**

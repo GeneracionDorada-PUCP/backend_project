@@ -22,6 +22,10 @@ import { CorregirAsistenciaDto } from './dto/corregir-asistencia.dto.js';
 import { RegistrarAsistenciaDto } from './dto/registrar-asistencia.dto.js';
 import { DiaAsistenciaRespuesta } from './respuestas/dia-asistencia.respuesta.js';
 
+/** La ruta no trae el id de la sección (sale de la cuenta del tutor): se toma de la respuesta. */
+const idDeLaSeccion = (_solicitud: unknown, respuesta: unknown): unknown =>
+  (respuesta as DiaAsistenciaRespuesta).seccion.id;
+
 /**
  * @description Endpoints de la asistencia diaria de la sección que tutorea la cuenta autenticada.
  * Rol: Tutor. Se puede consultar cualquier día; registrar y corregir solo aplican al día de hoy.
@@ -54,7 +58,7 @@ export class AsistenciaController {
   }
 
   @Post('hoy')
-  @Auditar('REGISTRAR_ASISTENCIA_DIARIA', 'registro_asistencia')
+  @Auditar('REGISTRAR_ASISTENCIA_DIARIA', 'seccion_grado_anio', { entidadId: idDeLaSeccion })
   @ApiOperation({
     summary: 'Registrar la asistencia de hoy',
     description:
@@ -75,7 +79,7 @@ export class AsistenciaController {
 
   @Patch('hoy')
   @HttpCode(200)
-  @Auditar('MODIFICAR_ASISTENCIA_DIARIA', 'registro_asistencia')
+  @Auditar('MODIFICAR_ASISTENCIA_DIARIA', 'seccion_grado_anio', { entidadId: idDeLaSeccion })
   @ApiOperation({
     summary: 'Corregir la asistencia de hoy',
     description:

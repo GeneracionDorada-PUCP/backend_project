@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Ip,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -47,8 +48,8 @@ export class AutenticacionController {
     status: 401,
     description: 'Credenciales incorrectas, cuenta no activa o bloqueada',
   })
-  login(@Body() dto: LoginDto): Promise<LoginResponse> {
-    return this.autenticacionService.login(dto.correoAcceso, dto.contrasena);
+  login(@Body() dto: LoginDto, @Ip() ip: string): Promise<LoginResponse> {
+    return this.autenticacionService.login(dto.correoAcceso, dto.contrasena, ip);
   }
 
   @Get('me')
@@ -98,8 +99,11 @@ export class AutenticacionController {
     status: 401,
     description: 'No autenticado, token ausente o inválido',
   })
-  logout(): { message: string } {
-    return { message: 'Sesión cerrada correctamente' };
+  logout(
+    @CurrentUser() user: UsuarioAutenticado,
+    @Ip() ip: string,
+  ): { message: string } {
+    return this.autenticacionService.cerrarSesion(user.id, ip);
   }
 
   /**

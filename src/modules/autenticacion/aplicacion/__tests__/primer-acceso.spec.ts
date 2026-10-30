@@ -14,6 +14,7 @@ import bcrypt from 'bcrypt';
 import type { JwtService } from '@nestjs/jwt';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { MailService } from '../../../../common/mail/mail.service.js';
+import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { AutenticacionService } from '../autenticacion.service.js';
 
@@ -60,6 +61,7 @@ function crearServicioConMocks() {
     prisma as unknown as PrismaService,
     jwtService as unknown as JwtService,
     {} as unknown as MailService,
+    { registrar: vi.fn() } as unknown as AuditoriaService,
   );
 
   return { servicio, prisma, cuentaMock, hashValido };

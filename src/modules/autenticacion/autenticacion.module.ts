@@ -9,6 +9,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
 
 import { MailModule } from '../../common/mail/mail.module.js';
+import { AuditoriaModule } from '../auditoria/auditoria.module.js';
 
 /**
  * @description Módulo transversal de autenticación (login con JWT, protección de endpoints y RBAC)
@@ -16,6 +17,7 @@ import { MailModule } from '../../common/mail/mail.module.js';
 @Module({
   imports: [
     MailModule,
+    AuditoriaModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       inject: [ConfigService],

@@ -73,25 +73,48 @@ export class AuditoriaInterceptor implements NestInterceptor {
       ip: solicitud.ip?.replace(PREFIJO_IPV4_EN_IPV6, '') ?? null,
       accion: metadatos.accion,
       entidadAfectada: metadatos.entidad,
-      entidadId: this.obtenerEntidadId(solicitud, respuesta),
+      entidadId: this.obtenerEntidadId(metadatos, solicitud, respuesta),
       resultado,
     });
   }
 
   /**
-   * Toma el id de la entidad desde la ruta (`/recurso/:id`) o, en una creación, desde el cuerpo
-   * de la respuesta. Devuelve null si ninguno es un UUID válido.
+   * Toma el id de la entidad, por orden, de la función indicada en `@Auditar`, del parámetro `:id` de la
+   * ruta, del `id` del cuerpo de la respuesta (una creación) y de cualquier otro parámetro de la ruta que
+   * sea un UUID. Devuelve null si ninguno lo es. Un fallo al calcularlo nunca afecta la respuesta.
    */
-  private obtenerEntidadId(solicitud: SolicitudAutenticada, respuesta: unknown): string | null {
+  private obtenerEntidadId(
+    metadatos: MetadatosAuditoria,
+    solicitud: SolicitudAutenticada,
+    respuesta: unknown,
+  ): string | null {
     const idRespuesta =
       typeof respuesta === 'object' && respuesta !== null
         ? (respuesta as { id?: unknown }).id
         : undefined;
+    const parametros = solicitud.params ?? {};
 
-    const candidatos: unknown[] = [solicitud.params?.id, idRespuesta];
+    const candidatos: unknown[] = [
+      this.idIndicado(metadatos, solicitud, respuesta),
+      parametros.id,
+      idRespuesta,
+      ...Object.values(parametros),
+    ];
     const valido = candidatos.find(
       (id): id is string => typeof id === 'string' && PATRON_UUID.test(id),
     );
     return valido ?? null;
+  }
+
+  private idIndicado(
+    metadatos: MetadatosAuditoria,
+    solicitud: SolicitudAutenticada,
+    respuesta: unknown,
+  ): unknown {
+    try {
+      return metadatos.entidadId?.(solicitud, respuesta);
+    } catch {
+      return undefined;
+    }
   }
 }

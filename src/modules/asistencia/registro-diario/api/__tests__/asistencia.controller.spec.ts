@@ -23,17 +23,19 @@ describe('AsistenciaController (metadatos)', () => {
     expect(Reflect.getMetadata(ROLES_KEY, AsistenciaController)).toEqual([Rol.TUTOR]);
   });
 
-  it('audita el registro del día', () => {
-    expect(auditoriaDe('registrarHoy')).toEqual({
-      accion: 'REGISTRAR_ASISTENCIA_DIARIA',
-      entidad: 'registro_asistencia',
-    });
-  });
+  const SECCION_ID = '89353a62-77d5-4149-a735-03c4315eb02f';
+  const RESPUESTA = { seccion: { id: SECCION_ID }, alumnos: [] };
 
-  it('audita la corrección del día', () => {
-    expect(auditoriaDe('corregirHoy')).toEqual({
-      accion: 'MODIFICAR_ASISTENCIA_DIARIA',
-      entidad: 'registro_asistencia',
-    });
-  });
+  it.each([
+    ['registrarHoy', 'REGISTRAR_ASISTENCIA_DIARIA'],
+    ['corregirHoy', 'MODIFICAR_ASISTENCIA_DIARIA'],
+  ] as const)(
+    'audita %s sobre la sección, cuyo id sale de la respuesta porque la ruta no lo trae',
+    (metodo, accion) => {
+      const auditoria = auditoriaDe(metodo);
+
+      expect(auditoria).toMatchObject({ accion, entidad: 'seccion_grado_anio' });
+      expect(auditoria?.entidadId?.({} as never, RESPUESTA)).toBe(SECCION_ID);
+    },
+  );
 });
