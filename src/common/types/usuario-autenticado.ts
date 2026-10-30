@@ -10,4 +10,5 @@ export interface UsuarioAutenticado {
   apellidoMaterno: string | null;
   correo: string;
   roles: string[];
+  debeCambiarPassword?: boolean;
 }

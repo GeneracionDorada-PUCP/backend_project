@@ -33,4 +33,27 @@ export class VariablesEntorno {
   @Min(1, { message: 'PORT debe estar entre 1 y 65535' })
   @Max(65535, { message: 'PORT debe estar entre 1 y 65535' })
   PORT?: number;
+
+  @IsOptional()
+  @IsString({ message: 'SMTP_HOST debe ser texto' })
+  SMTP_HOST?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'SMTP_PORT debe ser un número entero' })
+  @Min(1, { message: 'SMTP_PORT debe estar entre 1 y 65535' })
+  @Max(65535, { message: 'SMTP_PORT debe estar entre 1 y 65535' })
+  SMTP_PORT?: number;
+
+  @IsOptional()
+  @IsString({ message: 'SMTP_USER debe ser texto' })
+  SMTP_USER?: string;
+
+  @IsOptional()
+  @IsString({ message: 'SMTP_PASS debe ser texto' })
+  SMTP_PASS?: string;
+
+  @IsOptional()
+  @IsString({ message: 'SMTP_FROM debe ser texto' })
+  SMTP_FROM?: string;
 }

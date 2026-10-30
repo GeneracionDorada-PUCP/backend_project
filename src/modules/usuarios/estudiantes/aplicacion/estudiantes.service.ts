@@ -63,7 +63,28 @@ export class EstudiantesService {
       }
     }
 
-    // 4. Ejecutar creación atómica en transacción
+    // 4. Validar que el correo no esté en uso si se especifica
+    if (dto.correo) {
+      const correoNormalizado = dto.correo.trim().toLowerCase();
+      const cuentaConCorreo = await this.prisma.cuenta_usuario.findFirst({
+        where: { correo_acceso: correoNormalizado },
+      });
+      if (cuentaConCorreo) {
+        throw new ConflictException(
+          `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
+        );
+      }
+      const personaConCorreo = await this.prisma.persona.findFirst({
+        where: { correo: correoNormalizado },
+      });
+      if (personaConCorreo) {
+        throw new ConflictException(
+          `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
+        );
+      }
+    }
+
+    // 5. Ejecutar creación atómica en transacción
     const estudianteCreado = await this.prisma.$transaction(async (tx) => {
       const persona = await tx.persona.create({
         data: {
@@ -217,7 +238,34 @@ export class EstudiantesService {
         personaUpdateData.telefono = dto.telefono?.trim() ?? null;
       }
       if (dto.correo !== undefined) {
-        personaUpdateData.correo = dto.correo?.trim().toLowerCase() ?? null;
+        const correoNormalizado = dto.correo?.trim().toLowerCase() ?? null;
+        personaUpdateData.correo = correoNormalizado;
+
+        if (correoNormalizado) {
+          const personaConCorreo = await tx.persona.findFirst({
+            where: {
+              correo: correoNormalizado,
+              id: { not: estudianteActual.persona.id },
+            },
+          });
+          if (personaConCorreo) {
+            throw new ConflictException(
+              `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
+            );
+          }
+
+          const cuentaConCorreo = await tx.cuenta_usuario.findFirst({
+            where: {
+              correo_acceso: correoNormalizado,
+              persona_id: { not: estudianteActual.persona.id },
+            },
+          });
+          if (cuentaConCorreo) {
+            throw new ConflictException(
+              `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
+            );
+          }
+        }
       }
 
       if (Object.keys(personaUpdateData).length > 0) {

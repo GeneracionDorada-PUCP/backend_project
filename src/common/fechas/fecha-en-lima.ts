@@ -1,4 +1,4 @@
-import { ZONA_HORARIA_COLEGIO } from '../modelo/configuracion-horario.constants.js';
+import { ZONA_HORARIA_COLEGIO } from './zona-horaria.js';
 
 /**
  * Devuelve la fecha calendario (`AAAA-MM-DD`) que corresponde a un instante en la zona horaria del

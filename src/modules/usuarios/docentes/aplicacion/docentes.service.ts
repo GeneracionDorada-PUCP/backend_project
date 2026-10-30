@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { estado_matricula, Prisma } from '@prisma/client';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 import { LoggerService } from '../../../../common/logger/logger.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
@@ -30,6 +31,11 @@ const DOCENTE_INCLUDE_RELACIONES = {
   },
 } as const satisfies Prisma.docenteInclude;
 
+interface CacheEntry<T> {
+  data: T;
+  expiraEn: number;
+}
+
 /**
  * @author Claudia Fernanda Chauca Polanco / Generación Dorada
  * @date 07/10/2026
@@ -37,10 +43,22 @@ const DOCENTE_INCLUDE_RELACIONES = {
  */
 @Injectable()
 export class DocentesService {
+  private readonly asignacionesCache = new Map<string, CacheEntry<DocenteAsignacionEntity[]>>();
+  private readonly asignacionDetalleCache = new Map<string, CacheEntry<DocenteAsignacionEntity>>();
+  private readonly CACHE_TTL_MS = 60_000; // 60 segundos de caché en memoria para asignaciones
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
   ) {}
+
+  /**
+   * Invalida la memoria caché de asignaciones docentes y sus detalles
+   */
+  invalidarCacheAsignaciones(): void {
+    this.asignacionesCache.clear();
+    this.asignacionDetalleCache.clear();
+  }
 
   /**
    * Valida la existencia y vigencia de una lista de componentes curriculares
@@ -90,15 +108,19 @@ export class DocentesService {
    * @throws {BadRequestException} Si algún componente curricular no está vigente
    */
   async create(dto: DatosRegistroDocente): Promise<DocenteEntity> {
-    // 1. Validar que el DNI no exista en la tabla persona
+    // 1. Validar si la persona ya existe en el sistema
     const personaExistente = await this.prisma.persona.findFirst({
       where: { dni: dto.dni },
+      include: {
+        docente: true,
+        cuenta_usuario: { include: { cuenta_rol: true } },
+      },
     });
-    if (personaExistente) {
+    if (personaExistente && personaExistente.docente) {
       this.logger.warn(
-        `Conflicto al crear docente: El DNI '${dto.dni}' ya se encuentra registrado`,
+        `Conflicto al crear docente: Ya existe un docente con el DNI '${dto.dni}'`,
       );
-      throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
+      throw new ConflictException(`Ya existe un docente registrado con el DNI '${dto.dni}'`);
     }
 
     // 2. Validar que el código de docente no exista
@@ -117,25 +139,70 @@ export class DocentesService {
     // 3. Validar existencia y vigencia de las especialidades (componentes curriculares)
     await this.validarComponentesCurriculares(dto.componentesCurricularesIds);
 
-    // 4. Ejecución atómica mediante Prisma.$transaction
-    const docenteCreado = await this.prisma.$transaction(async (tx) => {
-      const persona = await tx.persona.create({
-        data: {
-          nombres: dto.nombres.trim(),
-          apellido_paterno: dto.apellidoPaterno.trim(),
-          apellido_materno: dto.apellidoMaterno?.trim() ?? null,
-          dni: dto.dni.trim(),
-          fecha_nacimiento: dto.fechaNacimiento,
-          genero: dto.genero.trim(),
-          direccion: dto.direccion?.trim() ?? null,
-          telefono: dto.telefono?.trim() ?? null,
-          correo: dto.correo?.trim().toLowerCase() ?? null,
+    // 4. Validar que el correo no pertenezca a otra persona o cuenta distinta
+    if (dto.correo) {
+      const correoNormalizado = dto.correo.trim().toLowerCase();
+      const cuentaConCorreo = await this.prisma.cuenta_usuario.findFirst({
+        where: {
+          correo_acceso: correoNormalizado,
+          ...(personaExistente ? { persona_id: { not: personaExistente.id } } : {}),
         },
       });
+      if (cuentaConCorreo) {
+        throw new ConflictException(
+          `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
+        );
+      }
+      const personaConCorreo = await this.prisma.persona.findFirst({
+        where: {
+          correo: correoNormalizado,
+          ...(personaExistente ? { id: { not: personaExistente.id } } : {}),
+        },
+      });
+      if (personaConCorreo) {
+        throw new ConflictException(
+          `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
+        );
+      }
+    }
+
+    // 5. Ejecución atómica mediante Prisma.$transaction
+    const docenteCreado = await this.prisma.$transaction(async (tx) => {
+      let personaId: string;
+
+      if (personaExistente) {
+        personaId = personaExistente.id;
+        const personaUpdateData: Prisma.personaUpdateInput = {};
+        if (dto.direccion) personaUpdateData.direccion = dto.direccion.trim();
+        if (dto.telefono) personaUpdateData.telefono = dto.telefono.trim();
+        if (dto.correo) personaUpdateData.correo = dto.correo.trim().toLowerCase();
+
+        if (Object.keys(personaUpdateData).length > 0) {
+          await tx.persona.update({
+            where: { id: personaExistente.id },
+            data: personaUpdateData,
+          });
+        }
+      } else {
+        const persona = await tx.persona.create({
+          data: {
+            nombres: dto.nombres.trim(),
+            apellido_paterno: dto.apellidoPaterno.trim(),
+            apellido_materno: dto.apellidoMaterno?.trim() ?? null,
+            dni: dto.dni.trim(),
+            fecha_nacimiento: dto.fechaNacimiento,
+            genero: dto.genero.trim(),
+            direccion: dto.direccion?.trim() ?? null,
+            telefono: dto.telefono?.trim() ?? null,
+            correo: dto.correo?.trim().toLowerCase() ?? null,
+          },
+        });
+        personaId = persona.id;
+      }
 
       const nuevoDocente = await tx.docente.create({
         data: {
-          persona_id: persona.id,
+          persona_id: personaId,
           codigo_docente: dto.codigoDocente.trim(),
           fecha_ingreso: dto.fechaIngreso,
           activo: dto.activo ?? true,
@@ -148,6 +215,28 @@ export class DocentesService {
           componente_curricular_id: componenteId,
         })),
       });
+
+      // Si la persona ya tenía cuenta de usuario, vincular el rol de docente
+      if (personaExistente?.cuenta_usuario) {
+        const rolDocente = await tx.rol.findFirst({
+          where: { nombre: { equals: Rol.DOCENTE, mode: 'insensitive' } },
+        });
+        if (rolDocente) {
+          await tx.cuenta_rol.upsert({
+            where: {
+              cuenta_usuario_id_rol_id: {
+                cuenta_usuario_id: personaExistente.cuenta_usuario.id,
+                rol_id: rolDocente.id,
+              },
+            },
+            create: {
+              cuenta_usuario_id: personaExistente.cuenta_usuario.id,
+              rol_id: rolDocente.id,
+            },
+            update: {},
+          });
+        }
+      }
 
       return nuevoDocente;
     });
@@ -284,7 +373,48 @@ export class DocentesService {
         personaUpdateData.telefono = dto.telefono?.trim() ?? null;
       }
       if (dto.correo !== undefined) {
-        personaUpdateData.correo = dto.correo?.trim().toLowerCase() ?? null;
+        const correoNormalizado = dto.correo?.trim().toLowerCase() ?? null;
+        personaUpdateData.correo = correoNormalizado;
+
+        if (correoNormalizado) {
+          const personaConCorreo = await tx.persona.findFirst({
+            where: {
+              correo: correoNormalizado,
+              id: { not: docenteActual.persona.id },
+            },
+          });
+          if (personaConCorreo) {
+            throw new ConflictException(
+              `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
+            );
+          }
+
+          const cuenta = await tx.cuenta_usuario.findUnique({
+            where: { persona_id: docenteActual.persona.id },
+          });
+
+          const cuentaExistente = await tx.cuenta_usuario.findFirst({
+            where: {
+              correo_acceso: correoNormalizado,
+              ...(cuenta ? { id: { not: cuenta.id } } : {}),
+            },
+          });
+          if (cuentaExistente) {
+            throw new ConflictException(
+              `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
+            );
+          }
+
+          if (cuenta && cuenta.correo_acceso !== correoNormalizado) {
+            await tx.cuenta_usuario.update({
+              where: { id: cuenta.id },
+              data: {
+                correo_acceso: correoNormalizado,
+                fecha_modificacion: new Date(),
+              },
+            });
+          }
+        }
       }
 
       if (Object.keys(personaUpdateData).length > 0) {
@@ -370,6 +500,7 @@ export class DocentesService {
       }
     });
 
+    this.invalidarCacheAsignaciones();
     this.logger.log(`Docente con ID '${id}' actualizado exitosamente`);
     return this.findOne(id);
   }
@@ -388,6 +519,7 @@ export class DocentesService {
       data: { activo: false },
     });
 
+    this.invalidarCacheAsignaciones();
     this.logger.log(`Docente con ID '${id}' desactivado exitosamente (activo = false)`);
 
     return {
@@ -426,19 +558,13 @@ export class DocentesService {
   }
 
   /**
-   * Consulta la carga lectiva / asignación de cursos de un docente
-   * @param id Identificador único del docente (UUID)
-   * @param dto Filtros opcionales por año escolar y/o periodo académico
-   * @returns Lista de cursos asignados al docente
-   * @throws {NotFoundException} Si el docente no existe
+   * Ejecuta la consulta de asignaciones optimizada usando solo las relaciones que consume la aplicación,
+   * omitiendo bloques horarios y franjas horarias no empleadas.
    */
-  async findAsignaciones(
+  private async ejecutarConsultaAsignaciones(
     id: string,
     dto: FiltroAsignacionesDocente,
   ): Promise<DocenteAsignacionEntity[]> {
-    // Validar previamente que el docente exista
-    await this.findOne(id);
-
     const whereClause: Prisma.asignacion_cursoWhereInput = {
       docente_id: id,
     };
@@ -490,11 +616,6 @@ export class DocentesService {
             },
           },
         },
-        bloque_horario: {
-          include: {
-            franja_horaria: true,
-          },
-        },
       },
       orderBy: [
         {
@@ -515,6 +636,35 @@ export class DocentesService {
   }
 
   /**
+   * Consulta la carga lectiva / asignación de cursos de un docente
+   * @param id Identificador único del docente (UUID)
+   * @param dto Filtros opcionales por año escolar y/o periodo académico
+   * @returns Lista de cursos asignados al docente
+   * @throws {NotFoundException} Si el docente no existe
+   */
+  async findAsignaciones(
+    id: string,
+    dto: FiltroAsignacionesDocente,
+  ): Promise<DocenteAsignacionEntity[]> {
+    const clave = `docente:${id}:${dto.anioEscolarId ?? ''}:${dto.periodoAcademicoId ?? ''}`;
+    const enCache = this.asignacionesCache.get(clave);
+    if (enCache && enCache.expiraEn > Date.now()) {
+      return enCache.data;
+    }
+
+    // Validar previamente que el docente exista
+    await this.findOne(id);
+
+    const asignaciones = await this.ejecutarConsultaAsignaciones(id, dto);
+    this.asignacionesCache.set(clave, {
+      data: asignaciones,
+      expiraEn: Date.now() + this.CACHE_TTL_MS,
+    });
+
+    return asignaciones;
+  }
+
+  /**
    * Consulta las asignaciones de cursos del docente autenticado según su cuenta de usuario
    * @param cuentaUsuarioId Identificador único (UUID) de la cuenta de usuario en sesión
    * @param dto Filtros opcionales por año escolar y/o periodo académico
@@ -525,6 +675,14 @@ export class DocentesService {
     cuentaUsuarioId: string,
     dto: FiltroAsignacionesDocente,
   ): Promise<DocenteAsignacionEntity[]> {
+    const anio = dto.anioEscolarId ?? '';
+    const periodo = dto.periodoAcademicoId ?? '';
+    const clave = `mis:${cuentaUsuarioId}:${anio}:${periodo}`;
+    const enCache = this.asignacionesCache.get(clave);
+    if (enCache && enCache.expiraEn > Date.now()) {
+      return enCache.data;
+    }
+
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
       where: { id: cuentaUsuarioId },
       include: {
@@ -543,7 +701,13 @@ export class DocentesService {
       );
     }
 
-    return await this.findAsignaciones(docente.id, dto);
+    const asignaciones = await this.ejecutarConsultaAsignaciones(docente.id, dto);
+    this.asignacionesCache.set(clave, {
+      data: asignaciones,
+      expiraEn: Date.now() + this.CACHE_TTL_MS,
+    });
+
+    return asignaciones;
   }
 
   /**
@@ -557,6 +721,12 @@ export class DocentesService {
     cuentaUsuarioId: string,
     asignacionId: string,
   ): Promise<DocenteAsignacionEntity> {
+    const clave = `detalle:${cuentaUsuarioId}:${asignacionId}`;
+    const enCache = this.asignacionDetalleCache.get(clave);
+    if (enCache && enCache.expiraEn > Date.now()) {
+      return enCache.data;
+    }
+
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
       where: { id: cuentaUsuarioId },
       include: {
@@ -608,11 +778,6 @@ export class DocentesService {
             },
           },
         },
-        bloque_horario: {
-          include: {
-            franja_horaria: true,
-          },
-        },
       },
     });
 
@@ -622,6 +787,12 @@ export class DocentesService {
       );
     }
 
-    return DocenteAsignacionEntity.fromPrisma(record);
+    const resultado = DocenteAsignacionEntity.fromPrisma(record);
+    this.asignacionDetalleCache.set(clave, {
+      data: resultado,
+      expiraEn: Date.now() + this.CACHE_TTL_MS,
+    });
+
+    return resultado;
   }
 }

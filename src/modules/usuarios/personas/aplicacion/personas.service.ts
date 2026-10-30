@@ -25,6 +25,9 @@ interface RegistroPersonaConsulta {
   apoderado: {
     id: string;
   }[];
+  cuenta_usuario?: {
+    id: string;
+  } | null;
 }
 
 /**
@@ -174,6 +177,7 @@ export class PersonasService {
       docente: registro.docente,
       estudiante,
       apoderado,
+      tiene_cuenta: Boolean(registro.cuenta_usuario),
     };
   }
 
@@ -235,6 +239,11 @@ export class PersonasService {
           orderBy: { fecha_creacion: 'asc' },
           take: 1,
         },
+        cuenta_usuario: {
+          select: {
+            id: true,
+          },
+        },
       },
       orderBy: [
         { apellido_paterno: 'asc' },
@@ -244,5 +253,55 @@ export class PersonasService {
     });
 
     return registros.map((registro) => this.mapearEntidad(registro));
+  }
+
+  /**
+   * Busca una persona por su DNI exacto
+   * @param dni DNI de 8 dígitos de la persona
+   */
+  async buscarPorDni(dni: string): Promise<PersonaEntity | null> {
+    const registro = await this.prisma.persona.findFirst({
+      where: { dni: dni.trim(), fecha_eliminacion: null },
+      select: {
+        id: true,
+        nombres: true,
+        apellido_paterno: true,
+        apellido_materno: true,
+        dni: true,
+        correo: true,
+        telefono: true,
+        docente: {
+          select: {
+            id: true,
+            codigo_docente: true,
+            activo: true,
+          },
+        },
+        estudiante: {
+          select: {
+            id: true,
+            codigo_estudiante: true,
+            fecha_eliminacion: true,
+          },
+          orderBy: { fecha_creacion: 'asc' },
+          take: 1,
+        },
+        apoderado: {
+          select: {
+            id: true,
+          },
+          orderBy: { fecha_creacion: 'asc' },
+          take: 1,
+        },
+        cuenta_usuario: {
+          select: {
+            id: true,
+          },
+        },
+      },
+    });
+
+    if (!registro) return null;
+    return this.mapearEntidad(registro);
   }
 }

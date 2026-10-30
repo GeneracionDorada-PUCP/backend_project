@@ -23,12 +23,6 @@ import {
 import { ReponderarEntregablesDto } from '../api/dto/reponderar-entregables.dto.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 
-/**
- * @fileoverview Servicio de aplicación para la gestión integral de entregables académicos.
- * @author Claudia Chauca Polanco / Generación Dorada
- * @date 02/10/2026
- * @description Implementa las reglas de negocio, validaciones jerárquicas y persistencia para entregables académicos.
- */
 interface SubEntregableNodo {
   id: string;
   titulo: string;
@@ -36,9 +30,40 @@ interface SubEntregableNodo {
   other_entregable?: SubEntregableNodo[];
 }
 
+interface CacheEntry<T> {
+  data: T;
+  expiraEn: number;
+}
+
+/**
+ * @fileoverview Servicio de aplicación para la gestión integral de entregables académicos.
+ * @author Claudia Fernanda Chauca Polanco / Generación Dorada
+ * @date 02/10/2026
+ * @description Implementa las reglas de negocio, validaciones jerárquicas y persistencia
+ * de entregables académicos.
+ */
 @Injectable()
 export class EntregablesService {
+  private readonly entregableCache = new Map<string, CacheEntry<EntregableEntity>>();
+  private readonly listadoCache = new Map<string, CacheEntry<EntregableEntity[]>>();
+  private readonly resumenCache = new Map<string, CacheEntry<ResumenPonderacionEntity>>();
+  private readonly CACHE_TTL_MS = 60_000; // 60 segundos de caché en memoria
+
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Invalida las memorias caché de entregables
+   * @param id Identificador UUID opcional del entregable específico a invalidar
+   */
+  invalidarCacheEntregables(id?: string): void {
+    if (id) {
+      this.entregableCache.delete(id);
+    } else {
+      this.entregableCache.clear();
+    }
+    this.listadoCache.clear();
+    this.resumenCache.clear();
+  }
 
   /**
    * Configuración de relaciones incluidas en consultas de entregable
@@ -335,6 +360,7 @@ export class EntregablesService {
         },
         include: this.includeRelations,
       });
+      this.invalidarCacheEntregables();
       return EntregableEntity.fromPrisma(record);
     });
   }
@@ -343,6 +369,22 @@ export class EntregablesService {
    * Obtiene la lista de entregables activos según filtros opcionales
    */
   async findAll(filtro?: FiltroEntregable): Promise<EntregableEntity[]> {
+    const esCacheable =
+      !filtro?.buscar?.trim() &&
+      Boolean(filtro?.asignacionCursoId) &&
+      Boolean(filtro?.periodoAcademicoId);
+
+    const claveCache = esCacheable
+      ? `${filtro!.asignacionCursoId}:${filtro!.periodoAcademicoId}:${filtro!.soloPadres ? 'padres' : (filtro!.entregablePadreId ?? 'todos')}:${filtro!.estado ?? 'todos'}`
+      : null;
+
+    if (claveCache) {
+      const enCache = this.listadoCache.get(claveCache);
+      if (enCache && enCache.expiraEn > Date.now()) {
+        return enCache.data;
+      }
+    }
+
     const where: Prisma.entregableWhereInput = {
       fecha_eliminacion: null,
     };
@@ -378,13 +420,26 @@ export class EntregablesService {
       orderBy: { fecha_limite: 'asc' },
     });
 
-    return records.map((record) => EntregableEntity.fromPrisma(record));
+    const entidades = records.map((record) => EntregableEntity.fromPrisma(record));
+    if (claveCache) {
+      this.listadoCache.set(claveCache, {
+        data: entidades,
+        expiraEn: Date.now() + this.CACHE_TTL_MS,
+      });
+    }
+
+    return entidades;
   }
 
   /**
    * Obtiene el detalle de un entregable activo por su ID
    */
   async findOne(id: string): Promise<EntregableEntity> {
+    const enCache = this.entregableCache.get(id);
+    if (enCache && enCache.expiraEn > Date.now()) {
+      return enCache.data;
+    }
+
     const record = await this.prisma.entregable.findFirst({
       where: { id, fecha_eliminacion: null },
       include: this.includeRelations,
@@ -394,7 +449,13 @@ export class EntregablesService {
       throw new NotFoundException(`Entregable con id '${id}' no encontrado`);
     }
 
-    return EntregableEntity.fromPrisma(record);
+    const entidad = EntregableEntity.fromPrisma(record);
+    this.entregableCache.set(id, {
+      data: entidad,
+      expiraEn: Date.now() + this.CACHE_TTL_MS,
+    });
+
+    return entidad;
   }
 
   /**
@@ -582,6 +643,7 @@ export class EntregablesService {
         data,
         include: this.includeRelations,
       });
+      this.invalidarCacheEntregables(id);
       return EntregableEntity.fromPrisma(actualizado);
     });
   }
@@ -604,13 +666,13 @@ export class EntregablesService {
           'No se puede eliminar el entregable: existen sub-entregables activos vinculados',
         );
       }
-      return EntregableEntity.fromPrisma(
-        await tx.entregable.update({
-          where: { id },
-          data: { fecha_eliminacion: new Date() },
-          include: this.includeRelations,
-        }),
-      );
+      const eliminado = await tx.entregable.update({
+        where: { id },
+        data: { fecha_eliminacion: new Date() },
+        include: this.includeRelations,
+      });
+      this.invalidarCacheEntregables(id);
+      return EntregableEntity.fromPrisma(eliminado);
     });
   }
 
@@ -653,6 +715,7 @@ export class EntregablesService {
           data: { peso_componente: item.pesoComponente },
         });
       }
+      this.invalidarCacheEntregables();
       return this.getResumenPonderacion(dto.asignacionCursoId, dto.periodoAcademicoId, tx);
     });
   }
@@ -707,6 +770,14 @@ export class EntregablesService {
     periodoAcademicoId: string,
     tx: Prisma.TransactionClient = this.prisma,
   ): Promise<ResumenPonderacionEntity> {
+    const cacheKey = `${asignacionCursoId}:${periodoAcademicoId}`;
+    if (tx === this.prisma) {
+      const cached = this.resumenCache.get(cacheKey);
+      if (cached && cached.expiraEn > Date.now()) {
+        return cached.data;
+      }
+    }
+
     const entregablesPadre = await tx.entregable.findMany({
       where: {
         asignacion_curso_id: asignacionCursoId,
@@ -784,7 +855,7 @@ export class EntregablesService {
       }
     }
 
-    return new ResumenPonderacionEntity({
+    const resumen = new ResumenPonderacionEntity({
       asignacionCursoId,
       periodoAcademicoId,
       totalPesoPadres,
@@ -792,5 +863,14 @@ export class EntregablesService {
       formulaTexto,
       entregables: items,
     });
+
+    if (tx === this.prisma) {
+      this.resumenCache.set(cacheKey, {
+        data: resumen,
+        expiraEn: Date.now() + this.CACHE_TTL_MS,
+      });
+    }
+
+    return resumen;
   }
 }

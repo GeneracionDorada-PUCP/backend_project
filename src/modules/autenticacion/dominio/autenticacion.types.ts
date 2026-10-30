@@ -20,6 +20,7 @@ export type { UsuarioAutenticado };
 export interface LoginResponse {
   access_token: string;
   usuario: UsuarioAutenticado;
+  debeCambiarPassword?: boolean;
 }
 
 /**
@@ -34,6 +35,15 @@ export interface CredencialesLogin {
  * @description Respuesta al generar credenciales para un apoderado (TR-H10)
  */
 export interface CredencialesApoderadoResponse {
+  correoAcceso: string;
+  contrasenaTemporal: string;
+  cuentaUsuarioId: string;
+}
+
+/**
+ * @description Respuesta al generar credenciales temporales para una persona
+ */
+export interface CredencialesPersonaResponse {
   correoAcceso: string;
   contrasenaTemporal: string;
   cuentaUsuarioId: string;

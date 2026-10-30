@@ -16,8 +16,11 @@ import {
 import { AutenticacionService } from '../aplicacion/autenticacion.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { GenerarCredencialesApoderadoDto } from './dto/generar-credenciales-apoderado.dto.js';
+import { GenerarCredencialesPersonaDto } from './dto/generar-credenciales-persona.dto.js';
+import { CambiarPasswordInicialDto } from './dto/cambiar-password-inicial.dto.js';
 import type {
   CredencialesApoderadoResponse,
+  CredencialesPersonaResponse,
   LoginResponse,
   UsuarioAutenticado,
 } from '../dominio/autenticacion.types.js';
@@ -153,4 +156,72 @@ export class AutenticacionController {
   ): Promise<CredencialesApoderadoResponse> {
     return this.autenticacionService.generarCredencialesApoderado(dto);
   }
+
+  /**
+   * Generación de credenciales para cualquier persona (docente, administrativo, etc.).
+   * Restringido a roles con facultades de administración escolar (Director, Administrador).
+   */
+  @Post('credenciales-persona')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Generar credenciales de acceso para una persona',
+    description:
+      'Crea cuenta en estado PENDIENTE, clave temporal y envía correo de bienvenida.',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Credenciales generadas exitosamente',
+  })
+  @ApiResponse({ status: 400, description: 'Datos inválidos' })
+  @ApiResponse({ status: 404, description: 'Persona no encontrada' })
+  @ApiResponse({
+    status: 409,
+    description: 'La persona ya tiene cuenta o el correo ya está en uso',
+  })
+  async generarCredencialesPersona(
+    @Body() dto: GenerarCredencialesPersonaDto,
+  ): Promise<CredencialesPersonaResponse> {
+    return this.autenticacionService.generarCredencialesPersona({
+      personaId: dto.personaId,
+      correoAcceso: dto.correoAcceso,
+      rolNombre: dto.rol,
+      nombresPersona: dto.nombrePersona,
+    });
+  }
+
+  /**
+   * Cambio obligatorio de contraseña en el primer acceso (TR-H08).
+   * Activa la cuenta de usuario de PENDIENTE a ACTIVA.
+   */
+  @Post('cambiar-password-inicial')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Establecer la contraseña definitiva en el primer acceso',
+    description:
+      'Permite a un usuario con estado PENDIENTE cambiar su clave temporal y activar su cuenta.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Contraseña actualizada y cuenta activada exitosamente',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Contraseña no cumple requisitos o es igual a la temporal',
+  })
+  @ApiResponse({ status: 401, description: 'No autenticado o cuenta no válida' })
+  async cambiarPasswordInicial(
+    @CurrentUser() user: UsuarioAutenticado,
+    @Body() dto: CambiarPasswordInicialDto,
+  ): Promise<{ mensaje: string }> {
+    return this.autenticacionService.cambiarPasswordInicial(
+      user.id,
+      dto.nuevaContrasena,
+    );
+  }
 }
+
