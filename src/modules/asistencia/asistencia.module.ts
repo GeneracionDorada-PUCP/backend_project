@@ -1,18 +1,12 @@
 import { Module } from '@nestjs/common';
-import { AsistenciaController } from './api/asistencia.controller.js';
-import { AsistenciaService } from './aplicacion/asistencia.service.js';
-import { RepositorioAsistencia } from './dominio/puertos/repositorio-asistencia.js';
-import { RepositorioAsistenciaPrisma } from './infraestructura/repositorio-asistencia.prisma.js';
+import { RegistroDiarioModule } from './registro-diario/registro-diario.module.js';
+import { ReporteModule } from './reporte/reporte.module.js';
 
 /**
- * @description Módulo de la asistencia diaria: el tutor de una sección la registra y la corrige el
- * mismo día; los días pasados quedan de solo lectura.
+ * @description Módulo agregador de la asistencia de estudiantes: el registro diario del tutor y su
+ * reporte por periodo.
  */
 @Module({
-  controllers: [AsistenciaController],
-  providers: [
-    AsistenciaService,
-    { provide: RepositorioAsistencia, useClass: RepositorioAsistenciaPrisma },
-  ],
+  imports: [RegistroDiarioModule, ReporteModule],
 })
 export class AsistenciaModule {}
