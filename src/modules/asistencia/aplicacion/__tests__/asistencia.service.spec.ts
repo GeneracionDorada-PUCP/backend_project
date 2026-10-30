@@ -12,7 +12,14 @@ import type {
 import { AsistenciaService } from '../asistencia.service.js';
 
 const CUENTA_ID = 'cuenta-tutor';
-const SECCION: SeccionDelTutor = { id: 'seccion-1', nombre: 'A', grado: '3.° de secundaria' };
+const SECCION: SeccionDelTutor = {
+  id: 'seccion-1',
+  nombre: 'A',
+  grado: '3.° de secundaria',
+  anioInicio: '2026-03-01',
+  anioFin: '2026-12-20',
+};
+const ANIO_ESCOLAR = { inicio: '2026-03-01', fin: '2026-12-20' };
 
 // Lunes 26 de octubre de 2026, 10:00 en Lima.
 const LUNES_15_UTC = new Date('2026-10-26T15:00:00Z');
@@ -121,6 +128,7 @@ describe('AsistenciaService', () => {
         seccion: SECCION,
         fecha: HOY,
         tipoDia: 'HOY',
+        anioEscolar: ANIO_ESCOLAR,
         registroExiste: false,
         editable: true,
         alumnos: ALUMNOS.map((a) => ({ ...a, registro: null })),
@@ -159,6 +167,10 @@ describe('AsistenciaService', () => {
     it.each([
       ['un sábado', '2026-10-24', 'SIN_CLASES'],
       ['un día futuro', '2026-10-27', 'FUTURO'],
+      ['un día anterior al inicio del año', '2026-02-27', 'FUERA_DEL_ANIO'],
+      ['un sábado anterior al inicio del año', '2026-02-28', 'FUERA_DEL_ANIO'],
+      ['un día posterior al fin del año', '2026-12-21', 'FUERA_DEL_ANIO'],
+      ['un día de otro año', '2027-03-15', 'FUERA_DEL_ANIO'],
     ])('%s no trae alumnos ni consulta alumnos ni registros', async (_nombre, fecha, tipoDia) => {
       const dia = await servicio.consultar(CUENTA_ID, fecha);
 
@@ -166,11 +178,42 @@ describe('AsistenciaService', () => {
         seccion: SECCION,
         fecha,
         tipoDia,
+        anioEscolar: ANIO_ESCOLAR,
         registroExiste: false,
         editable: false,
         alumnos: [],
       });
       expect(repositorio.llamadas).toMatchObject({ seccion: 1, alumnos: 0, registros: 0 });
+    });
+
+    it('el límite exacto del año escolar (primer y último día) todavía se consulta', async () => {
+      repositorio.seccion = { ...SECCION, anioInicio: '2026-03-02', anioFin: '2026-10-23' };
+
+      const primero = await servicio.consultar(CUENTA_ID, '2026-03-02');
+      const ultimo = await servicio.consultar(CUENTA_ID, '2026-10-23');
+
+      expect(primero.tipoDia).toBe('PASADO');
+      expect(ultimo.tipoDia).toBe('PASADO');
+    });
+
+    it('fuera del año consulta solo la sección: ni alumnos ni registros', async () => {
+      await servicio.consultar(CUENTA_ID, '2026-12-21');
+
+      expect(repositorio.llamadas).toMatchObject({ seccion: 1, alumnos: 0, registros: 0 });
+    });
+
+    it('hoy fuera del año se responde FUERA_DEL_ANIO aunque se omita la fecha', async () => {
+      vi.setSystemTime(new Date('2027-01-11T15:00:00Z'));
+
+      const dia = await servicio.consultar(CUENTA_ID);
+
+      expect(dia).toMatchObject({
+        fecha: '2027-01-11',
+        tipoDia: 'FUERA_DEL_ANIO',
+        editable: false,
+        registroExiste: false,
+        alumnos: [],
+      });
     });
 
     it.each(['basura', '2026-02-30', '26-10-2026', '2026-10-26T10:00'])(
@@ -202,6 +245,7 @@ describe('AsistenciaService', () => {
       expect(dia).toMatchObject({
         fecha: HOY,
         tipoDia: 'HOY',
+        anioEscolar: ANIO_ESCOLAR,
         registroExiste: true,
         editable: true,
       });
@@ -235,6 +279,39 @@ describe('AsistenciaService', () => {
       expect(error.getStatus()).toBe(400);
       expect(codigoDe(error)).toBe('SIN_CLASES_HOY');
       expect(repositorio.llamadas).toMatchObject({ alumnos: 0, registros: 0, crear: 0 });
+    });
+
+    it('hoy fuera del año lanza FUERA_DEL_ANIO con las fechas y no lee ni escribe', async () => {
+      vi.setSystemTime(new Date('2027-01-11T15:00:00Z'));
+
+      const error = await capturar(servicio.registrarHoy(CUENTA_ID, ENTRADA));
+
+      expect(error.getStatus()).toBe(400);
+      expect(codigoDe(error)).toBe('FUERA_DEL_ANIO');
+      expect(error.getResponse()).toMatchObject({
+        message:
+          'Hoy está fuera del año escolar (del 01/03/2026 al 20/12/2026); no se puede registrar asistencia.',
+        detalle: { inicio: '2026-03-01', fin: '2026-12-20' },
+      });
+      expect(repositorio.llamadas).toMatchObject({ alumnos: 0, registros: 0, crear: 0 });
+    });
+
+    it('fuera del año y en fin de semana gana FUERA_DEL_ANIO', async () => {
+      vi.setSystemTime(new Date('2026-02-28T15:00:00Z')); // sábado anterior al inicio
+
+      const error = await capturar(servicio.registrarHoy(CUENTA_ID, ENTRADA));
+
+      expect(codigoDe(error)).toBe('FUERA_DEL_ANIO');
+    });
+
+    it('fuera del año sin sección gana SIN_SECCION_TUTOR', async () => {
+      vi.setSystemTime(new Date('2027-01-11T15:00:00Z'));
+      repositorio.seccion = null;
+
+      const error = await capturar(servicio.registrarHoy(CUENTA_ID, ENTRADA));
+
+      expect(error.getStatus()).toBe(403);
+      expect(codigoDe(error)).toBe('SIN_SECCION_TUTOR');
     });
 
     it('con un registro ya existente lanza 409 sin escribir', async () => {
@@ -305,7 +382,12 @@ describe('AsistenciaService', () => {
         { estado: 'TARDANZA', observacion: 'Bus' },
         { estado: 'AUSENTE', observacion: null },
       ]);
-      expect(dia).toMatchObject({ tipoDia: 'HOY', registroExiste: true, editable: true });
+      expect(dia).toMatchObject({
+        tipoDia: 'HOY',
+        anioEscolar: ANIO_ESCOLAR,
+        registroExiste: true,
+        editable: true,
+      });
       expect(repositorio.llamadas).toEqual({
         seccion: 1,
         alumnos: 1,
@@ -331,6 +413,35 @@ describe('AsistenciaService', () => {
       );
 
       expect(codigoDe(error)).toBe('SIN_CLASES_HOY');
+    });
+
+    it('hoy fuera del año lanza FUERA_DEL_ANIO y no lee ni escribe', async () => {
+      vi.setSystemTime(new Date('2027-01-11T15:00:00Z'));
+
+      const error = await capturar(
+        servicio.corregirHoy(CUENTA_ID, [{ matriculaId: 'm1', estado: 'AUSENTE' }]),
+      );
+
+      expect(error.getStatus()).toBe(400);
+      expect(codigoDe(error)).toBe('FUERA_DEL_ANIO');
+      expect(repositorio.llamadas).toMatchObject({ alumnos: 0, registros: 0, corregir: 0 });
+    });
+
+    it('fuera del año y en fin de semana gana FUERA_DEL_ANIO', async () => {
+      vi.setSystemTime(new Date('2026-12-26T15:00:00Z')); // sábado posterior al fin
+
+      const error = await capturar(servicio.corregirHoy(CUENTA_ID, []));
+
+      expect(codigoDe(error)).toBe('FUERA_DEL_ANIO');
+    });
+
+    it('fuera del año sin sección gana SIN_SECCION_TUTOR', async () => {
+      vi.setSystemTime(new Date('2027-01-11T15:00:00Z'));
+      repositorio.seccion = null;
+
+      const error = await capturar(servicio.corregirHoy(CUENTA_ID, []));
+
+      expect(codigoDe(error)).toBe('SIN_SECCION_TUTOR');
     });
 
     it('sin registro de hoy lanza REGISTRO_NO_EXISTE', async () => {

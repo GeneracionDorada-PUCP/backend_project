@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import type { EstadoAsistencia, TipoDia } from '../../dominio/tipos/asistencia.types.js';
 import { ESTADOS_ASISTENCIA } from '../dto/estados-asistencia.js';
 
-const TIPOS_DIA: readonly TipoDia[] = ['SIN_CLASES', 'FUTURO', 'HOY', 'PASADO'];
+const TIPOS_DIA: readonly TipoDia[] = ['FUERA_DEL_ANIO', 'SIN_CLASES', 'FUTURO', 'HOY', 'PASADO'];
 
 /**
  * @description Sección que tutorea la cuenta, tal como la devuelve la API.
@@ -16,6 +16,17 @@ export class SeccionAsistenciaRespuesta {
 
   @ApiProperty({ example: '1° de secundaria' })
   grado: string;
+}
+
+/**
+ * @description Primer y último día del año escolar de la sección, ambos incluidos.
+ */
+export class AnioEscolarAsistenciaRespuesta {
+  @ApiProperty({ description: 'Primer día, AAAA-MM-DD', example: '2026-03-01' })
+  inicio: string;
+
+  @ApiProperty({ description: 'Último día, AAAA-MM-DD', example: '2026-12-20' })
+  fin: string;
 }
 
 /**
@@ -70,9 +81,15 @@ export class DiaAsistenciaRespuesta {
   @ApiProperty({
     enum: TIPOS_DIA,
     description:
-      'SIN_CLASES (fin de semana) y FUTURO no traen alumnos; HOY es el único día editable; PASADO es de solo lectura',
+      'FUERA_DEL_ANIO (fuera del año escolar), SIN_CLASES (fin de semana) y FUTURO no traen alumnos; HOY es el único día editable; PASADO es de solo lectura',
   })
   tipoDia: TipoDia;
+
+  @ApiProperty({
+    type: () => AnioEscolarAsistenciaRespuesta,
+    description: 'Año escolar de la sección; la asistencia solo se registra dentro de este rango',
+  })
+  anioEscolar: AnioEscolarAsistenciaRespuesta;
 
   @ApiProperty({ description: 'Verdadero solo si el día es hoy' })
   editable: boolean;

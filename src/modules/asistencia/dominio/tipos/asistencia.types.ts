@@ -1,15 +1,25 @@
 export type EstadoAsistencia = 'PRESENTE' | 'TARDANZA' | 'AUSENTE';
 
 /**
- * Relación de una fecha con hoy: los fines de semana no hay clases, y entre los días lectivos solo
- * el de hoy admite registrar y corregir la asistencia.
+ * Relación de una fecha con hoy: fuera del año escolar no se registra nada, los fines de semana no
+ * hay clases, y entre los días lectivos solo el de hoy admite registrar y corregir la asistencia.
  */
-export type TipoDia = 'SIN_CLASES' | 'FUTURO' | 'HOY' | 'PASADO';
+export type TipoDia = 'FUERA_DEL_ANIO' | 'SIN_CLASES' | 'FUTURO' | 'HOY' | 'PASADO';
+
+/** Primer y último día del año escolar, `AAAA-MM-DD`, ambos incluidos. */
+export interface RangoAnioEscolar {
+  inicio: string;
+  fin: string;
+}
 
 export interface SeccionDelTutor {
   id: string;
   nombre: string;
   grado: string;
+  /** Primer día del año escolar de la sección, `AAAA-MM-DD`. */
+  anioInicio: string;
+  /** Último día del año escolar de la sección, `AAAA-MM-DD`. */
+  anioFin: string;
 }
 
 /** Alumno con matrícula confirmada en la sección. */
@@ -52,6 +62,7 @@ export interface DiaDeAsistencia {
   seccion: SeccionDelTutor;
   fecha: string;
   tipoDia: TipoDia;
+  anioEscolar: RangoAnioEscolar;
   editable: boolean;
   registroExiste: boolean;
   alumnos: AlumnoDelDia[];

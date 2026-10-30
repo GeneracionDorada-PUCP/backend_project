@@ -1,5 +1,10 @@
 import { CodigoErrorAsistencia } from './codigo-error-asistencia.js';
 
+/** Muestra `AAAA-MM-DD` como `dd/mm/aaaa`, el formato con que el usuario lee las fechas. */
+function aDiaMesAnio(fecha: string): string {
+  return fecha.split('-').reverse().join('/');
+}
+
 /**
  * @description Error del dominio de la asistencia diaria. Lleva un código estable para que la capa
  * de aplicación decida la respuesta y, opcionalmente, un detalle con los datos del conflicto. Los
@@ -26,6 +31,14 @@ export class ErrorAsistencia extends Error {
     return new ErrorAsistencia(
       CodigoErrorAsistencia.SIN_CLASES_HOY,
       'No hay clases los sábados y domingos.',
+    );
+  }
+
+  static fueraDelAnio(inicio: string, fin: string): ErrorAsistencia {
+    return new ErrorAsistencia(
+      CodigoErrorAsistencia.FUERA_DEL_ANIO,
+      `Hoy está fuera del año escolar (del ${aDiaMesAnio(inicio)} al ${aDiaMesAnio(fin)}); no se puede registrar asistencia.`,
+      { inicio, fin },
     );
   }
 

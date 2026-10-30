@@ -11,6 +11,7 @@ import type {
   CambioEntrada,
   DatosRegistro,
   DiaDeAsistencia,
+  RangoAnioEscolar,
   RegistroEntrada,
   RegistroGuardado,
   SeccionDelTutor,
@@ -37,6 +38,10 @@ function esFechaReal(fecha: string): boolean {
   );
 }
 
+function rangoDe({ anioInicio, anioFin }: SeccionDelTutor): RangoAnioEscolar {
+  return { inicio: anioInicio, fin: anioFin };
+}
+
 function indexarRegistros(registros: readonly RegistroGuardado[]): RegistrosPorMatricula {
   return new Map(
     registros.map(({ matriculaId, estado, observacion }) => [matriculaId, { estado, observacion }]),
@@ -58,6 +63,7 @@ function armarDia(
     seccion,
     fecha,
     tipoDia,
+    anioEscolar: rangoDe(seccion),
     editable: tipoDia === 'HOY',
     registroExiste: registros.size > 0,
     alumnos: alumnos.map((alumno) => ({
@@ -77,8 +83,9 @@ export class AsistenciaService {
   constructor(private readonly repositorio: RepositorioAsistencia) {}
 
   /**
-   * Devuelve la asistencia de la sección en una fecha. Los fines de semana y los días futuros no
-   * tienen registros posibles, así que se responden sin consultar alumnos ni registros.
+   * Devuelve la asistencia de la sección en una fecha. Las fechas fuera del año escolar, los fines
+   * de semana y los días futuros no tienen registros posibles, así que se responden sin consultar
+   * alumnos ni registros.
    *
    * @param fecha `AAAA-MM-DD`; si se omite, hoy en Lima.
    * @throws BadRequestException `FECHA_INVALIDA` si la fecha no existe en el calendario.
@@ -93,8 +100,8 @@ export class AsistenciaService {
       }
 
       const seccion = await this.exigirSeccion(cuentaId);
-      const tipoDia = clasificarFecha(dia, hoy);
-      if (tipoDia === 'SIN_CLASES' || tipoDia === 'FUTURO') {
+      const tipoDia = clasificarFecha(dia, hoy, rangoDe(seccion));
+      if (tipoDia === 'FUERA_DEL_ANIO' || tipoDia === 'SIN_CLASES' || tipoDia === 'FUTURO') {
         return armarDia(seccion, dia, tipoDia, [], new Map());
       }
 
@@ -110,8 +117,9 @@ export class AsistenciaService {
    * después se corrige con `corregirHoy`.
    *
    * @throws ForbiddenException `SIN_SECCION_TUTOR` si la cuenta no tutorea una sección.
-   * @throws BadRequestException `SIN_CLASES_HOY` en fin de semana, `SECCION_SIN_ALUMNOS` si no hay
-   * alumnos confirmados o `ALUMNOS_INCOMPLETOS` si la lista no los incluye a todos una sola vez.
+   * @throws BadRequestException `FUERA_DEL_ANIO` si hoy no está dentro del año escolar,
+   * `SIN_CLASES_HOY` en fin de semana, `SECCION_SIN_ALUMNOS` si no hay alumnos confirmados o
+   * `ALUMNOS_INCOMPLETOS` si la lista no los incluye a todos una sola vez.
    * @throws ConflictException `REGISTRO_YA_EXISTE` si hoy ya se registró, incluso por una petición
    * simultánea.
    */
@@ -154,9 +162,10 @@ export class AsistenciaService {
    * quienes se confirmaron después de guardar. Solo se escriben las filas que cambian.
    *
    * @throws ForbiddenException `SIN_SECCION_TUTOR` si la cuenta no tutorea una sección.
-   * @throws BadRequestException `SIN_CLASES_HOY` en fin de semana, `ALUMNOS_INCOMPLETOS` si una
-   * matrícula se repite, `MATRICULA_AJENA` si no es de la sección o `ESTADO_OBLIGATORIO` si falta el
-   * estado de un alumno nuevo.
+   * @throws BadRequestException `FUERA_DEL_ANIO` si hoy no está dentro del año escolar,
+   * `SIN_CLASES_HOY` en fin de semana, `ALUMNOS_INCOMPLETOS` si una matrícula se repite,
+   * `MATRICULA_AJENA` si no es de la sección o `ESTADO_OBLIGATORIO` si falta el estado de un
+   * alumno nuevo.
    * @throws ConflictException `REGISTRO_NO_EXISTE` si hoy todavía no se registró la asistencia.
    */
   async corregirHoy(cuentaId: string, cambios: readonly CambioEntrada[]): Promise<DiaDeAsistencia> {
@@ -207,13 +216,18 @@ export class AsistenciaService {
     return seccion;
   }
 
-  /** Las escrituras son siempre sobre hoy en Lima y solo en días con clases. */
+  /** Las escrituras son siempre sobre hoy en Lima, dentro del año escolar y en días con clases. */
   private async prepararEscritura(
     cuentaId: string,
   ): Promise<{ seccion: SeccionDelTutor; hoy: string }> {
     const hoy = fechaEnLima(new Date());
     const seccion = await this.exigirSeccion(cuentaId);
-    if (clasificarFecha(hoy, hoy) === 'SIN_CLASES') {
+    // Fuera del año se evalúa antes que el fin de semana: es el motivo más general.
+    const tipoHoy = clasificarFecha(hoy, hoy, rangoDe(seccion));
+    if (tipoHoy === 'FUERA_DEL_ANIO') {
+      throw ErrorAsistencia.fueraDelAnio(seccion.anioInicio, seccion.anioFin);
+    }
+    if (tipoHoy === 'SIN_CLASES') {
       throw ErrorAsistencia.sinClasesHoy();
     }
     return { seccion, hoy };

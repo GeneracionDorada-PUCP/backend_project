@@ -76,14 +76,32 @@ describe('RepositorioAsistenciaPrisma.buscarSeccionDelTutor', () => {
   it('devuelve la sección con el nombre del grado', async () => {
     const { prisma, repositorio } = crearEntorno();
     prisma.$queryRaw.mockResolvedValue([
-      { id: SECCION_ID, nombre: 'A', grado: '3.° de secundaria' },
+      {
+        id: SECCION_ID,
+        nombre: 'A',
+        grado: '3.° de secundaria',
+        anio_inicio: '2026-03-01',
+        anio_fin: '2026-12-20',
+      },
     ]);
 
     expect(await repositorio.buscarSeccionDelTutor('cuenta-1')).toEqual({
       id: SECCION_ID,
       nombre: 'A',
       grado: '3.° de secundaria',
+      anioInicio: '2026-03-01',
+      anioFin: '2026-12-20',
     });
+  });
+
+  it('trae los límites del año escolar en la misma consulta, como texto AAAA-MM-DD', async () => {
+    const { prisma, repositorio } = crearEntorno();
+
+    await repositorio.buscarSeccionDelTutor('cuenta-1');
+
+    const sql = sqlDe(prisma.$queryRaw.mock.calls[0]);
+    expect(sql).toContain("to_char(a.fecha_inicio, 'YYYY-MM-DD') AS anio_inicio");
+    expect(sql).toContain("to_char(a.fecha_fin, 'YYYY-MM-DD') AS anio_fin");
   });
 
   it('devuelve null si la cuenta no tutorea ninguna sección', async () => {

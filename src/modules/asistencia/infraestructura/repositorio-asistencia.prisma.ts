@@ -14,6 +14,8 @@ interface FilaSeccion {
   id: string;
   nombre: string;
   grado: string;
+  anio_inicio: string;
+  anio_fin: string;
 }
 
 interface FilaAlumno {
@@ -38,9 +40,12 @@ export class RepositorioAsistenciaPrisma extends RepositorioAsistencia {
 
   async buscarSeccionDelTutor(cuentaId: string): Promise<SeccionDelTutor | null> {
     // Un índice único garantiza una sola sección por docente y año; ORDER BY y LIMIT 1 fijan la
-    // elección si hubiera más de un año activo.
+    // elección si hubiera más de un año activo. Los límites del año vienen en esta misma consulta,
+    // como texto para que ninguna zona horaria los desplace, y así no hace falta otra consulta.
     const filas = await this.prisma.$queryRaw<FilaSeccion[]>`
-      SELECT s.id, s.nombre, g.nombre AS grado
+      SELECT s.id, s.nombre, g.nombre AS grado,
+             to_char(a.fecha_inicio, 'YYYY-MM-DD') AS anio_inicio,
+             to_char(a.fecha_fin, 'YYYY-MM-DD') AS anio_fin
       FROM seccion_grado_anio s
       JOIN anio_escolar a ON a.id = s.anio_escolar_id AND a.activo = 'ACTIVO'
       JOIN docente d ON d.id = s.tutor_docente_id AND d.activo = true
@@ -50,7 +55,15 @@ export class RepositorioAsistenciaPrisma extends RepositorioAsistencia {
       ORDER BY a.anio DESC
       LIMIT 1`;
     const fila = filas[0];
-    return fila ? { id: fila.id, nombre: fila.nombre, grado: fila.grado } : null;
+    return fila
+      ? {
+          id: fila.id,
+          nombre: fila.nombre,
+          grado: fila.grado,
+          anioInicio: fila.anio_inicio,
+          anioFin: fila.anio_fin,
+        }
+      : null;
   }
 
   async listarAlumnosConfirmados(seccionId: string): Promise<AlumnoConfirmado[]> {
