@@ -17,6 +17,7 @@ import type { MailService } from '../../../../common/mail/mail.service.js';
 import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { AutenticacionService } from '../autenticacion.service.js';
+import { RevocacionTokens } from '../revocacion-tokens.js';
 
 function crearServicioConMocks() {
   const hashValido = bcrypt.hashSync('TempPassword123!', 10);
@@ -62,6 +63,7 @@ function crearServicioConMocks() {
     jwtService as unknown as JwtService,
     {} as unknown as MailService,
     { registrar: vi.fn() } as unknown as AuditoriaService,
+    new RevocacionTokens(),
   );
 
   return { servicio, prisma, cuentaMock, hashValido };

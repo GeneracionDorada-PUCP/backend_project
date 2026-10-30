@@ -4,6 +4,7 @@ import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AutenticacionController } from './api/autenticacion.controller.js';
 import { AutenticacionService } from './aplicacion/autenticacion.service.js';
+import { RevocacionTokens } from './aplicacion/revocacion-tokens.js';
 import { JwtStrategy } from './infraestructura/jwt.strategy.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
@@ -31,14 +32,20 @@ import { AuditoriaModule } from '../auditoria/auditoria.module.js';
         return {
           secret,
           signOptions: {
-            expiresIn: (config.get<string>('JWT_EXPIRES_IN') ?? '8h') as any,
+            expiresIn: (config.get<string>('JWT_EXPIRES_IN') ?? '30m') as any,
           },
         };
       },
     }),
   ],
   controllers: [AutenticacionController],
-  providers: [AutenticacionService, JwtStrategy, JwtAuthGuard, RolesGuard],
+  providers: [
+    AutenticacionService,
+    RevocacionTokens,
+    JwtStrategy,
+    JwtAuthGuard,
+    RolesGuard,
+  ],
   exports: [
     AutenticacionService,
     JwtModule,

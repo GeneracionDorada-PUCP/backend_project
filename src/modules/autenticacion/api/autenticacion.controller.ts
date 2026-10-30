@@ -77,6 +77,27 @@ export class AutenticacionController {
    * La invalidación activa mediante lista negra de tokens (token blacklist)
    * queda programada para el Sprint 2 junto con el ciclo de vida completo de sesiones.
    */
+  /**
+   * Extiende la sesión una sola vez, cuando la persona acepta el aviso de sesión por vencer.
+   */
+  @Post('extender-sesion')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Extender la sesión una vez, con un token nuevo' })
+  @ApiResponse({ status: 200, description: 'Token nuevo con la misma duración' })
+  @ApiResponse({ status: 401, description: 'No autenticado, token ausente o vencido' })
+  @ApiResponse({
+    status: 409,
+    description: 'La sesión ya se extendió el máximo de veces: hay que iniciar sesión de nuevo',
+  })
+  extenderSesion(
+    @CurrentUser() user: UsuarioAutenticado,
+    @Ip() ip: string,
+  ): { access_token: string } {
+    return this.autenticacionService.extenderSesion(user, ip);
+  }
+
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
@@ -103,7 +124,7 @@ export class AutenticacionController {
     @CurrentUser() user: UsuarioAutenticado,
     @Ip() ip: string,
   ): { message: string } {
-    return this.autenticacionService.cerrarSesion(user.id, ip);
+    return this.autenticacionService.cerrarSesion(user.id, ip, user.sesion);
   }
 
   /**

@@ -14,6 +14,7 @@ import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.s
 import { ResultadoAuditoria } from '../../../auditoria/dominio/registro-auditoria.types.js';
 import { MAX_INTENTOS_FALLIDOS } from '../../autenticacion.constants.js';
 import { AutenticacionService } from '../autenticacion.service.js';
+import { RevocacionTokens } from '../revocacion-tokens.js';
 
 const CLAVE = 'ClaveCorrecta2026!';
 const CORREO = 'usuario@colegio.edu.pe';
@@ -47,6 +48,7 @@ function crearEntorno(cuenta: Record<string, unknown> | null) {
     { sign: vi.fn().mockReturnValue('token') } as unknown as JwtService,
     {} as unknown as MailService,
     { registrar } as unknown as AuditoriaService,
+    new RevocacionTokens(),
   );
   return { servicio, registrar };
 }

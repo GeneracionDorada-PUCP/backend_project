@@ -4,6 +4,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { estado_cuenta } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { RevocacionTokens } from '../aplicacion/revocacion-tokens.js';
 import {
   JwtPayload,
   UsuarioAutenticado,
@@ -18,6 +19,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   constructor(
     configService: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly revocacion: RevocacionTokens,
   ) {
     const secret = configService.get<string>('JWT_SECRET');
     if (!secret) {
@@ -39,6 +41,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
    * Retorna los datos que se asignarán a request.user.
    */
   async validate(payload: JwtPayload): Promise<UsuarioAutenticado> {
+    if (this.revocacion.estaRevocado(payload.jti)) {
+      throw new UnauthorizedException('La sesión fue cerrada');
+    }
+
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
       where: { id: payload.sub },
       include: {
@@ -89,6 +95,16 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       apellidoPaterno: cuenta.persona.apellido_paterno,
       apellidoMaterno: cuenta.persona.apellido_materno,
       debeCambiarPassword: cuenta.estado === estado_cuenta.PENDIENTE,
+      // Un token anterior a este cambio no trae identificador: sigue siendo válido, pero no se renueva ni se revoca.
+      sesion:
+        payload.jti && payload.iat && payload.exp
+          ? {
+              jti: payload.jti,
+              emitidoEn: payload.iat,
+              expiraEn: payload.exp,
+              extensiones: payload.ext ?? 0,
+            }
+          : undefined,
     };
   }
 }

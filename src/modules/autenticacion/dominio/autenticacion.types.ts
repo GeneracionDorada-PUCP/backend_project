@@ -10,6 +10,14 @@ export interface JwtPayload {
   correo: string;
   /** Nombres de los roles asignados a la cuenta */
   roles: string[];
+  /** Cuántas veces se extendió la sesión; al pasar el máximo hay que iniciar sesión de nuevo */
+  ext?: number;
+  /** Identificador único del token; permite revocarlo al cerrar sesión */
+  jti?: string;
+  /** Instante de emisión, en segundos desde 1970 (lo agrega la firma) */
+  iat?: number;
+  /** Instante de vencimiento, en segundos desde 1970 (lo agrega la firma) */
+  exp?: number;
 }
 
 export type { UsuarioAutenticado };

@@ -14,7 +14,10 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 import { MailService } from '../../../common/mail/mail.service.js';
 import { AuditoriaService } from '../../auditoria/aplicacion/auditoria.service.js';
 import { PREFIJO_IPV4_EN_IPV6 } from '../../auditoria/auditoria.constants.js';
+import { GRACIA_EXTENSION_SEGUNDOS, MAX_EXTENSIONES_SESION } from '../autenticacion.constants.js';
 import { ResultadoAuditoria } from '../../auditoria/dominio/registro-auditoria.types.js';
+import { RevocacionTokens } from './revocacion-tokens.js';
+import type { SesionToken } from '../../../common/types/usuario-autenticado.js';
 import { PrismaCuentaUsuarioWithRelations } from '../dominio/entities/cuenta-usuario.entity.js';
 import {
   CredencialesApoderadoResponse,
@@ -53,7 +56,58 @@ export class AutenticacionService {
     private readonly jwtService: JwtService,
     private readonly mailService: MailService,
     private readonly auditoria: AuditoriaService,
+    private readonly revocacion: RevocacionTokens,
   ) {}
+
+  /**
+   * Firma un token de sesión con un identificador propio, para poder revocarlo al cerrar sesión, y con la
+   * cuenta de veces que se extendió la sesión.
+   */
+  emitirToken(
+    usuario: { id: string; correo: string; roles: string[] },
+    extensiones = 0,
+  ): string {
+    const payload: JwtPayload = {
+      sub: usuario.id,
+      correo: usuario.correo,
+      roles: usuario.roles,
+      ext: extensiones,
+    };
+    return this.jwtService.sign(payload, { jwtid: crypto.randomUUID() });
+  }
+
+  /**
+   * Extiende la sesión una sola vez: entrega un token nuevo con la misma duración y anula el anterior
+   * tras unos segundos de gracia. La segunda vez hay que iniciar sesión de nuevo.
+   *
+   * @throws ConflictException si la sesión ya se extendió el máximo de veces o el token ya fue reemplazado
+   */
+  extenderSesion(usuario: UsuarioAutenticado, ip?: string | null): { access_token: string } {
+    const sesion = usuario.sesion;
+    if (
+      !sesion ||
+      sesion.extensiones >= MAX_EXTENSIONES_SESION ||
+      this.revocacion.tieneRevocacion(sesion.jti)
+    ) {
+      throw new ConflictException('La sesión llegó a su límite. Inicie sesión de nuevo.');
+    }
+
+    this.revocacion.revocar(sesion.jti, sesion.expiraEn, Date.now() + GRACIA_EXTENSION_SEGUNDOS * 1000);
+    void this.auditoria.registrar({
+      cuentaUsuarioId: usuario.id,
+      ip: this.ipLimpia(ip),
+      accion: 'EXTENDER_SESION',
+      entidadAfectada: 'cuenta_usuario',
+      entidadId: usuario.id,
+      resultado: ResultadoAuditoria.EXITO,
+    });
+    return {
+      access_token: this.emitirToken(
+        { id: usuario.id, correo: usuario.correo, roles: usuario.roles },
+        sesion.extensiones + 1,
+      ),
+    };
+  }
 
   /** La IP sin el prefijo con el que Node representa una IPv4 dentro de una dirección IPv6. */
   private ipLimpia(ip?: string | null): string | null {
@@ -244,7 +298,7 @@ export class AutenticacionService {
     });
 
     return {
-      access_token: this.jwtService.sign(payload),
+      access_token: this.emitirToken({ id: cuenta.id, correo: cuenta.correo_acceso, roles }),
       usuario: {
         id: cuenta.id,
         nombres: cuenta.persona.nombres,
@@ -259,10 +313,17 @@ export class AutenticacionService {
   }
 
   /**
-   * Cierra la sesión de la cuenta y deja constancia en la bitácora. Hoy el cierre efectivo ocurre en el
-   * cliente, que descarta el token; el servidor aún no lo invalida.
+   * Cierra la sesión de la cuenta: revoca el token con el que se hizo la petición y deja constancia en la
+   * bitácora. El cliente también descarta el token.
    */
-  cerrarSesion(cuentaId: string, ip?: string | null): { message: string } {
+  cerrarSesion(
+    cuentaId: string,
+    ip?: string | null,
+    sesion?: SesionToken,
+  ): { message: string } {
+    if (sesion) {
+      this.revocacion.revocar(sesion.jti, sesion.expiraEn);
+    }
     void this.auditoria.registrar({
       cuentaUsuarioId: cuentaId,
       ip: this.ipLimpia(ip),
