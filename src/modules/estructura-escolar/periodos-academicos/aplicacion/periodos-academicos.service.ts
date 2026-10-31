@@ -33,6 +33,41 @@ export class PeriodosAcademicosService {
   /**
    * Valida la restricción CHECK fecha_fin > fecha_inicio
    */
+  private async obtenerAnio(id: string) {
+    const anio = await this.prisma.anio_escolar.findUnique({ where: { id } });
+    if (!anio) throw new NotFoundException(`Año escolar con id '${id}' no encontrado`);
+    return anio;
+  }
+
+  private validarDentroDelAnio(inicio: Date, fin: Date, anio: { fecha_inicio: Date; fecha_fin: Date }): void {
+    if (inicio < anio.fecha_inicio || fin > anio.fecha_fin) {
+      throw new BadRequestException('Las fechas del periodo deben estar dentro del rango del año escolar');
+    }
+  }
+
+  private async validarSolapamiento(anioEscolarId: string, inicio: Date, fin: Date, excluirId?: string): Promise<void> {
+    const solapado = await this.prisma.periodo_academico.findFirst({
+      where: {
+        anio_escolar_id: anioEscolarId,
+        fecha_inicio: { lt: fin },
+        fecha_fin: { gt: inicio },
+        ...(excluirId ? { NOT: { id: excluirId } } : {}),
+      },
+    });
+    if (solapado) throw new ConflictException(`Las fechas se solapan con el periodo de orden ${solapado.orden}`);
+  }
+
+  private validarTransicion(actual: estado_periodo, destino: estado_periodo, anioActivo: string): void {
+    if (actual === destino) return;
+    const permitida =
+      (actual === estado_periodo.POR_ABRIR && destino === estado_periodo.ABIERTO) ||
+      (actual === estado_periodo.ABIERTO && destino === estado_periodo.CERRADO);
+    if (!permitida) throw new BadRequestException(`Transición de periodo no permitida: ${actual} -> ${destino}`);
+    if (destino === estado_periodo.ABIERTO && anioActivo !== 'ACTIVO') {
+      throw new ConflictException('Solo se puede abrir un periodo cuando el año escolar está ACTIVO');
+    }
+  }
+
   private validateFechas(inicio: Date, fin: Date): void {
     if (inicio >= fin) {
       throw new BadRequestException(
@@ -65,7 +100,7 @@ export class PeriodosAcademicosService {
       );
     }
 
-    await this.ensureAnioExists(anioId);
+    const anio = await this.obtenerAnio(anioId);
 
     const inicioStr = datos.fechaInicio ?? datos.fecha_inicio;
     const finStr = datos.fechaFin ?? datos.fecha_fin;
@@ -78,6 +113,8 @@ export class PeriodosAcademicosService {
     const inicio = new Date(inicioStr);
     const fin = new Date(finStr);
     this.validateFechas(inicio, fin);
+    this.validarDentroDelAnio(inicio, fin, anio);
+    await this.validarSolapamiento(anioId, inicio, fin);
 
     this.validateOrden(datos.orden);
 
@@ -96,7 +133,14 @@ export class PeriodosAcademicosService {
       );
     }
 
-    const estado = datos.estado ?? estado_periodo.ABIERTO;
+    const estado = datos.estado ?? estado_periodo.POR_ABRIR;
+
+    if (estado === estado_periodo.ABIERTO && anio.activo !== 'ACTIVO') {
+      throw new ConflictException('Solo se puede crear un periodo ABIERTO cuando el año escolar está ACTIVO');
+    }
+    if (estado === estado_periodo.CERRADO) {
+      throw new BadRequestException('Un periodo nuevo debe comenzar en estado POR_ABRIR');
+    }
 
     // Validar índice único parcial: solo UN periodo ABIERTO por año escolar
     if (estado === estado_periodo.ABIERTO) {
@@ -208,8 +252,12 @@ export class PeriodosAcademicosService {
       datos.anioEscolarId ?? datos.anio_escolar_id ?? existing.anio_escolar_id;
 
     if (datos.anioEscolarId || datos.anio_escolar_id) {
-      await this.ensureAnioExists(targetAnioId);
+      await this.obtenerAnio(targetAnioId);
     }
+    if (targetAnioId !== existing.anio_escolar_id) {
+      throw new BadRequestException('No se puede mover un periodo a otro año escolar');
+    }
+    const anio = await this.obtenerAnio(existing.anio_escolar_id);
 
     const inicioStr =
       datos.fechaInicio ?? datos.fecha_inicio ?? existing.fecha_inicio;
@@ -224,6 +272,15 @@ export class PeriodosAcademicosService {
       datos.fecha_fin !== undefined
     ) {
       this.validateFechas(inicio, fin);
+    }
+    if (
+      datos.fechaInicio !== undefined ||
+      datos.fecha_inicio !== undefined ||
+      datos.fechaFin !== undefined ||
+      datos.fecha_fin !== undefined
+    ) {
+      this.validarDentroDelAnio(inicio, fin, anio);
+      await this.validarSolapamiento(existing.anio_escolar_id, inicio, fin, id);
     }
 
     if (datos.orden !== undefined) {
@@ -245,9 +302,10 @@ export class PeriodosAcademicosService {
     }
 
     const nuevoEstado = datos.estado ?? existing.estado;
+    this.validarTransicion(existing.estado, nuevoEstado, anio.activo);
 
     // Validar solo un periodo abierto por año si pasa a ABIERTO
-    if (nuevoEstado === estado_periodo.ABIERTO) {
+    if (nuevoEstado === estado_periodo.ABIERTO && existing.estado !== estado_periodo.ABIERTO) {
       const duplicateAbierto = await this.prisma.periodo_academico.findFirst({
         where: {
           anio_escolar_id: targetAnioId,

@@ -4,7 +4,12 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { estado_anio_escolar, estado_entregable, estado_periodo } from '@prisma/client';
+import {
+  estado_anio_escolar,
+  estado_asignacion_periodo_enum,
+  estado_entregable,
+  estado_periodo,
+} from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
@@ -19,6 +24,9 @@ const OTRO_ANIO_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const PERIODO_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const ENTREGABLE_ID = '33333333-3333-4333-8333-333333333333';
 const PADRE_ID = '44444444-4444-4444-8444-444444444444';
+const AREA_ID = '55555555-5555-4555-8555-555555555555';
+const OTRA_AREA_ID = '66666666-6666-4666-8666-666666666666';
+const COMPETENCIA_ID = '77777777-7777-4777-8777-777777777777';
 
 interface MockOpciones {
   estado?: estado_entregable;
@@ -31,6 +39,7 @@ interface MockOpciones {
   anioAsignacionId?: string;
   existeEntregable?: boolean;
   docenteTitular?: boolean;
+  finalizado?: boolean;
 }
 
 function crearServicioConMocks(opciones: MockOpciones = {}) {
@@ -42,6 +51,7 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
   const anioAsignacionId = opciones.anioAsignacionId ?? ANIO_ID;
   const existeEntregable = opciones.existeEntregable ?? true;
   const docenteTitular = opciones.docenteTitular ?? true;
+  const finalizado = opciones.finalizado ?? false;
   const estadoPadre = opciones.estadoPadre ?? estado_entregable.BORRADOR;
 
   const mockEntregableRecord = {
@@ -125,6 +135,27 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
     docente_id: DOCENTE_ID,
     docente_componente: {
       docente_id: DOCENTE_ID,
+      docente: { persona: { nombres: 'Docente', apellido_paterno: 'Prueba' } },
+      componente_curricular: {
+        id: 'comp-1',
+        area_curricular_id: AREA_ID,
+        area_curricular: {
+          id: AREA_ID,
+          nombre: 'Ciencias',
+          competencia: [
+            {
+              id: COMPETENCIA_ID,
+              area_curricular_id: AREA_ID,
+              nombre: 'Indaga mediante métodos científicos',
+              descripcion: 'Descripción',
+              ciclo: 'VI',
+              fecha_creacion: new Date(),
+              fecha_modificacion: new Date(),
+              fecha_eliminacion: null,
+            },
+          ],
+        },
+      },
     },
     horario: {
       seccion_grado_anio: {
@@ -163,6 +194,11 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
             return Promise.resolve(null);
           },
         ),
+    },
+    estado_asignacion_periodo: {
+      findUnique: vi.fn().mockResolvedValue(
+        finalizado ? { estado: estado_asignacion_periodo_enum.FINALIZADO } : null,
+      ),
     },
     asignacion_curso: {
       findFirst: vi
@@ -230,7 +266,33 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
         ),
     },
     competencia: {
-      findFirst: vi.fn().mockResolvedValue(null),
+      findFirst: vi.fn().mockImplementation(({ where }: { where: { id?: string } }) => {
+        if (where.id === COMPETENCIA_ID) {
+          return Promise.resolve({
+            id: COMPETENCIA_ID,
+            area_curricular_id: AREA_ID,
+            nombre: 'Indaga mediante métodos científicos',
+            descripcion: 'Descripción',
+            ciclo: 'VI',
+            fecha_creacion: new Date(),
+            fecha_modificacion: new Date(),
+            fecha_eliminacion: null,
+          });
+        }
+        if (where.id === 'comp-otra-area') {
+          return Promise.resolve({
+            id: 'comp-otra-area',
+            area_curricular_id: OTRA_AREA_ID,
+            nombre: 'Resuelve problemas de cantidad',
+            descripcion: 'Descripción',
+            ciclo: 'VI',
+            fecha_creacion: new Date(),
+            fecha_modificacion: new Date(),
+            fecha_eliminacion: null,
+          });
+        }
+        return Promise.resolve(null);
+      }),
     },
     entregable: {
       findFirst: vi
@@ -664,5 +726,171 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         }),
       );
     });
+  });
+
+  describe('AC-H09 y AC-H10: Asociación y consulta de competencias', () => {
+    it('listarCompetenciasPorAsignacion retorna competencias del área curricular del curso', async () => {
+      const { service } = crearServicioConMocks();
+
+      const resultado = await service.listarCompetenciasPorAsignacion(ASIGNACION_ID);
+
+      expect(resultado).toHaveLength(1);
+      expect(resultado[0].id).toBe(COMPETENCIA_ID);
+      expect(resultado[0].nombre).toBe('Indaga mediante métodos científicos');
+      expect(resultado[0].areaCurricularId).toBe(AREA_ID);
+    });
+
+    it('listarCompetenciasPorAsignacion lanza NotFoundException si la asignación no existe', async () => {
+      const { service } = crearServicioConMocks();
+
+      await expect(
+        service.listarCompetenciasPorAsignacion('00000000-0000-0000-0000-000000000000'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('create permite asociar una competencia del área curricular correspondiente a una hoja', async () => {
+      const { service, mockPrisma } = crearServicioConMocks();
+
+      const resultado = await service.create(
+        {
+          asignacionCursoId: ASIGNACION_ID,
+          periodoAcademicoId: PERIODO_ID,
+          titulo: 'Laboratorio de Biología',
+          descripcion: 'Informe de práctica de laboratorio',
+          pesoComponente: 25,
+          competenciaId: COMPETENCIA_ID,
+        },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      );
+
+      expect(resultado).toBeDefined();
+      expect(mockPrisma.entregable.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            competencia_id: COMPETENCIA_ID,
+          }),
+        }),
+      );
+    });
+
+    it('create rechaza competencia que no pertenece al área curricular del curso con BadRequestException', async () => {
+      const { service } = crearServicioConMocks();
+
+      await expect(
+        service.create(
+          {
+            asignacionCursoId: ASIGNACION_ID,
+            periodoAcademicoId: PERIODO_ID,
+            titulo: 'Laboratorio de Biología',
+            descripcion: 'Informe de práctica de laboratorio',
+            pesoComponente: 25,
+            competenciaId: 'comp-otra-area',
+          },
+          CUENTA_DOCENTE_ID,
+          [Rol.DOCENTE],
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('create rechaza competencia inexistente con NotFoundException', async () => {
+      const { service } = crearServicioConMocks();
+
+      await expect(
+        service.create(
+          {
+            asignacionCursoId: ASIGNACION_ID,
+            periodoAcademicoId: PERIODO_ID,
+            titulo: 'Laboratorio de Biología',
+            descripcion: 'Informe de práctica de laboratorio',
+            pesoComponente: 25,
+            competenciaId: '00000000-0000-0000-0000-000000000000',
+          },
+          CUENTA_DOCENTE_ID,
+          [Rol.DOCENTE],
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('update permite asociar o modificar competencia del área correspondiente a una hoja', async () => {
+      const { service, mockPrisma } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        hijosActivosCount: 0,
+      });
+
+      await service.update(
+        ENTREGABLE_ID,
+        { competenciaId: COMPETENCIA_ID },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      );
+
+      expect(mockPrisma.entregable.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: ENTREGABLE_ID },
+          data: expect.objectContaining({
+            competencia: { connect: { id: COMPETENCIA_ID } },
+          }),
+        }),
+      );
+    });
+
+    it('update rechaza vincular competencia a un nodo con hijos con ConflictException', async () => {
+      const { service } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        hijosActivosCount: 1,
+      });
+
+      await expect(
+        service.update(
+          ENTREGABLE_ID,
+          { competenciaId: COMPETENCIA_ID },
+          CUENTA_DOCENTE_ID,
+          [Rol.DOCENTE],
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+  });
+});
+
+describe('EntregablesService - bloqueo por asignacion FINALIZADA', () => {
+  it('rechaza crear un entregable finalizado antes de escribir', async () => {
+    const { service, mockPrisma } = crearServicioConMocks({ finalizado: true });
+
+    await expect(
+      service.create(
+        {
+          asignacionCursoId: ASIGNACION_ID,
+          periodoAcademicoId: PERIODO_ID,
+          titulo: 'Nuevo entregable',
+          descripcion: 'Descripcion',
+          pesoComponente: 20,
+        },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mockPrisma.entregable.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['update', 'remove', 'reponderar'])('rechaza %s en un contexto finalizado', async (operacion) => {
+    const { service, mockPrisma } = crearServicioConMocks({ finalizado: true });
+    const promesa =
+      operacion === 'update'
+        ? service.update(ENTREGABLE_ID, { titulo: 'Cambio' }, CUENTA_DOCENTE_ID, [Rol.DOCENTE])
+        : operacion === 'remove'
+          ? service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE])
+          : service.reponderar(
+              {
+                asignacionCursoId: ASIGNACION_ID,
+                periodoAcademicoId: PERIODO_ID,
+                items: [{ id: ENTREGABLE_ID, pesoComponente: 30 }],
+              },
+              CUENTA_DOCENTE_ID,
+              [Rol.DOCENTE],
+            );
+
+    await expect(promesa).rejects.toMatchObject({ status: 409 });
+    expect(mockPrisma.entregable.update).not.toHaveBeenCalled();
   });
 });

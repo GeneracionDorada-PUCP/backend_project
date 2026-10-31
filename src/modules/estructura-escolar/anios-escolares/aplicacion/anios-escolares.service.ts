@@ -208,6 +208,27 @@ export class AniosEscolaresService {
     const institucionIdEfectiva = datos.institucionId ?? existing.institucion_id;
     const activoEfectivo = datos.activo ?? existing.activo;
 
+    if (datos.activo !== undefined && datos.activo !== existing.activo) {
+      const permitida =
+        (existing.activo === estado_anio_escolar.POR_ABRIR && datos.activo === estado_anio_escolar.ACTIVO) ||
+        (existing.activo === estado_anio_escolar.ACTIVO && datos.activo === estado_anio_escolar.CERRADO);
+      if (!permitida) {
+        throw new BadRequestException(
+          `TransiciÃ³n de aÃ±o escolar no permitida: ${existing.activo} -> ${datos.activo}`,
+        );
+      }
+      if (datos.activo === estado_anio_escolar.CERRADO) {
+        const periodoAbierto = await this.prisma.periodo_academico.findFirst({
+          where: { anio_escolar_id: id, estado: 'ABIERTO' },
+        });
+        if (periodoAbierto) {
+          throw new ConflictException(
+            `No se puede cerrar el aÃ±o escolar porque el periodo ${periodoAbierto.orden} estÃ¡ ABIERTO`,
+          );
+        }
+      }
+    }
+
     if (
       activoEfectivo === estado_anio_escolar.ACTIVO &&
       (datos.activo === estado_anio_escolar.ACTIVO ||

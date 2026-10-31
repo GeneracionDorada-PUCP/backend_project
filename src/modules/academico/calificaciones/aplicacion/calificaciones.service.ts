@@ -7,6 +7,10 @@ import {
 import { estado_entregable, estado_evidencia, tipo_registro } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { GuardarCalificacionesDto } from '../api/dto/guardar-calificaciones.dto.js';
+import {
+  asegurarAsignacionPeriodoNoFinalizada,
+  bloquearAsignacionPeriodo,
+} from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 
 interface CacheEntry<T> {
   data: T;
@@ -46,6 +50,8 @@ export interface ConfiguracionEvaluacionDetalle {
 }
 
 export interface DetalleCalificacionesRespuesta {
+  asignacionCursoId: string;
+  periodoAcademicoId: string;
   entregable: {
     id: string;
     titulo: string;
@@ -269,6 +275,8 @@ export class CalificacionesService {
             nombre: e.nivel_logro.nombre,
           })) ?? []);
     return {
+      asignacionCursoId: entregable.asignacion_curso_id,
+      periodoAcademicoId: entregable.periodo_academico_id,
       entregable: {
         id: entregable.id,
         titulo: entregable.titulo,
@@ -388,6 +396,17 @@ export class CalificacionesService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      await bloquearAsignacionPeriodo(
+        tx,
+        detalle.asignacionCursoId,
+        detalle.periodoAcademicoId,
+        'SHARE',
+      );
+      await asegurarAsignacionPeriodoNoFinalizada(
+        tx,
+        detalle.asignacionCursoId,
+        detalle.periodoAcademicoId,
+      );
       for (const matriculaId of eliminaciones) {
         await tx.evidencia.deleteMany({
           where: { matricula_id: matriculaId, entregable_id: entregableId },

@@ -48,7 +48,7 @@ export class PeriodoAcademicoEntity {
   @ApiProperty({
     description: 'Estado del periodo académico',
     enum: estado_periodo,
-    example: estado_periodo.ABIERTO,
+    example: estado_periodo.POR_ABRIR,
   })
   estado: estado_periodo;
 

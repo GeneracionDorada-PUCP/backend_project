@@ -1,0 +1,5 @@
+-- Baseline operativo de la estructura existente en la RDS.
+--
+-- La base fue creada antes de Prisma Migrate y no contenía _prisma_migrations.
+-- Este marcador se registra como aplicado sin modificar tablas ni datos.
+-- Las migraciones posteriores contienen únicamente cambios versionados nuevos.

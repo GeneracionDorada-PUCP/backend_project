@@ -1,5 +1,10 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { estado_entregable, estado_evidencia, tipo_registro } from '@prisma/client';
+import {
+  estado_asignacion_periodo_enum,
+  estado_entregable,
+  estado_evidencia,
+  tipo_registro,
+} from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { GuardarCalificacionesDto } from '../api/dto/guardar-calificaciones.dto.js';
@@ -19,11 +24,14 @@ interface Escenario {
   calificada?: boolean;
   configurada?: boolean;
   tipoRegistro?: tipo_registro;
+  finalizado?: boolean;
 }
 
 function crearServicio(escenario: Escenario = {}) {
   const entregable = {
     id: ENTREGABLE_ID,
+    asignacion_curso_id: 'curso',
+    periodo_academico_id: 'periodo',
     titulo: 'Evaluación de matemática',
     descripcion: 'Resolver los ejercicios',
     estado: escenario.estado ?? estado_entregable.HABILITADO,
@@ -75,6 +83,16 @@ function crearServicio(escenario: Escenario = {}) {
       : [],
   };
   const tx = {
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    estado_asignacion_periodo: {
+      findUnique: vi
+        .fn()
+        .mockResolvedValue(
+          escenario.finalizado
+            ? { estado: estado_asignacion_periodo_enum.FINALIZADO }
+            : null,
+        ),
+    },
     evidencia: {
       upsert: vi.fn().mockResolvedValue({}),
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -343,6 +361,21 @@ describe('CalificacionesService.guardar en HABILITADO', () => {
       BadRequestException,
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.evidencia.upsert).not.toHaveBeenCalled();
+    expect(tx.evidencia.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('CalificacionesService - bloqueo por asignacion FINALIZADA', () => {
+  it('rechaza registrar o eliminar notas sin iniciar escrituras', async () => {
+    const { servicio, tx } = crearServicio({ finalizado: true, calificada: true });
+
+    await expect(
+      servicio.guardar(ENTREGABLE_ID, CUENTA_ID, {
+        resultados: [{ matriculaId: MATRICULA_ID, nota: 18 }],
+        eliminar: [MATRICULA_ID],
+      }),
+    ).rejects.toMatchObject({ status: 409 });
     expect(tx.evidencia.upsert).not.toHaveBeenCalled();
     expect(tx.evidencia.deleteMany).not.toHaveBeenCalled();
   });

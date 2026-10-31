@@ -92,6 +92,9 @@ export function escenarioEntregables(estado = 'BORRADOR') {
       findUnique: vi.fn(async () => asignacion),
     },
     periodo_academico: { findUnique: vi.fn(async () => periodo) },
+    estado_asignacion_periodo: {
+      findUnique: vi.fn(async () => null),
+    },
     competencia: { findFirst: vi.fn(async () => ({ id: 'competencia' })) },
     evidencia: { count: vi.fn(async () => 0) },
     entregable: modelo(() => registros),

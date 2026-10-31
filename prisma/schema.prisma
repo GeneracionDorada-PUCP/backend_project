@@ -51,17 +51,19 @@ model area_curricular {
   fecha_eliminacion     DateTime?               @db.Timestamptz(6)
   competencia           competencia[]
   componente_curricular componente_curricular[]
+  exoneracion           exoneracion[]
 }
 
 model asignacion_curso {
-  id                       String             @id(map: "pk_asignacion_curso") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  horario_id               String             @db.Uuid
-  docente_id               String             @db.Uuid
-  componente_curricular_id String             @db.Uuid
-  docente_componente       docente_componente @relation(fields: [docente_id, componente_curricular_id], references: [docente_id, componente_curricular_id], onUpdate: NoAction, map: "fk_asignacion_curso_docente_componente")
-  horario                  horario            @relation(fields: [horario_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_asignacion_curso_horario")
-  bloque_horario           bloque_horario[]
-  entregable               entregable[]
+  id                        String                      @id(map: "pk_asignacion_curso") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  horario_id                String                      @db.Uuid
+  docente_id                String                      @db.Uuid
+  componente_curricular_id  String                      @db.Uuid
+  docente_componente        docente_componente          @relation(fields: [docente_id, componente_curricular_id], references: [docente_id, componente_curricular_id], onUpdate: NoAction, map: "fk_asignacion_curso_docente_componente")
+  horario                   horario                     @relation(fields: [horario_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_asignacion_curso_horario")
+  bloque_horario            bloque_horario[]
+  entregable                entregable[]
+  estado_asignacion_periodo estado_asignacion_periodo[]
 
   @@unique([horario_id, componente_curricular_id], map: "uq_asignacion_curso_horario_id_componente_curricular_id")
   @@unique([id, horario_id], map: "uq_asignacion_curso_id_horario_id")
@@ -107,9 +109,11 @@ model competencia {
   fecha_modificacion       DateTime                   @default(now()) @db.Timestamptz(6)
   fecha_eliminacion        DateTime?                  @db.Timestamptz(6)
   area_curricular          area_curricular            @relation(fields: [area_curricular_id], references: [id], onUpdate: NoAction, map: "fk_competencia_area_curricular")
+  componente_grado_competencia componente_grado_competencia[]
   entregable               entregable[]
   nota_competencia_anual   nota_competencia_anual[]
   nota_competencia_periodo nota_competencia_periodo[]
+  exoneracion              exoneracion[]
 
   @@index([area_curricular_id], map: "ix_competencia_area_curricular_id")
 }
@@ -170,21 +174,25 @@ model configuracion_pensiones {
 }
 
 model cuenta_usuario {
-  id                 String          @id(map: "pk_cuenta_usuario") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  persona_id         String          @unique(map: "uq_cuenta_usuario_persona_id") @db.Uuid
-  correo_acceso      String          @unique(map: "uq_cuenta_usuario_correo_acceso") @db.VarChar(150)
-  contrasena_hash    String          @db.VarChar(255)
-  estado             estado_cuenta   @default(PENDIENTE)
-  correo_confirmado  Boolean         @default(false)
-  ultimo_acceso      DateTime?       @db.Timestamptz(6)
-  fecha_creacion     DateTime        @default(now()) @db.Timestamptz(6)
-  intentos_fallidos  Int             @default(0)
-  bloqueado_hasta    DateTime?       @db.Timestamptz(6)
-  fecha_modificacion DateTime        @default(now()) @db.Timestamptz(6)
-  cuenta_rol         cuenta_rol[]
-  persona            persona         @relation(fields: [persona_id], references: [id], onUpdate: NoAction, map: "fk_cuenta_usuario_persona")
-  horario            horario[]
-  log_auditoria      log_auditoria[]
+  id                                     String                      @id(map: "pk_cuenta_usuario") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id                             String                      @unique(map: "uq_cuenta_usuario_persona_id") @db.Uuid
+  correo_acceso                          String                      @unique(map: "uq_cuenta_usuario_correo_acceso") @db.VarChar(150)
+  contrasena_hash                        String                      @db.VarChar(255)
+  estado                                 estado_cuenta               @default(PENDIENTE)
+  correo_confirmado                      Boolean                     @default(false)
+  ultimo_acceso                          DateTime?                   @db.Timestamptz(6)
+  fecha_creacion                         DateTime                    @default(now()) @db.Timestamptz(6)
+  intentos_fallidos                      Int                         @default(0)
+  bloqueado_hasta                        DateTime?                   @db.Timestamptz(6)
+  fecha_modificacion                     DateTime                    @default(now()) @db.Timestamptz(6)
+  cuenta_rol                             cuenta_rol[]
+  persona                                persona                     @relation(fields: [persona_id], references: [id], onUpdate: NoAction, map: "fk_cuenta_usuario_persona")
+  horario                                horario[]
+  log_auditoria                          log_auditoria[]
+  estados_asignacion_periodo_finalizados estado_asignacion_periodo[] @relation("estadoAsignacionPeriodoFinalizadoPor")
+  exoneraciones_solicitadas             exoneracion[]               @relation("exoneracionSolicitadaPor")
+  exoneraciones_autorizadas             exoneracion[]               @relation("exoneracionAutorizadaPor")
+  exoneraciones_revocadas               exoneracion[]               @relation("exoneracionRevocadaPor")
 }
 
 model docente {
@@ -223,6 +231,7 @@ model entregable {
   other_entregable     entregable[]      @relation("entregableToentregable")
   periodo_academico    periodo_academico @relation(fields: [periodo_academico_id], references: [id], onUpdate: NoAction, map: "fk_entregable_periodo_academico")
   evidencia            evidencia[]
+  exoneracion          exoneracion[]
 
   @@index([asignacion_curso_id], map: "ix_entregable_asignacion_curso_id")
   @@index([competencia_id], map: "ix_entregable_competencia_id")
@@ -384,10 +393,46 @@ model matricula {
   obligacion_pago          obligacion_pago[]
   registro_asistencia      registro_asistencia[]
   resultado_promocion      resultado_promocion?
+  exoneracion              exoneracion[]
 
   @@unique([estudiante_id, anio_escolar_id], map: "uq_matricula_estudiante_id_anio_escolar_id")
   @@index([anio_escolar_id], map: "ix_matricula_anio_escolar_id")
   @@index([seccion_grado_anio_id], map: "ix_matricula_seccion_grado_anio_id")
+}
+
+model exoneracion {
+  id                 String             @id(map: "pk_exoneracion") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricula_id       String             @db.Uuid
+  area_curricular_id String             @db.Uuid
+  alcance            alcance_exoneracion
+  clave_alcance      String             @db.VarChar(120)
+  competencia_id     String?            @db.Uuid
+  entregable_id      String?            @db.Uuid
+  estado             estado_exoneracion @default(PENDIENTE)
+  fecha_inicio       DateTime           @db.Date
+  fecha_fin          DateTime?          @db.Date
+  motivo             String?
+  solicitada_por_id  String             @db.Uuid
+  autorizada_por_id  String?            @db.Uuid
+  fecha_autorizacion DateTime?          @db.Timestamptz(6)
+  revocada_por_id    String?            @db.Uuid
+  fecha_revocacion   DateTime?          @db.Timestamptz(6)
+  fecha_creacion     DateTime           @default(now()) @db.Timestamptz(6)
+  fecha_modificacion DateTime           @default(now()) @db.Timestamptz(6)
+
+  matricula       matricula        @relation(fields: [matricula_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_exoneracion_matricula")
+  area_curricular area_curricular  @relation(fields: [area_curricular_id], references: [id], onUpdate: NoAction, map: "fk_exoneracion_area_curricular")
+  competencia     competencia?     @relation(fields: [competencia_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_competencia")
+  entregable      entregable?     @relation(fields: [entregable_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_entregable")
+  solicitada_por  cuenta_usuario   @relation("exoneracionSolicitadaPor", fields: [solicitada_por_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_solicitada_por")
+  autorizada_por  cuenta_usuario? @relation("exoneracionAutorizadaPor", fields: [autorizada_por_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_autorizada_por")
+  revocada_por    cuenta_usuario? @relation("exoneracionRevocadaPor", fields: [revocada_por_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_exoneracion_revocada_por")
+
+  @@unique([matricula_id, clave_alcance, fecha_inicio], map: "uq_exoneracion_matricula_clave_inicio")
+  @@index([matricula_id, estado], map: "ix_exoneracion_matricula_estado")
+  @@index([area_curricular_id], map: "ix_exoneracion_area_curricular_id")
+  @@index([competencia_id], map: "ix_exoneracion_competencia_id")
+  @@index([entregable_id], map: "ix_exoneracion_entregable_id")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -487,18 +532,35 @@ model pago_transaccion {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model periodo_academico {
-  id                       String                     @id(map: "pk_periodo_academico") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  anio_escolar_id          String                     @db.Uuid
-  fecha_inicio             DateTime                   @db.Date
-  fecha_fin                DateTime                   @db.Date
-  orden                    Int
-  estado                   estado_periodo             @default(ABIERTO)
-  fecha_cierre             DateTime?                  @db.Timestamptz(6)
-  entregable               entregable[]
-  nota_competencia_periodo nota_competencia_periodo[]
-  anio_escolar             anio_escolar               @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_periodo_academico_anio_escolar")
+  id                        String                      @id(map: "pk_periodo_academico") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  anio_escolar_id           String                      @db.Uuid
+  fecha_inicio              DateTime                    @db.Date
+  fecha_fin                 DateTime                    @db.Date
+  orden                     Int
+  estado                    estado_periodo              @default(POR_ABRIR)
+  fecha_cierre              DateTime?                   @db.Timestamptz(6)
+  entregable                entregable[]
+  nota_competencia_periodo  nota_competencia_periodo[]
+  estado_asignacion_periodo estado_asignacion_periodo[]
+  anio_escolar              anio_escolar                @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_periodo_academico_anio_escolar")
 
   @@unique([anio_escolar_id, orden], map: "uq_periodo_academico_anio_escolar_id_orden")
+}
+
+model estado_asignacion_periodo {
+  asignacion_curso_id  String                         @db.Uuid
+  periodo_academico_id String                         @db.Uuid
+  estado               estado_asignacion_periodo_enum @default(EN_PROCESO)
+  finalizado_por_id    String?                        @db.Uuid
+  fecha_finalizacion   DateTime?                      @db.Timestamptz(6)
+
+  asignacion_curso  asignacion_curso  @relation(fields: [asignacion_curso_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_estado_asignacion_periodo_asignacion_curso")
+  periodo_academico periodo_academico @relation(fields: [periodo_academico_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_estado_asignacion_periodo_periodo_academico")
+  finalizado_por    cuenta_usuario?   @relation("estadoAsignacionPeriodoFinalizadoPor", fields: [finalizado_por_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_estado_asignacion_periodo_finalizado_por")
+
+  @@id([asignacion_curso_id, periodo_academico_id], map: "pk_estado_asignacion_periodo")
+  @@index([periodo_academico_id], map: "ix_estado_asignacion_periodo_periodo_academico_id")
+  @@index([finalizado_por_id], map: "ix_estado_asignacion_periodo_finalizado_por_id")
 }
 
 model persona {
@@ -597,13 +659,27 @@ model cobro_seccion {
 }
 
 model componente_grado {
-  componente_curricular_id String                @db.Uuid
-  grado_id                 String                @db.Uuid
-  componente_curricular    componente_curricular @relation(fields: [componente_curricular_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_componente_curricular")
-  grado                    grado                 @relation(fields: [grado_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_grado")
+  componente_curricular_id     String                         @db.Uuid
+  grado_id                     String                         @db.Uuid
+  componente_curricular        componente_curricular          @relation(fields: [componente_curricular_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_componente_curricular")
+  grado                        grado                          @relation(fields: [grado_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_grado")
+  componente_grado_competencia componente_grado_competencia[]
 
   @@id([componente_curricular_id, grado_id], map: "pk_componente_grado")
   @@index([grado_id], map: "ix_componente_grado_grado_id")
+}
+
+/// Competencias exigibles para una oferta curricular concreta (componente + grado).
+model componente_grado_competencia {
+  componente_curricular_id String           @db.Uuid
+  grado_id                 String           @db.Uuid
+  competencia_id           String           @db.Uuid
+  ciclo_aplicable          String           @db.VarChar(30)
+  componente_grado         componente_grado @relation(fields: [componente_curricular_id, grado_id], references: [componente_curricular_id, grado_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_componente_grado_competencia_oferta")
+  competencia              competencia      @relation(fields: [competencia_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_componente_grado_competencia_competencia")
+
+  @@id([componente_curricular_id, grado_id, competencia_id], map: "pk_componente_grado_competencia")
+  @@index([competencia_id], map: "ix_componente_grado_competencia_competencia_id")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -732,6 +808,19 @@ enum estado_evidencia {
   EXONERADO
 }
 
+enum estado_exoneracion {
+  PENDIENTE
+  AUTORIZADA
+  RECHAZADA
+  REVOCADA
+}
+
+enum alcance_exoneracion {
+  AREA
+  COMPETENCIA
+  ENTREGABLE
+}
+
 enum estado_horario {
   BORRADOR
   PUBLICADO
@@ -804,6 +893,12 @@ enum condicion_nivel_logro {
 enum estado_periodo {
   ABIERTO
   CERRADO
+  POR_ABRIR
+}
+
+enum estado_asignacion_periodo_enum {
+  EN_PROCESO
+  FINALIZADO
 }
 
 enum parentesco {
