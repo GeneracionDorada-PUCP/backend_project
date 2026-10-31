@@ -125,7 +125,7 @@ describe('ArmadoHorarioService.colocarClase', () => {
       { docenteId: 'd1', seccionId: 's1', dia: DiaSemana.LUNES, franjaId: 'f1' },
     ];
 
-    await expect(armado.colocarClase('s1', clase)).resolves.toBeUndefined();
+    await expect(armado.colocarClase('s1', clase)).resolves.toHaveProperty('horario');
   });
 
   it('rechaza pasar las horas semanales del curso', async () => {

@@ -7,7 +7,7 @@ import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import { ConstructorMatriz } from '../dominio/reglas/constructor-matriz.js';
 import { DetectorCruces } from '../dominio/reglas/detector-cruces.js';
 import { AdvertenciasHorarioService } from './advertencias-horario.service.js';
-import { ContextoHorarioService } from './contexto-horario.service.js';
+import { ContextoHorarioService, type ContextoHorario } from './contexto-horario.service.js';
 import type {
   DisponibilidadDocente,
   SeccionConEstadoHorario,
@@ -55,7 +55,16 @@ export class ConsultaHorarioService {
    * lo indica con `existe: false`.
    */
   async obtenerMatriz(seccionId: string): Promise<VistaHorario> {
-    const { seccion, horario, jornada, cursos } = await this.contexto.cargar(seccionId);
+    return this.vistaDe(await this.contexto.cargar(seccionId));
+  }
+
+  /**
+   * Arma la vista del horario con un contexto que quien llama ya tiene cargado. Después de guardar
+   * un cambio sirve para responder sin volver a leer la sección, la jornada, el horario ni los
+   * cursos: el horario del contexto ya refleja lo guardado.
+   */
+  async vistaDe(contexto: ContextoHorario): Promise<VistaHorario> {
+    const { seccion, horario, jornada, cursos } = contexto;
 
     if (!horario) {
       return {
@@ -73,7 +82,12 @@ export class ConsultaHorarioService {
     }
 
     const completitud = horario.evaluarCompletitud(cursos);
-    const docenteIds = [...new Set(horario.asignaciones.map((a) => a.docenteId))];
+    // Solo cuentan los docentes con alguna clase: un curso sin clases no queda asignado a nadie.
+    const docenteIds = [
+      ...new Set(
+        horario.asignaciones.filter((a) => a.cantidadBloques > 0).map((a) => a.docenteId),
+      ),
+    ];
     const docentes = await this.docentes.resumenes(docenteIds);
 
     return {

@@ -98,6 +98,83 @@ describe('AuditoriaInterceptor', () => {
     );
   });
 
+  describe('id de la entidad', () => {
+    const ID_ANIO = '5b4a3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
+
+    async function idRegistrado(
+      solicitud: object,
+      respuesta: unknown,
+      metadatos: MetadatosAuditoria = METADATOS,
+    ) {
+      await lastValueFrom(
+        crearInterceptor(metadatos).intercept(crearContexto(solicitud), manejador(of(respuesta))),
+      );
+      return (registrar.mock.calls[0]?.[0] as { entidadId: string | null }).entidadId;
+    }
+
+    it('toma un parámetro de la ruta con otro nombre que id, si es un UUID', async () => {
+      const solicitud = { params: { anioEscolarId: ID_ANIO } };
+
+      expect(await idRegistrado(solicitud, { ok: true })).toBe(ID_ANIO);
+    });
+
+    it('ignora los parámetros de la ruta que no son un UUID', async () => {
+      const solicitud = { params: { anio: '2026', anioEscolarId: ID_ANIO } };
+
+      expect(await idRegistrado(solicitud, { ok: true })).toBe(ID_ANIO);
+    });
+
+    it('prefiere el parámetro id y luego el id de la respuesta antes que otros parámetros', async () => {
+      const conId = { params: { anioEscolarId: ID_ANIO, id: ID_ENTIDAD } };
+      expect(await idRegistrado(conId, { id: 'no-es-uuid' })).toBe(ID_ENTIDAD);
+
+      registrar.mockClear();
+      const conRespuesta = { params: { anioEscolarId: ID_ANIO } };
+      expect(await idRegistrado(conRespuesta, { id: ID_ENTIDAD })).toBe(ID_ENTIDAD);
+    });
+
+    it('si el decorador indica de dónde sacar el id, usa ese valor primero', async () => {
+      const metadatos: MetadatosAuditoria = {
+        ...METADATOS,
+        entidadId: (_solicitud, respuesta) => (respuesta as { seccion: { id: string } }).seccion.id,
+      };
+      const solicitud = { params: { id: ID_ANIO } };
+
+      expect(await idRegistrado(solicitud, { seccion: { id: ID_ENTIDAD } }, metadatos)).toBe(
+        ID_ENTIDAD,
+      );
+    });
+
+    it('la función del decorador también ve la solicitud', async () => {
+      const metadatos: MetadatosAuditoria = {
+        ...METADATOS,
+        entidadId: (solicitud) => (solicitud.query as { periodoId?: string }).periodoId,
+      };
+
+      expect(await idRegistrado({ query: { periodoId: ID_ANIO } }, 'archivo', metadatos)).toBe(
+        ID_ANIO,
+      );
+    });
+
+    it('si la función devuelve algo que no es un UUID, se usan los demás orígenes', async () => {
+      const metadatos: MetadatosAuditoria = { ...METADATOS, entidadId: () => 'anio' };
+      const solicitud = { params: { id: ID_ENTIDAD } };
+
+      expect(await idRegistrado(solicitud, undefined, metadatos)).toBe(ID_ENTIDAD);
+    });
+
+    it('si la función falla, la auditoría no rompe la respuesta y deja el id en null', async () => {
+      const metadatos: MetadatosAuditoria = {
+        ...METADATOS,
+        entidadId: () => {
+          throw new Error('respuesta inesperada');
+        },
+      };
+
+      expect(await idRegistrado({ params: {} }, 'ok', metadatos)).toBeNull();
+    });
+  });
+
   it('registra RECHAZADO cuando el handler lanza un error 4xx y lo vuelve a lanzar', async () => {
     const flujo = throwError(() => new BadRequestException('dato inválido'));
 

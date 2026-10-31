@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Ip,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -47,8 +48,8 @@ export class AutenticacionController {
     status: 401,
     description: 'Credenciales incorrectas, cuenta no activa o bloqueada',
   })
-  login(@Body() dto: LoginDto): Promise<LoginResponse> {
-    return this.autenticacionService.login(dto.correoAcceso, dto.contrasena);
+  login(@Body() dto: LoginDto, @Ip() ip: string): Promise<LoginResponse> {
+    return this.autenticacionService.login(dto.correoAcceso, dto.contrasena, ip);
   }
 
   @Get('me')
@@ -63,8 +64,11 @@ export class AutenticacionController {
     status: 401,
     description: 'No autenticado, token ausente, inválido o expirado',
   })
-  me(@CurrentUser() user: UsuarioAutenticado): Promise<UsuarioAutenticado> {
-    return this.autenticacionService.me(user.id);
+  me(@CurrentUser() user: UsuarioAutenticado): UsuarioAutenticado {
+    // La estrategia JWT ya validó la cuenta en esta petición: se devuelve ese usuario sin volver a
+    // consultar la base. El identificador y las fechas del token son internos y no se exponen.
+    const { sesion: _sesion, ...usuario } = user;
+    return usuario;
   }
 
   /**
@@ -76,6 +80,27 @@ export class AutenticacionController {
    * La invalidación activa mediante lista negra de tokens (token blacklist)
    * queda programada para el Sprint 2 junto con el ciclo de vida completo de sesiones.
    */
+  /**
+   * Extiende la sesión una sola vez, cuando la persona acepta el aviso de sesión por vencer.
+   */
+  @Post('extender-sesion')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Extender la sesión una vez, con un token nuevo' })
+  @ApiResponse({ status: 200, description: 'Token nuevo con la misma duración' })
+  @ApiResponse({ status: 401, description: 'No autenticado, token ausente o vencido' })
+  @ApiResponse({
+    status: 409,
+    description: 'La sesión ya se extendió el máximo de veces: hay que iniciar sesión de nuevo',
+  })
+  extenderSesion(
+    @CurrentUser() user: UsuarioAutenticado,
+    @Ip() ip: string,
+  ): { access_token: string } {
+    return this.autenticacionService.extenderSesion(user, ip);
+  }
+
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
@@ -98,8 +123,11 @@ export class AutenticacionController {
     status: 401,
     description: 'No autenticado, token ausente o inválido',
   })
-  logout(): { message: string } {
-    return { message: 'Sesión cerrada correctamente' };
+  logout(
+    @CurrentUser() user: UsuarioAutenticado,
+    @Ip() ip: string,
+  ): { message: string } {
+    return this.autenticacionService.cerrarSesion(user.id, ip, user.sesion);
   }
 
   /**

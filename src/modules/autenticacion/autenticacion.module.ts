@@ -4,11 +4,13 @@ import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AutenticacionController } from './api/autenticacion.controller.js';
 import { AutenticacionService } from './aplicacion/autenticacion.service.js';
+import { RevocacionTokens } from './aplicacion/revocacion-tokens.js';
 import { JwtStrategy } from './infraestructura/jwt.strategy.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
 
 import { MailModule } from '../../common/mail/mail.module.js';
+import { AuditoriaModule } from '../auditoria/auditoria.module.js';
 
 /**
  * @description Módulo transversal de autenticación (login con JWT, protección de endpoints y RBAC)
@@ -16,6 +18,7 @@ import { MailModule } from '../../common/mail/mail.module.js';
 @Module({
   imports: [
     MailModule,
+    AuditoriaModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -29,14 +32,25 @@ import { MailModule } from '../../common/mail/mail.module.js';
         return {
           secret,
           signOptions: {
-            expiresIn: (config.get<string>('JWT_EXPIRES_IN') ?? '8h') as any,
+            expiresIn: (config.get<string>('JWT_EXPIRES_IN') ?? '30m') as any,
           },
         };
       },
     }),
   ],
   controllers: [AutenticacionController],
-  providers: [AutenticacionService, JwtStrategy, JwtAuthGuard, RolesGuard],
+  providers: [
+    AutenticacionService,
+    {
+      provide: RevocacionTokens,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): RevocacionTokens =>
+        RevocacionTokens.desdeConfiguracion(config.get<string>('SESION_AVANZADA')),
+    },
+    JwtStrategy,
+    JwtAuthGuard,
+    RolesGuard,
+  ],
   exports: [
     AutenticacionService,
     JwtModule,

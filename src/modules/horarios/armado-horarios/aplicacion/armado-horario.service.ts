@@ -12,7 +12,7 @@ import { ConsultaJornada } from '../dominio/puertos/consulta-jornada.js';
 import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-docente.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import type { ClaseSolicitada } from '../dominio/tipos/horario.types.js';
-import { ContextoHorarioService } from './contexto-horario.service.js';
+import { ContextoHorarioService, type ContextoEscritura } from './contexto-horario.service.js';
 import { traducirErrorHorario } from './traducir-error-horario.js';
 
 /**
@@ -54,18 +54,15 @@ export class ArmadoHorarioService {
   /**
    * Coloca una clase: un curso con su docente en franjas consecutivas de un día.
    */
-  async colocarClase(seccionId: string, clase: ClaseSolicitada): Promise<void> {
-    const { seccion, horario, jornada, cursos } =
-      await this.contexto.cargarParaEscritura(seccionId);
+  async colocarClase(seccionId: string, clase: ClaseSolicitada): Promise<ContextoEscritura> {
+    const contexto = await this.contexto.cargarParaEscritura(seccionId);
+    const { seccion, horario, jornada, cursos } = contexto;
 
     const curso = this.contexto.exigirCursoDelGrado(cursos, clase.componenteId);
-    await this.exigirDocenteHabilitado(clase.docenteId, clase.componenteId);
-
-    const ocupacionDocente = await this.ocupacion.deDocentes(
-      [clase.docenteId],
-      seccion.anioEscolarId,
-      seccionId,
-    );
+    const [, ocupacionDocente] = await Promise.all([
+      this.exigirDocenteHabilitado(clase.docenteId, clase.componenteId),
+      this.ocupacion.deDocentes([clase.docenteId], seccion.anioEscolarId, seccionId),
+    ]);
 
     try {
       horario.colocarClase(clase, {
@@ -78,6 +75,7 @@ export class ArmadoHorarioService {
     }
 
     await this.horarios.guardar(horario);
+    return contexto;
   }
 
   /**
@@ -87,8 +85,9 @@ export class ArmadoHorarioService {
     seccionId: string,
     dia: DiaSemana,
     franjaIds: readonly string[],
-  ): Promise<void> {
-    const { horario } = await this.contexto.cargarParaEscritura(seccionId);
+  ): Promise<ContextoEscritura> {
+    const contexto = await this.contexto.cargarParaEscritura(seccionId);
+    const { horario } = contexto;
 
     try {
       horario.quitarClase(dia, franjaIds);
@@ -97,6 +96,7 @@ export class ArmadoHorarioService {
     }
 
     await this.horarios.guardar(horario);
+    return contexto;
   }
 
   /**
@@ -106,15 +106,14 @@ export class ArmadoHorarioService {
     seccionId: string,
     componenteId: string,
     nuevoDocenteId: string,
-  ): Promise<void> {
-    const { seccion, horario } = await this.contexto.cargarParaEscritura(seccionId);
+  ): Promise<ContextoEscritura> {
+    const contexto = await this.contexto.cargarParaEscritura(seccionId);
+    const { seccion, horario } = contexto;
 
-    await this.exigirDocenteHabilitado(nuevoDocenteId, componenteId);
-    const ocupacionDocente = await this.ocupacion.deDocentes(
-      [nuevoDocenteId],
-      seccion.anioEscolarId,
-      seccionId,
-    );
+    const [, ocupacionDocente] = await Promise.all([
+      this.exigirDocenteHabilitado(nuevoDocenteId, componenteId),
+      this.ocupacion.deDocentes([nuevoDocenteId], seccion.anioEscolarId, seccionId),
+    ]);
 
     try {
       horario.reasignarDocente(componenteId, nuevoDocenteId, ocupacionDocente);
@@ -123,6 +122,7 @@ export class ArmadoHorarioService {
     }
 
     await this.horarios.guardar(horario);
+    return contexto;
   }
 
   private async exigirDocenteHabilitado(docenteId: string, componenteId: string): Promise<void> {

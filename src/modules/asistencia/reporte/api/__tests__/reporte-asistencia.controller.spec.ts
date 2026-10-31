@@ -63,11 +63,15 @@ describe('ReporteAsistenciaController', () => {
     expect(Reflect.getMetadata(ROLES_KEY, ReporteAsistenciaController)).toEqual([Rol.TUTOR]);
   });
 
-  it('audita la exportación y no la consulta', () => {
-    expect(auditoriaDe('exportarExcel')).toEqual({
+  it('audita la exportación sobre el periodo y no audita la consulta', () => {
+    const auditoria = auditoriaDe('exportarExcel');
+    const periodoId = '5b4a3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
+
+    expect(auditoria).toMatchObject({
       accion: 'EXPORTAR_REPORTE_ASISTENCIA',
-      entidad: 'registro_asistencia',
+      entidad: 'periodo_academico',
     });
+    expect(auditoria?.entidadId?.({ query: { periodoId } } as never, 'archivo')).toBe(periodoId);
     expect(auditoriaDe('consultar')).toBeUndefined();
   });
 

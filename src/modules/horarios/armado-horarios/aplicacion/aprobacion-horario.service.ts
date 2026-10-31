@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-docente.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import { AdvertenciasHorarioService } from './advertencias-horario.service.js';
-import { ContextoHorarioService } from './contexto-horario.service.js';
+import { ContextoHorarioService, type ContextoEscritura } from './contexto-horario.service.js';
 import { traducirErrorHorario } from './traducir-error-horario.js';
 
 /**
@@ -21,19 +21,20 @@ export class AprobacionHorarioService {
    * Aprueba el horario de la sección. Exige que esté completo y sin cruces, y guarda quién lo
    * aprobó y cuándo.
    */
-  async aprobar(seccionId: string, aprobadorId: string, ahora: Date = new Date()): Promise<void> {
-    const { seccion, horario, cursos } = await this.contexto.cargarParaEscritura(seccionId);
+  async aprobar(
+    seccionId: string,
+    aprobadorId: string,
+    ahora: Date = new Date(),
+  ): Promise<ContextoEscritura> {
+    const contexto = await this.contexto.cargarParaEscritura(seccionId);
+    const { seccion, horario, cursos } = contexto;
 
     const docenteIds = [...new Set(horario.asignaciones.map((a) => a.docenteId))];
-    const ocupacionDocente = await this.ocupacion.deDocentes(
-      docenteIds,
-      seccion.anioEscolarId,
-      seccionId,
-    );
-
-    const inconsistencias = this.advertencias.bloqueantes(
-      await this.advertencias.evaluar(horario, cursos),
-    );
+    const [ocupacionDocente, advertencias] = await Promise.all([
+      this.ocupacion.deDocentes(docenteIds, seccion.anioEscolarId, seccionId),
+      this.advertencias.evaluar(horario, cursos),
+    ]);
+    const inconsistencias = this.advertencias.bloqueantes(advertencias);
 
     try {
       horario.aprobar(aprobadorId, ahora, cursos, ocupacionDocente, inconsistencias);
@@ -42,13 +43,15 @@ export class AprobacionHorarioService {
     }
 
     await this.horarios.guardar(horario);
+    return contexto;
   }
 
   /**
    * Devuelve a borrador un horario aprobado para poder editarlo.
    */
-  async reabrir(seccionId: string): Promise<void> {
-    const { horario } = await this.contexto.cargarParaEscritura(seccionId);
+  async reabrir(seccionId: string): Promise<ContextoEscritura> {
+    const contexto = await this.contexto.cargarParaEscritura(seccionId);
+    const { horario } = contexto;
 
     try {
       horario.reabrir();
@@ -57,5 +60,6 @@ export class AprobacionHorarioService {
     }
 
     await this.horarios.guardar(horario);
+    return contexto;
   }
 }

@@ -58,7 +58,10 @@ export class ReporteAsistenciaController {
   }
 
   @Get('excel')
-  @Auditar('EXPORTAR_REPORTE_ASISTENCIA', 'registro_asistencia')
+  @Auditar('EXPORTAR_REPORTE_ASISTENCIA', 'periodo_academico', {
+    // Con «Todo el año» (`anio`) no hay un periodo concreto: el interceptor descarta lo que no es un UUID.
+    entidadId: (solicitud) => solicitud.query.periodoId,
+  })
   @ApiProduces(TIPO_XLSX)
   @ApiOperation({
     summary: 'Exportar el reporte de asistencia a Excel',

@@ -12,6 +12,12 @@ import { Prisma, estado_cuenta } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { MailService } from '../../../common/mail/mail.service.js';
+import { AuditoriaService } from '../../auditoria/aplicacion/auditoria.service.js';
+import { PREFIJO_IPV4_EN_IPV6 } from '../../auditoria/auditoria.constants.js';
+import { GRACIA_EXTENSION_SEGUNDOS, MAX_EXTENSIONES_SESION } from '../autenticacion.constants.js';
+import { ResultadoAuditoria } from '../../auditoria/dominio/registro-auditoria.types.js';
+import { RevocacionTokens } from './revocacion-tokens.js';
+import type { SesionToken } from '../../../common/types/usuario-autenticado.js';
 import { PrismaCuentaUsuarioWithRelations } from '../dominio/entities/cuenta-usuario.entity.js';
 import {
   CredencialesApoderadoResponse,
@@ -49,7 +55,85 @@ export class AutenticacionService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly mailService: MailService,
+    private readonly auditoria: AuditoriaService,
+    private readonly revocacion: RevocacionTokens,
   ) {}
+
+  /**
+   * Firma un token de sesión con un identificador propio, para poder revocarlo al cerrar sesión, y con la
+   * cuenta de veces que se extendió la sesión.
+   */
+  emitirToken(
+    usuario: { id: string; correo: string; roles: string[] },
+    extensiones = 0,
+  ): string {
+    const payload: JwtPayload = {
+      sub: usuario.id,
+      correo: usuario.correo,
+      roles: usuario.roles,
+      ext: extensiones,
+    };
+    return this.jwtService.sign(payload, { jwtid: crypto.randomUUID() });
+  }
+
+  /**
+   * Extiende la sesión una sola vez: entrega un token nuevo con la misma duración y anula el anterior
+   * tras unos segundos de gracia. La segunda vez hay que iniciar sesión de nuevo.
+   *
+   * @throws ConflictException si la sesión ya se extendió el máximo de veces o el token ya fue reemplazado
+   */
+  extenderSesion(usuario: UsuarioAutenticado, ip?: string | null): { access_token: string } {
+    const sesion = usuario.sesion;
+    if (
+      !sesion ||
+      sesion.extensiones >= MAX_EXTENSIONES_SESION ||
+      this.revocacion.tieneRevocacion(sesion.jti)
+    ) {
+      throw new ConflictException('La sesión llegó a su límite. Inicie sesión de nuevo.');
+    }
+
+    this.revocacion.revocar(sesion.jti, sesion.expiraEn, Date.now() + GRACIA_EXTENSION_SEGUNDOS * 1000);
+    void this.auditoria.registrar({
+      cuentaUsuarioId: usuario.id,
+      ip: this.ipLimpia(ip),
+      accion: 'EXTENDER_SESION',
+      entidadAfectada: 'cuenta_usuario',
+      entidadId: usuario.id,
+      resultado: ResultadoAuditoria.EXITO,
+    });
+    return {
+      access_token: this.emitirToken(
+        { id: usuario.id, correo: usuario.correo, roles: usuario.roles },
+        sesion.extensiones + 1,
+      ),
+    };
+  }
+
+  /** La IP sin el prefijo con el que Node representa una IPv4 dentro de una dirección IPv6. */
+  private ipLimpia(ip?: string | null): string | null {
+    return ip?.replace(PREFIJO_IPV4_EN_IPV6, '') || null;
+  }
+
+  /**
+   * Registra un intento de inicio de sesión rechazado con su motivo. Guarda el correo escrito, nunca la
+   * contraseña. El registro no se espera: no demora la respuesta ni la deshace si falla.
+   */
+  private auditarInicioRechazado(
+    correoAcceso: string,
+    ip: string | null | undefined,
+    motivo: string,
+    cuentaId: string | null,
+  ): void {
+    void this.auditoria.registrar({
+      cuentaUsuarioId: cuentaId,
+      ip: this.ipLimpia(ip),
+      accion: 'INICIAR_SESION',
+      entidadAfectada: cuentaId ? 'cuenta_usuario' : null,
+      entidadId: cuentaId,
+      datosDespues: { correo: correoAcceso.trim(), motivo },
+      resultado: ResultadoAuditoria.RECHAZADO,
+    });
+  }
 
   /**
    * Genera una contraseña aleatoria criptográficamente segura de longitud especificada.
@@ -91,6 +175,7 @@ export class AutenticacionService {
   async validarUsuario(
     correoAcceso: string,
     contrasena: string,
+    ip?: string | null,
   ): Promise<CuentaConRelaciones | null> {
     const cuenta = await this.prisma.cuenta_usuario.findUnique({
       where: { correo_acceso: correoAcceso.trim() },
@@ -101,6 +186,7 @@ export class AutenticacionService {
     });
 
     if (!cuenta) {
+      this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_INEXISTENTE', null);
       return null;
     }
 
@@ -108,6 +194,7 @@ export class AutenticacionService {
       cuenta.estado !== estado_cuenta.ACTIVA &&
       cuenta.estado !== estado_cuenta.PENDIENTE
     ) {
+      this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_DESHABILITADA', cuenta.id);
       throw new UnauthorizedException(
         'La cuenta no se encuentra habilitada para iniciar sesión',
       );
@@ -118,6 +205,7 @@ export class AutenticacionService {
       const minutosRestantes = Math.ceil(
         (cuenta.bloqueado_hasta.getTime() - ahora.getTime()) / 60000,
       );
+      this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_BLOQUEADA', cuenta.id);
       throw new UnauthorizedException(
         'Cuenta bloqueada temporalmente por intentos fallidos. ' +
           `Intente nuevamente en ${minutosRestantes} minuto(s)`,
@@ -143,6 +231,18 @@ export class AutenticacionService {
         },
       });
 
+      this.auditarInicioRechazado(correoAcceso, ip, 'CREDENCIALES_INVALIDAS', cuenta.id);
+      if (bloquear) {
+        void this.auditoria.registrar({
+          cuentaUsuarioId: cuenta.id,
+          ip: this.ipLimpia(ip),
+          accion: 'BLOQUEAR_CUENTA',
+          entidadAfectada: 'cuenta_usuario',
+          entidadId: cuenta.id,
+          resultado: ResultadoAuditoria.EXITO,
+        });
+      }
+
       return null;
     }
 
@@ -165,8 +265,12 @@ export class AutenticacionService {
   /**
    * Inicia sesión y emite un token JWT
    */
-  async login(correoAcceso: string, contrasena: string): Promise<LoginResponse> {
-    const cuenta = await this.validarUsuario(correoAcceso, contrasena);
+  async login(
+    correoAcceso: string,
+    contrasena: string,
+    ip?: string | null,
+  ): Promise<LoginResponse> {
+    const cuenta = await this.validarUsuario(correoAcceso, contrasena, ip);
 
     if (!cuenta) {
       throw new UnauthorizedException(MENSAJE_CREDENCIALES);
@@ -184,8 +288,17 @@ export class AutenticacionService {
 
     const debeCambiarPassword = cuenta.estado === estado_cuenta.PENDIENTE;
 
+    void this.auditoria.registrar({
+      cuentaUsuarioId: cuenta.id,
+      ip: this.ipLimpia(ip),
+      accion: 'INICIAR_SESION',
+      entidadAfectada: 'cuenta_usuario',
+      entidadId: cuenta.id,
+      resultado: ResultadoAuditoria.EXITO,
+    });
+
     return {
-      access_token: this.jwtService.sign(payload),
+      access_token: this.emitirToken({ id: cuenta.id, correo: cuenta.correo_acceso, roles }),
       usuario: {
         id: cuenta.id,
         nombres: cuenta.persona.nombres,
@@ -200,60 +313,26 @@ export class AutenticacionService {
   }
 
   /**
-   * Obtiene los datos del usuario autenticado por su ID de cuenta
+   * Cierra la sesión de la cuenta: revoca el token con el que se hizo la petición y deja constancia en la
+   * bitácora. El cliente también descarta el token.
    */
-  async me(usuarioId: string): Promise<UsuarioAutenticado> {
-    const cuenta = await this.prisma.cuenta_usuario.findUnique({
-      where: { id: usuarioId },
-      include: {
-        persona: true,
-        cuenta_rol: {
-          include: {
-            rol: true,
-          },
-        },
-      },
+  cerrarSesion(
+    cuentaId: string,
+    ip?: string | null,
+    sesion?: SesionToken,
+  ): { message: string } {
+    if (sesion) {
+      this.revocacion.revocar(sesion.jti, sesion.expiraEn);
+    }
+    void this.auditoria.registrar({
+      cuentaUsuarioId: cuentaId,
+      ip: this.ipLimpia(ip),
+      accion: 'CERRAR_SESION',
+      entidadAfectada: 'cuenta_usuario',
+      entidadId: cuentaId,
+      resultado: ResultadoAuditoria.EXITO,
     });
-
-    if (!cuenta) {
-      throw new UnauthorizedException('Cuenta no encontrada');
-    }
-
-    if (
-      cuenta.estado !== estado_cuenta.ACTIVA &&
-      cuenta.estado !== estado_cuenta.PENDIENTE
-    ) {
-      throw new UnauthorizedException(
-        'La cuenta no se encuentra habilitada para acceder',
-      );
-    }
-
-    const ahora = new Date();
-    if (cuenta.bloqueado_hasta && cuenta.bloqueado_hasta > ahora) {
-      throw new UnauthorizedException(
-        'La cuenta se encuentra temporalmente bloqueada',
-      );
-    }
-
-    if (!cuenta.persona) {
-      throw new UnauthorizedException(
-        'La cuenta no tiene una persona asociada',
-      );
-    }
-
-    const roles = cuenta.cuenta_rol
-      .map((cr) => cr.rol?.nombre)
-      .filter((nombre): nombre is string => Boolean(nombre));
-
-    return {
-      id: cuenta.id,
-      nombres: cuenta.persona.nombres,
-      apellidoPaterno: cuenta.persona.apellido_paterno,
-      apellidoMaterno: cuenta.persona.apellido_materno,
-      correo: cuenta.correo_acceso,
-      roles,
-      debeCambiarPassword: cuenta.estado === estado_cuenta.PENDIENTE,
-    };
+    return { message: 'Sesión cerrada correctamente' };
   }
 
   /**

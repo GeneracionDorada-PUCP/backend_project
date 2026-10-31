@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 import { LoggerService } from '../../../../common/logger/logger.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
@@ -114,23 +115,27 @@ export class SeccionesGradoAnioService {
     }
 
     try {
-      const record = await this.prisma.seccion_grado_anio.create({
-        data: {
-          nombre: nombreNormalizado,
-          aforo: datos.aforo,
-          grado_id: datos.gradoId,
-          anio_escolar_id: datos.anioEscolarId,
-          tutor_docente_id: tutorId ?? null,
-        },
-        include: {
-          grado: true,
-          anio_escolar: true,
-          docente: {
-            include: {
-              persona: true,
+      const record = await this.prisma.$transaction(async (tx) => {
+        const creada = await tx.seccion_grado_anio.create({
+          data: {
+            nombre: nombreNormalizado,
+            aforo: datos.aforo,
+            grado_id: datos.gradoId,
+            anio_escolar_id: datos.anioEscolarId,
+            tutor_docente_id: tutorId ?? null,
+          },
+          include: {
+            grado: true,
+            anio_escolar: true,
+            docente: {
+              include: {
+                persona: true,
+              },
             },
           },
-        },
+        });
+        await this.sincronizarRolTutor(tx, null, tutorId ?? null, creada.id);
+        return creada;
       });
       return SeccionGradoAnioEntity.fromPrisma(record);
     } catch (error) {
@@ -319,21 +324,27 @@ export class SeccionesGradoAnioService {
         );
       }
 
+      const docenteId = datos.docenteId;
       try {
-        const record = await this.prisma.seccion_grado_anio.update({
-          where: { id: seccionId },
-          data: {
-            tutor_docente_id: datos.docenteId,
-          },
-          include: {
-            grado: true,
-            anio_escolar: true,
-            docente: {
-              include: {
-                persona: true,
+        // La sección y el rol del tutor cambian juntos: o se guardan los dos o ninguno.
+        const record = await this.prisma.$transaction(async (tx) => {
+          const actualizada = await tx.seccion_grado_anio.update({
+            where: { id: seccionId },
+            data: {
+              tutor_docente_id: docenteId,
+            },
+            include: {
+              grado: true,
+              anio_escolar: true,
+              docente: {
+                include: {
+                  persona: true,
+                },
               },
             },
-          },
+          });
+          await this.sincronizarRolTutor(tx, null, docenteId, seccionId);
+          return actualizada;
         });
         return SeccionGradoAnioEntity.fromPrisma(record);
       } catch (error) {
@@ -348,23 +359,124 @@ export class SeccionesGradoAnioService {
         throw error;
       }
     } else {
-      const record = await this.prisma.seccion_grado_anio.update({
-        where: { id: seccionId },
-        data: {
-          tutor_docente_id: null,
-        },
-        include: {
-          grado: true,
-          anio_escolar: true,
-          docente: {
-            include: {
-              persona: true,
+      const tutorAnterior = seccion.tutor_docente_id;
+      const record = await this.prisma.$transaction(async (tx) => {
+        const actualizada = await tx.seccion_grado_anio.update({
+          where: { id: seccionId },
+          data: {
+            tutor_docente_id: null,
+          },
+          include: {
+            grado: true,
+            anio_escolar: true,
+            docente: {
+              include: {
+                persona: true,
+              },
             },
           },
-        },
+        });
+        await this.sincronizarRolTutor(tx, tutorAnterior, null, seccionId);
+        return actualizada;
       });
       return SeccionGradoAnioEntity.fromPrisma(record);
     }
+  }
+
+  /**
+   * Deja el rol Tutor de las cuentas de acuerdo con el cambio de tutor de una sección: se lo quita al tutor
+   * anterior si lo reemplaza o lo deja sin tutor, y se lo otorga (o se lo asegura) al nuevo. Se llama
+   * dentro de la misma transacción que guarda la sección.
+   *
+   * @param anterior tutor que tenía la sección antes del cambio, o null
+   * @param nuevo tutor que queda, o null si la sección queda sin tutor
+   */
+  private async sincronizarRolTutor(
+    tx: Prisma.TransactionClient,
+    anterior: string | null,
+    nuevo: string | null,
+    seccionId: string,
+  ): Promise<void> {
+    if (anterior !== null && anterior !== nuevo) {
+      await this.quitarRolTutor(tx, anterior, seccionId);
+    }
+    if (nuevo !== null) {
+      await this.otorgarRolTutor(tx, nuevo);
+    }
+  }
+
+  /**
+   * Otorga el rol Tutor a la cuenta del docente. Sin ese rol la cuenta no puede entrar a las pantallas
+   * del tutor, como la asistencia. Si el docente no tiene cuenta no hay a quién otorgárselo, y si el rol
+   * no existe en la base se deja un aviso: en ambos casos la tutoría se asigna igual.
+   */
+  private async otorgarRolTutor(tx: Prisma.TransactionClient, docenteId: string): Promise<void> {
+    const cuenta = await this.cuentaDelDocente(tx, docenteId);
+    if (cuenta === null) {
+      return;
+    }
+    const rolTutor = await this.buscarRolTutor(tx);
+    if (rolTutor === null) {
+      return;
+    }
+    await tx.cuenta_rol.upsert({
+      where: {
+        cuenta_usuario_id_rol_id: { cuenta_usuario_id: cuenta.id, rol_id: rolTutor.id },
+      },
+      create: { cuenta_usuario_id: cuenta.id, rol_id: rolTutor.id },
+      update: {},
+    });
+  }
+
+  /**
+   * Quita el rol Tutor a la cuenta del docente que deja de tutorear la sección, salvo que siga siendo
+   * tutor de otra sección de un año que no esté cerrado: ahí todavía lo necesita. Las tutorías de años
+   * cerrados quedan como historial y no cuentan.
+   */
+  private async quitarRolTutor(
+    tx: Prisma.TransactionClient,
+    docenteId: string,
+    seccionLiberadaId: string,
+  ): Promise<void> {
+    const cuenta = await this.cuentaDelDocente(tx, docenteId);
+    if (cuenta === null) {
+      return;
+    }
+    const rolTutor = await this.buscarRolTutor(tx);
+    if (rolTutor === null) {
+      return;
+    }
+    const otrasTutorias = await tx.seccion_grado_anio.count({
+      where: {
+        tutor_docente_id: docenteId,
+        id: { not: seccionLiberadaId },
+        anio_escolar: { activo: { not: 'CERRADO' } },
+      },
+    });
+    if (otrasTutorias > 0) {
+      return;
+    }
+    await tx.cuenta_rol.deleteMany({
+      where: { cuenta_usuario_id: cuenta.id, rol_id: rolTutor.id },
+    });
+  }
+
+  private cuentaDelDocente(tx: Prisma.TransactionClient, docenteId: string) {
+    return tx.cuenta_usuario.findFirst({
+      where: { persona: { docente: { id: docenteId } } },
+      select: { id: true },
+    });
+  }
+
+  private async buscarRolTutor(tx: Prisma.TransactionClient) {
+    const rolTutor = await tx.rol.findFirst({
+      where: { nombre: { equals: Rol.TUTOR, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (rolTutor === null) {
+      this.logger.warn(`El rol '${Rol.TUTOR}' no existe en la base: no se pudo sincronizar con la tutoría`);
+    }
+    return rolTutor;
   }
 
   /**
@@ -489,18 +601,25 @@ export class SeccionesGradoAnioService {
     }
 
     try {
-      const record = await this.prisma.seccion_grado_anio.update({
-        where: { id },
-        data,
-        include: {
-          grado: true,
-          anio_escolar: true,
-          docente: {
-            include: {
-              persona: true,
+      const record = await this.prisma.$transaction(async (tx) => {
+        const actualizada = await tx.seccion_grado_anio.update({
+          where: { id },
+          data,
+          include: {
+            grado: true,
+            anio_escolar: true,
+            docente: {
+              include: {
+                persona: true,
+              },
             },
           },
-        },
+        });
+        // Sin mencionar al tutor en los datos, el tutor y su rol quedan como estaban
+        if (nuevoTutorId !== undefined) {
+          await this.sincronizarRolTutor(tx, seccion.tutor_docente_id, nuevoTutorId, id);
+        }
+        return actualizada;
       });
       return SeccionGradoAnioEntity.fromPrisma(record);
     } catch (error) {

@@ -14,8 +14,10 @@ import bcrypt from 'bcrypt';
 import type { JwtService } from '@nestjs/jwt';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { MailService } from '../../../../common/mail/mail.service.js';
+import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { AutenticacionService } from '../autenticacion.service.js';
+import { RevocacionTokens } from '../revocacion-tokens.js';
 
 function crearServicioConMocks() {
   const hashValido = bcrypt.hashSync('TempPassword123!', 10);
@@ -25,7 +27,8 @@ function crearServicioConMocks() {
     persona_id: 'per-1',
     correo_acceso: 'usuario@colegio.edu.pe',
     contrasena_hash: hashValido,
-    estado: estado_cuenta.PENDIENTE,
+    // Se tipa con el enum completo: las pruebas cambian el estado a ACTIVA y BLOQUEADA.
+    estado: estado_cuenta.PENDIENTE as estado_cuenta,
     intentos_fallidos: 0,
     bloqueado_hasta: null,
     persona: {
@@ -59,6 +62,8 @@ function crearServicioConMocks() {
     prisma as unknown as PrismaService,
     jwtService as unknown as JwtService,
     {} as unknown as MailService,
+    { registrar: vi.fn() } as unknown as AuditoriaService,
+    new RevocacionTokens(),
   );
 
   return { servicio, prisma, cuentaMock, hashValido };
