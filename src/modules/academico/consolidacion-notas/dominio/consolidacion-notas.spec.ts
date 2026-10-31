@@ -4,6 +4,7 @@ import {
   calcularPromedioNumerico,
   clasificarPromedio,
   consolidarPromedioNumerico,
+  consolidarPromedioCualitativo,
   normalizarNotaCuantitativa,
   type EquivalenciaConNivel,
 } from './consolidacion-notas.js';
@@ -47,5 +48,20 @@ describe('motor de consolidación cuantitativa', () => {
     expect(clasificarPromedio('10.999', equivalencias)?.nombre).toBe('C');
     expect(clasificarPromedio('11', equivalencias)?.nombre).toBe('B');
     expect(clasificarPromedio('20', equivalencias)?.nombre).toBe('AD');
+  });
+});
+
+describe('motor de consolidación cualitativa', () => {
+  it('usa C=0, B=1, A=2 y AD=3 y resuelve el empate .5 hacia abajo', () => {
+    const resultado = consolidarPromedioCualitativo([
+      { id: 'c', nombre: 'C' },
+      { id: 'b', nombre: 'B' },
+    ]);
+    expect(resultado).toMatchObject({ valorOrdinal: 0, nivel: { nombre: 'C' } });
+  });
+
+  it('consolida AD cuando el promedio ordinal es tres', () => {
+    const resultado = consolidarPromedioCualitativo([{ id: 'ad', nombre: 'AD' }]);
+    expect(resultado).toMatchObject({ valorOrdinal: 3, nivel: { nombre: 'AD' } });
   });
 });

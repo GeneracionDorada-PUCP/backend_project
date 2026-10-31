@@ -41,7 +41,10 @@ function crearServicio(estado = estado_periodo.ABIERTO) {
     asignacion_curso: {
       findUnique: vi.fn().mockResolvedValue({
         docente_id: 'docente',
-        horario: { seccion_grado_anio_id: 'seccion', seccion_grado_anio: { anio_escolar_id: 'anio' } },
+        horario: {
+          seccion_grado_anio_id: 'seccion',
+          seccion_grado_anio: { anio_escolar_id: 'anio' },
+        },
       }),
     },
     periodo_academico: {
@@ -53,8 +56,18 @@ function crearServicio(estado = estado_periodo.ABIERTO) {
         configuracion_evaluacion: {
           tipo_registro: tipo_registro.CUANTITATIVO,
           equivalencia_nivel_logro: [
-            { nivel_logro_id: 'nivel-c', valor_minimo: 0, valor_maximo: 10, nivel_logro: { nombre: 'C', valor_ordinal: 1 } },
-            { nivel_logro_id: 'nivel-a', valor_minimo: 14, valor_maximo: 17, nivel_logro: { nombre: 'A', valor_ordinal: 3 } },
+            {
+              nivel_logro_id: 'nivel-c',
+              valor_minimo: 0,
+              valor_maximo: 10,
+              nivel_logro: { nombre: 'C', valor_ordinal: 1 },
+            },
+            {
+              nivel_logro_id: 'nivel-a',
+              valor_minimo: 14,
+              valor_maximo: 17,
+              nivel_logro: { nombre: 'A', valor_ordinal: 3 },
+            },
           ],
         },
       }),
@@ -72,7 +85,29 @@ function crearServicio(estado = estado_periodo.ABIERTO) {
     ...base,
     $transaction: vi.fn(async (callback: (tx: typeof base) => Promise<unknown>) => callback(base)),
   };
-  return { servicio: new ConsolidacionNotasService(prisma as unknown as PrismaService), prisma, base };
+  const competencias = {
+    consultar: vi
+      .fn()
+      .mockResolvedValue({
+        estadoConfiguracion: 'CONFIGURADA',
+        competencias: [{ id: 'competencia', nombre: 'Matemática' }],
+        observaciones: [],
+      }),
+  };
+  const exoneraciones = {
+    verificarCoberturaExoneracion: vi.fn().mockResolvedValue({ resultado: 'NO_APLICA' }),
+  };
+  return {
+    servicio: new ConsolidacionNotasService(
+      prisma as unknown as PrismaService,
+      competencias as never,
+      exoneraciones as never,
+    ),
+    prisma,
+    base,
+    competencias,
+    exoneraciones,
+  };
 }
 
 describe('ConsolidacionNotasService', () => {
@@ -119,6 +154,58 @@ describe('ConsolidacionNotasService', () => {
     const { servicio, base } = crearServicio();
     const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
     expect(base.estado_asignacion_periodo.findUnique).toHaveBeenCalled();
-    expect(respuesta.resultados[0].estado).toBe('COMPLETA');
+    expect(respuesta.resultados[0].estado).toBe('CALIFICADO');
+  });
+
+  it('mantiene pendiente una competencia exigible sin hojas evaluables', async () => {
+    const { servicio, base, competencias } = crearServicio();
+    base.entregable.findMany.mockResolvedValue([]);
+    competencias.consultar.mockResolvedValue({
+      estadoConfiguracion: 'CONFIGURADA',
+      competencias: [{ id: 'competencia', nombre: 'Matemática' }],
+      observaciones: [],
+    });
+    const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+    expect(respuesta.resultados[0]).toMatchObject({
+      estado: 'PENDIENTE',
+      faltantes: ['SIN_HOJAS_EVALUABLES'],
+    });
+    expect(respuesta.completo).toBe(false);
+  });
+
+  it('excluye una evidencia con exoneración autorizada y guarda SIN_NOTA si todas aplican', async () => {
+    const { servicio, base, exoneraciones } = crearServicio();
+    exoneraciones.verificarCoberturaExoneracion.mockResolvedValue({ resultado: 'APLICA' });
+    const respuesta = await servicio.guardar(ASIGNACION, PERIODO, CUENTA);
+    expect(respuesta.resultados[0].estado).toBe('EXONERADO_SIN_NOTA');
+    expect(base.nota_competencia_periodo.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ create: expect.objectContaining({ nivel_logro_id: null }) }),
+    );
+  });
+
+  it('no consolida definitivamente una evidencia con exoneración no verificable', async () => {
+    const { servicio, exoneraciones } = crearServicio();
+    exoneraciones.verificarCoberturaExoneracion.mockResolvedValue({ resultado: 'NO_VERIFICABLE' });
+    const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+    expect(respuesta.resultados[0].estado).toBe('NO_VERIFICABLE');
+    expect(respuesta.resultados[0].nivelLogro).toBeNull();
+  });
+
+  it('mantiene resultados independientes para los cuatro bimestres', async () => {
+    const { servicio, base } = crearServicio();
+    const periodos = [
+      '33333333-3333-4333-8333-333333333331',
+      '33333333-3333-4333-8333-333333333332',
+      '33333333-3333-4333-8333-333333333333',
+      '33333333-3333-4333-8333-333333333334',
+    ];
+    for (const periodo of periodos) await servicio.guardar(ASIGNACION, periodo, CUENTA);
+    expect(base.nota_competencia_periodo.upsert).toHaveBeenCalledTimes(4);
+    expect(
+      base.nota_competencia_periodo.upsert.mock.calls.map(
+        (llamada) =>
+          llamada[0].where.matricula_id_competencia_id_periodo_academico_id.periodo_academico_id,
+      ),
+    ).toEqual(periodos);
   });
 });

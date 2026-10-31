@@ -16,6 +16,35 @@ export interface ResultadoNotaNumerica {
   equivalencia: EquivalenciaConNivel;
 }
 
+export interface NivelCualitativo {
+  id: string;
+  nombre: string;
+}
+
+const ORDINAL_CUALITATIVO: Record<string, number> = { C: 0, B: 1, A: 2, AD: 3 };
+
+/** Promedia C=0, B=1, A=2 y AD=3; los empates x.5 se resuelven hacia abajo. */
+export function consolidarPromedioCualitativo(
+  niveles: NivelCualitativo[],
+): { promedioExacto: Prisma.Decimal; nivel: NivelCualitativo; valorOrdinal: number } | null {
+  if (!niveles.length) return null;
+  const valores = niveles.map((nivel) => {
+    const valor = ORDINAL_CUALITATIVO[nivel.nombre.toUpperCase()];
+    if (valor === undefined)
+      throw new Error(`Nivel de logro cualitativo inválido: ${nivel.nombre}`);
+    return valor;
+  });
+  const promedioExacto = calcularPromedioNumerico(valores)!;
+  // Decimal#round usa half-up; restar una fracción mínima conserva los valores no empatados
+  // y transforma exactamente n.5 en n, como exige la regla institucional.
+  const ordinal = promedioExacto.plus('0.499999999').floor().toNumber();
+  const nombre = Object.entries(ORDINAL_CUALITATIVO).find(([, valor]) => valor === ordinal)?.[0];
+  const nivel = niveles.find((item) => item.nombre.toUpperCase() === nombre);
+  if (!nivel || !nombre)
+    throw new Error('No existe nivel institucional para el promedio cualitativo');
+  return { promedioExacto, nivel, valorOrdinal: ordinal };
+}
+
 /**
  * Normaliza una nota cuantitativa. El valor vacío representa PENDIENTE y no cero.
  * La validación se mantiene en dominio para que no dependa únicamente de ValidationPipe.
