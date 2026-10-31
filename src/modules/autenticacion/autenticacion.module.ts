@@ -41,7 +41,12 @@ import { AuditoriaModule } from '../auditoria/auditoria.module.js';
   controllers: [AutenticacionController],
   providers: [
     AutenticacionService,
-    RevocacionTokens,
+    {
+      provide: RevocacionTokens,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): RevocacionTokens =>
+        RevocacionTokens.desdeConfiguracion(config.get<string>('SESION_AVANZADA')),
+    },
     JwtStrategy,
     JwtAuthGuard,
     RolesGuard,

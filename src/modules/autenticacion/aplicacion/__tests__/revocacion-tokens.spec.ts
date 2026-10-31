@@ -77,4 +77,28 @@ describe('RevocacionTokens', () => {
     expect(revocacion.estaRevocado('viejo')).toBe(false);
     expect(revocacion.estaRevocado('nuevo')).toBe(true);
   });
+
+  describe('apagada', () => {
+    it('revocar no tiene efecto: ningún token figura como cerrado', () => {
+      const revocacion = new RevocacionTokens(false);
+
+      revocacion.revocar('jti-1', enSegundos(AHORA) + 1800);
+
+      expect(revocacion.estaRevocado('jti-1')).toBe(false);
+      expect(revocacion.tieneRevocacion('jti-1')).toBe(false);
+    });
+
+    it.each([
+      ['true', true],
+      ['false', false],
+      ['', false],
+      [undefined, false],
+    ])('con SESION_AVANZADA=%j la revocación %s', (valor, activa) => {
+      const revocacion = RevocacionTokens.desdeConfiguracion(valor);
+
+      revocacion.revocar('jti-1', enSegundos(AHORA) + 1800);
+
+      expect(revocacion.estaRevocado('jti-1')).toBe(activa);
+    });
+  });
 });
