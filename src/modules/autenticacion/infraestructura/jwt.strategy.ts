@@ -10,6 +10,18 @@ import {
   UsuarioAutenticado,
 } from '../dominio/autenticacion.types.js';
 
+/** Fila que devuelve la consulta única de la validación: cuenta, persona y roles ya agrupados. */
+interface FilaCuenta {
+  id: string;
+  correo_acceso: string;
+  estado: estado_cuenta;
+  bloqueado_hasta: Date | null;
+  nombres: string | null;
+  apellido_paterno: string | null;
+  apellido_materno: string | null;
+  roles: string[];
+}
+
 /**
  * @description Estrategia de autenticación Passport basada en JWT (Bearer token).
  * Valida la existencia, estado y vigencia de la cuenta del usuario en cada petición protegida.
@@ -42,20 +54,22 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
    */
   async validate(payload: JwtPayload): Promise<UsuarioAutenticado> {
     if (this.revocacion.estaRevocado(payload.jti)) {
-      throw new UnauthorizedException('La sesión fue cerrada');
+      // El código deja que el cliente distinga un token cerrado (por ejemplo, desde otra pestaña) de uno vencido.
+      throw new UnauthorizedException({ message: 'La sesión fue cerrada', codigo: 'SESION_CERRADA' });
     }
 
-    const cuenta = await this.prisma.cuenta_usuario.findUnique({
-      where: { id: payload.sub },
-      include: {
-        persona: true,
-        cuenta_rol: {
-          include: {
-            rol: true,
-          },
-        },
-      },
-    });
+    // Una sola consulta con JOIN: pedir la cuenta con `include` serían cuatro consultas en cada
+    // petición autenticada. La consulta no sigue al esquema de Prisma: revisarla si cambian estas tablas.
+    const [cuenta] = await this.prisma.$queryRaw<FilaCuenta[]>`
+      SELECT c.id, c.correo_acceso, c.estado::text AS estado, c.bloqueado_hasta,
+             p.nombres, p.apellido_paterno, p.apellido_materno,
+             COALESCE(array_agg(r.nombre) FILTER (WHERE r.nombre IS NOT NULL), '{}') AS roles
+      FROM cuenta_usuario c
+      LEFT JOIN persona p ON p.id = c.persona_id
+      LEFT JOIN cuenta_rol cr ON cr.cuenta_usuario_id = c.id
+      LEFT JOIN rol r ON r.id = cr.rol_id
+      WHERE c.id = ${payload.sub}::uuid
+      GROUP BY c.id, p.id`;
 
     if (!cuenta) {
       throw new UnauthorizedException('Cuenta no encontrada o token inválido');
@@ -77,23 +91,19 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       );
     }
 
-    if (!cuenta.persona) {
+    if (cuenta.nombres === null || cuenta.apellido_paterno === null) {
       throw new UnauthorizedException(
         'La cuenta no tiene una persona asociada',
       );
     }
 
-    const roles = cuenta.cuenta_rol
-      .map((cr) => cr.rol?.nombre)
-      .filter((nombre): nombre is string => Boolean(nombre));
-
     return {
       id: cuenta.id,
       correo: cuenta.correo_acceso,
-      roles,
-      nombres: cuenta.persona.nombres,
-      apellidoPaterno: cuenta.persona.apellido_paterno,
-      apellidoMaterno: cuenta.persona.apellido_materno,
+      roles: cuenta.roles,
+      nombres: cuenta.nombres,
+      apellidoPaterno: cuenta.apellido_paterno,
+      apellidoMaterno: cuenta.apellido_materno,
       debeCambiarPassword: cuenta.estado === estado_cuenta.PENDIENTE,
       // Un token anterior a este cambio no trae identificador: sigue siendo válido, pero no se renueva ni se revoca.
       sesion:

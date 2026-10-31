@@ -227,8 +227,7 @@ export class ArmadoHorariosController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ColocarClaseDto,
   ): Promise<VistaHorarioRespuesta> {
-    await this.armado.colocarClase(id, dto);
-    return this.consulta.obtenerMatriz(id);
+    return this.consulta.vistaDe(await this.armado.colocarClase(id, dto));
   }
 
   @Post(':id/clases/liberar')
@@ -258,8 +257,7 @@ export class ArmadoHorariosController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: LiberarClaseDto,
   ): Promise<VistaHorarioRespuesta> {
-    await this.armado.quitarClase(id, dto.dia, dto.franjaIds);
-    return this.consulta.obtenerMatriz(id);
+    return this.consulta.vistaDe(await this.armado.quitarClase(id, dto.dia, dto.franjaIds));
   }
 
   @Patch(':id/cursos/:componenteId/docente')
@@ -296,8 +294,7 @@ export class ArmadoHorariosController {
     @Param('componenteId', ParseUUIDPipe) componenteId: string,
     @Body() dto: ReasignarDocenteDto,
   ): Promise<VistaHorarioRespuesta> {
-    await this.armado.reasignarDocente(id, componenteId, dto.docenteId);
-    return this.consulta.obtenerMatriz(id);
+    return this.consulta.vistaDe(await this.armado.reasignarDocente(id, componenteId, dto.docenteId));
   }
 
   @Post(':id/aprobacion')
@@ -324,8 +321,7 @@ export class ArmadoHorariosController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser('id') usuarioId: string,
   ): Promise<VistaHorarioRespuesta> {
-    await this.aprobacion.aprobar(id, usuarioId);
-    return this.consulta.obtenerMatriz(id);
+    return this.consulta.vistaDe(await this.aprobacion.aprobar(id, usuarioId));
   }
 
   @Delete(':id/aprobacion')
@@ -348,7 +344,6 @@ export class ArmadoHorariosController {
     type: ErrorApiRespuesta,
   })
   async reabrir(@Param('id', ParseUUIDPipe) id: string): Promise<VistaHorarioRespuesta> {
-    await this.aprobacion.reabrir(id);
-    return this.consulta.obtenerMatriz(id);
+    return this.consulta.vistaDe(await this.aprobacion.reabrir(id));
   }
 }

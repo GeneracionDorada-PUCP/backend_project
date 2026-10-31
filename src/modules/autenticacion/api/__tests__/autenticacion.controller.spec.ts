@@ -47,4 +47,31 @@ describe('AutenticacionController', () => {
     expect(servicio.extenderSesion).toHaveBeenCalledExactlyOnceWith(usuario, '10.0.0.5');
     expect(respuesta).toEqual({ access_token: 'token-nuevo' });
   });
+
+  it('«me» devuelve el usuario que ya validó la estrategia, sin los datos internos de la sesión', () => {
+    const { controlador } = crear();
+    const usuario = {
+      id: 'cta-1',
+      correo: 'a@colegio.edu.pe',
+      roles: ['Tutor'],
+      nombres: 'Ana',
+      apellidoPaterno: 'Pérez',
+      apellidoMaterno: null,
+      debeCambiarPassword: false,
+      sesion: { jti: 'jti-1', emitidoEn: 1_000, expiraEn: 2_800, extensiones: 0 },
+    };
+
+    const respuesta = controlador.me(usuario);
+
+    expect(respuesta).toEqual({
+      id: 'cta-1',
+      correo: 'a@colegio.edu.pe',
+      roles: ['Tutor'],
+      nombres: 'Ana',
+      apellidoPaterno: 'Pérez',
+      apellidoMaterno: null,
+      debeCambiarPassword: false,
+    });
+    expect(respuesta).not.toHaveProperty('sesion');
+  });
 });

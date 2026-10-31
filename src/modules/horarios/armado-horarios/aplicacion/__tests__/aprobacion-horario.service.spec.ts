@@ -93,7 +93,7 @@ describe('AprobacionHorarioService', () => {
     expect(horario?.aprobadoPorId).toBeNull();
     await expect(
       escenario.armado.quitarClase('s1', DiaSemana.MARTES, ['f1']),
-    ).resolves.toBeUndefined();
+    ).resolves.toHaveProperty('horario');
   });
 
   it('rechaza reabrir un horario que está en borrador', async () => {

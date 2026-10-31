@@ -64,8 +64,11 @@ export class AutenticacionController {
     status: 401,
     description: 'No autenticado, token ausente, inválido o expirado',
   })
-  me(@CurrentUser() user: UsuarioAutenticado): Promise<UsuarioAutenticado> {
-    return this.autenticacionService.me(user.id);
+  me(@CurrentUser() user: UsuarioAutenticado): UsuarioAutenticado {
+    // La estrategia JWT ya validó la cuenta en esta petición: se devuelve ese usuario sin volver a
+    // consultar la base. El identificador y las fechas del token son internos y no se exponen.
+    const { sesion: _sesion, ...usuario } = user;
+    return usuario;
   }
 
   /**

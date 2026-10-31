@@ -44,15 +44,15 @@ export class ContextoHorarioService {
       throw new NotFoundException(`La sección '${seccionId}' no existe`);
     }
 
-    const jornada = await this.jornadas.obtenerPorAnio(seccion.anioEscolarId);
-    if (!jornada) {
-      throw new ConflictException('El año escolar aún no tiene la jornada configurada');
-    }
-
-    const [horario, cursos] = await Promise.all([
+    // Con la sección ya leída, la jornada, el horario y los cursos no dependen entre sí: se piden a la vez.
+    const [jornada, horario, cursos] = await Promise.all([
+      this.jornadas.obtenerPorAnio(seccion.anioEscolarId),
       this.horarios.buscarPorSeccion(seccionId),
       this.estructura.cursosDelGrado(seccion.gradoId),
     ]);
+    if (!jornada) {
+      throw new ConflictException('El año escolar aún no tiene la jornada configurada');
+    }
 
     return { seccion, horario, jornada, cursos };
   }

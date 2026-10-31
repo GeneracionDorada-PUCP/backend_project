@@ -336,63 +336,6 @@ export class AutenticacionService {
   }
 
   /**
-   * Obtiene los datos del usuario autenticado por su ID de cuenta
-   */
-  async me(usuarioId: string): Promise<UsuarioAutenticado> {
-    const cuenta = await this.prisma.cuenta_usuario.findUnique({
-      where: { id: usuarioId },
-      include: {
-        persona: true,
-        cuenta_rol: {
-          include: {
-            rol: true,
-          },
-        },
-      },
-    });
-
-    if (!cuenta) {
-      throw new UnauthorizedException('Cuenta no encontrada');
-    }
-
-    if (
-      cuenta.estado !== estado_cuenta.ACTIVA &&
-      cuenta.estado !== estado_cuenta.PENDIENTE
-    ) {
-      throw new UnauthorizedException(
-        'La cuenta no se encuentra habilitada para acceder',
-      );
-    }
-
-    const ahora = new Date();
-    if (cuenta.bloqueado_hasta && cuenta.bloqueado_hasta > ahora) {
-      throw new UnauthorizedException(
-        'La cuenta se encuentra temporalmente bloqueada',
-      );
-    }
-
-    if (!cuenta.persona) {
-      throw new UnauthorizedException(
-        'La cuenta no tiene una persona asociada',
-      );
-    }
-
-    const roles = cuenta.cuenta_rol
-      .map((cr) => cr.rol?.nombre)
-      .filter((nombre): nombre is string => Boolean(nombre));
-
-    return {
-      id: cuenta.id,
-      nombres: cuenta.persona.nombres,
-      apellidoPaterno: cuenta.persona.apellido_paterno,
-      apellidoMaterno: cuenta.persona.apellido_materno,
-      correo: cuenta.correo_acceso,
-      roles,
-      debeCambiarPassword: cuenta.estado === estado_cuenta.PENDIENTE,
-    };
-  }
-
-  /**
    * Permite a un usuario con credenciales temporales establecer su contraseña definitiva
    * y activa su cuenta de acceso.
    * @param usuarioId Identificador UUID de la cuenta de usuario
