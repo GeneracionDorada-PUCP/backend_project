@@ -98,6 +98,13 @@ export class ComponentesCurricularesController {
     });
   }
 
+  @Get('catalogo')
+  @ApiOperation({ summary: 'Listar cursos vigentes para un año y códigos reservados' })
+  @ApiQuery({ name: 'anioEscolarId', required: true, description: 'Año escolar (UUID)' })
+  catalogo(@Query('anioEscolarId', ParseUUIDPipe) anioEscolarId: string) {
+    return this.componenteCurricularService.catalogo(anioEscolarId);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Obtener detalle de un componente curricular por ID' })
   @ApiParam({ name: 'id', description: 'ID del componente curricular (UUID)' })
@@ -165,7 +172,8 @@ export class ComponentesCurricularesController {
   })
   remove(
     @Param('id', ParseUUIDPipe) id: string,
+    @Query('anioEscolarId', ParseUUIDPipe) anioEscolarId: string,
   ): Promise<ComponenteCurricularEntity> {
-    return this.componenteCurricularService.remove(id);
+    return this.componenteCurricularService.remove(id, anioEscolarId);
   }
 }

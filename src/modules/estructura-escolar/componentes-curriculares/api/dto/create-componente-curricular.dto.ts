@@ -22,6 +22,10 @@ const recortarTexto = ({ value }: { value: unknown }): unknown =>
 export class CreateComponenteCurricularDto
   implements DatosRegistroComponenteCurricular
 {
+  @ApiProperty({ description: 'Año escolar de la configuración académica', example: '123e4567-e89b-42d3-a456-426614174000' })
+  @IsUUID('all', { message: 'El año escolar debe ser un UUID válido' })
+  anioEscolarId!: string;
+
   @ApiProperty({
     description: 'Nombre del componente curricular',
     maxLength: 100,

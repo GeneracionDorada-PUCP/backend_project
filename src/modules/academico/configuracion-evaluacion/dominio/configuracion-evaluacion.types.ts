@@ -9,7 +9,7 @@ export const NOTA_MINIMA_ESCALA = 0;
 export const NOTA_MAXIMA_ESCALA = 20;
 
 /** Último paso del asistente de configuración académica */
-export const PASO_MAXIMO_ASISTENTE = 3;
+export const PASO_MAXIMO_ASISTENTE = 4;
 
 /**
  * @description Rango de notas vigesimales que se le asigna a un nivel de logro

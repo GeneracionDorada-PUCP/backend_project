@@ -5,6 +5,7 @@ import {
   Body,
   Param,
   Patch,
+  Put,
   Delete,
   Query,
   ParseUUIDPipe,
@@ -21,6 +22,7 @@ import {
 import { PeriodosAcademicosService } from '../aplicacion/periodos-academicos.service.js';
 import { CreatePeriodoAcademicoDto } from './dto/create-periodo-academico.dto.js';
 import { UpdatePeriodoAcademicoDto } from './dto/update-periodo-academico.dto.js';
+import { ConfigurarPeriodosAcademicosDto } from './dto/configurar-periodos-academicos.dto.js';
 import { PeriodoAcademicoEntity } from '../dominio/periodo-academico.entity.js';
 import { estado_periodo } from '../dominio/periodo-academico.types.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
@@ -70,7 +72,7 @@ export class PeriodosAcademicosController {
     name: 'estado',
     required: false,
     enum: estado_periodo,
-    description: 'Filtrar por estado del periodo (POR_ABRIR / ABIERTO / CERRADO)',
+    description: 'Filtrar por estado del periodo (ABIERTO / CERRADO)',
   })
   @ApiResponse({
     status: 200,
@@ -85,6 +87,18 @@ export class PeriodosAcademicosController {
       anioEscolarId,
       estado,
     });
+  }
+
+  @Put('configuracion/:anioEscolarId')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @ApiOperation({ summary: 'Guardar en conjunto las fechas de los periodos académicos del año' })
+  @ApiParam({ name: 'anioEscolarId', description: 'ID del año escolar (UUID)' })
+  @ApiResponse({ status: 200, description: 'Periodos académicos configurados', type: [PeriodoAcademicoEntity] })
+  configurar(
+    @Param('anioEscolarId', ParseUUIDPipe) anioEscolarId: string,
+    @Body() dto: ConfigurarPeriodosAcademicosDto,
+  ): Promise<PeriodoAcademicoEntity[]> {
+    return this.periodoAcademicoService.configurar(anioEscolarId, dto.periodos);
   }
 
   @Get(':id')

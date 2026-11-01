@@ -74,6 +74,12 @@ export class ComponenteCurricularEntity {
   })
   codigo: string;
 
+  @ApiProperty({ description: 'Año escolar desde el que está vigente' })
+  anioInicio: number;
+
+  @ApiPropertyOptional({ description: 'Año escolar hasta el que estuvo vigente', nullable: true })
+  anioFin: number | null;
+
   @ApiPropertyOptional({
     description: 'Horas pedagógicas semanales (mayor a 0)',
     example: 4,
@@ -133,6 +139,8 @@ export class ComponenteCurricularEntity {
       areaCurricularId: record.area_curricular_id,
       nombre: record.nombre,
       codigo: record.codigo,
+      anioInicio: record.anio_inicio,
+      anioFin: record.anio_fin,
       horasSemanas: record.horas_semanas,
       descripcion: record.descripcion,
       areaCurricular: record.area_curricular

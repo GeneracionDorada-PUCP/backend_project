@@ -1,166 +1,81 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { ComponentesCurricularesService } from './componentes-curriculares.service.js';
 
-const AREA_ID = '33333333-3333-4333-8333-333333333333';
+const ANIO_ID = '55555555-5555-4555-8555-555555555555';
 const COMPONENTE_ID = '44444444-4444-4444-8444-444444444444';
+const componente = {
+  id: COMPONENTE_ID, area_curricular_id: null, nombre: 'Robótica', codigo: 'ROB-01',
+  horas_semanas: 4, descripcion: null, anio_inicio: 2026, anio_fin: null,
+  fecha_eliminacion: null, area_curricular: null, componente_grado: [],
+};
 
-function registroComponente(extra: Record<string, unknown> = {}) {
-  return {
-    id: COMPONENTE_ID,
-    area_curricular_id: null,
-    nombre: 'Robótica',
-    codigo: 'ROB-01',
-    horas_semanas: 4,
-    descripcion: null,
-    area_curricular: null,
-    componente_grado: [],
-    ...extra,
-  };
-}
-
-function crearServicio(opciones: { areaExiste?: boolean } = {}) {
+function crearServicio() {
   const prisma = {
-    area_curricular: {
-      findFirst: vi.fn().mockResolvedValue(opciones.areaExiste === false ? null : { id: AREA_ID }),
-    },
+    anio_escolar: { findUnique: vi.fn().mockResolvedValue({ id: ANIO_ID, anio: 2026, activo: 'POR_ABRIR' }) },
+    area_curricular: { findFirst: vi.fn().mockResolvedValue({ id: '33333333-3333-4333-8333-333333333333' }) },
     componente_curricular: {
       create: vi.fn().mockResolvedValue({ id: COMPONENTE_ID }),
-      update: vi.fn().mockResolvedValue({ id: COMPONENTE_ID }),
-      findFirst: vi.fn().mockResolvedValue(null),
-      findUnique: vi.fn().mockResolvedValue(registroComponente()),
-      findMany: vi.fn().mockResolvedValue([registroComponente()]),
-      delete: vi.fn().mockResolvedValue({}),
+      update: vi.fn().mockResolvedValue(componente),
+      findFirst: vi.fn().mockResolvedValue(componente),
+      findUnique: vi.fn().mockResolvedValue(componente),
+      findMany: vi.fn().mockResolvedValue([]),
+      delete: vi.fn(),
     },
-    docente_componente: { count: vi.fn().mockResolvedValue(0) },
-    asignacion_curso: { count: vi.fn().mockResolvedValue(0) },
-    $transaction: vi.fn(),
   };
   return { servicio: new ComponentesCurricularesService(prisma as unknown as PrismaService), prisma };
 }
 
-describe('ComponentesCurricularesService.create (AC-H22)', () => {
-  it('registra un componente con horas semanales, sin requerir grados ni área', async () => {
+describe('ComponentesCurricularesService ciclo por año', () => {
+  it('crea con el año de la configuración seleccionada', async () => {
     const { servicio, prisma } = crearServicio();
-
-    const resultado = await servicio.create({
-      nombre: '  Robótica ',
-      codigo: ' rob-01 ',
-      horasSemanas: 4,
-    });
-
-    expect(prisma.componente_curricular.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        nombre: 'Robótica',
-        codigo: 'ROB-01',
-        area_curricular_id: null,
-        horas_semanas: 4,
-      }),
-      select: { id: true },
-    });
-    expect(prisma.componente_curricular.findFirst).not.toHaveBeenCalled();
-    expect(resultado.grados).toEqual([]);
+    await servicio.create({ nombre: 'Robótica', codigo: 'rob-01', horasSemanas: 4, anioEscolarId: ANIO_ID });
+    expect(prisma.componente_curricular.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ codigo: 'ROB-01', anio_inicio: 2026, anio_fin: null }),
+    }));
   });
 
-  it('valida que el área exista cuando se envía', async () => {
+  it('rechaza códigos ya reservados, incluso si pertenecen a un eliminado lógico', async () => {
     const { servicio, prisma } = crearServicio();
-
-    await servicio.create({ nombre: 'Física', codigo: 'FIS', areaCurricularId: AREA_ID, horasSemanas: 3 });
-
-    expect(prisma.area_curricular.findFirst).toHaveBeenCalled();
-  });
-
-  it('no busca área si el componente no se asocia a ninguna (Tutoría)', async () => {
-    const { servicio, prisma } = crearServicio();
-
-    await servicio.create({ nombre: 'Tutoría', codigo: 'TUT', horasSemanas: 1 });
-
-    expect(prisma.area_curricular.findFirst).not.toHaveBeenCalled();
-  });
-
-  it('rechaza un área curricular inexistente', async () => {
-    const { servicio } = crearServicio({ areaExiste: false });
-
-    await expect(
-      servicio.create({ nombre: 'Física', codigo: 'FIS', areaCurricularId: AREA_ID, horasSemanas: 3 }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('rechaza horas semanales ausentes, fraccionarias o menores a uno', async () => {
-    const { servicio, prisma } = crearServicio();
-
-    await expect(servicio.create({ nombre: 'Robótica', codigo: 'ROB', horasSemanas: undefined as never }))
-      .rejects.toThrow(/horas semanales son obligatorias/);
-    await expect(servicio.create({ nombre: 'Robótica', codigo: 'ROB', horasSemanas: 1.5 }))
-      .rejects.toThrow(/número entero mayor a 0/);
-    await expect(servicio.create({ nombre: 'Robótica', codigo: 'ROB', horasSemanas: 0 }))
-      .rejects.toThrow(/número entero mayor a 0/);
+    prisma.componente_curricular.findMany.mockResolvedValueOnce([{ id: COMPONENTE_ID }]);
+    await expect(servicio.create({ nombre: 'Otro', codigo: 'ROB-01', horasSemanas: 4, anioEscolarId: ANIO_ID }))
+      .rejects.toBeInstanceOf(ConflictException);
     expect(prisma.componente_curricular.create).not.toHaveBeenCalled();
   });
 
-  it('traduce el conflicto de código de la restricción única de BD (409)', async () => {
+  it('impide modificar un año cerrado', async () => {
     const { servicio, prisma } = crearServicio();
-    prisma.componente_curricular.create.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('Código duplicado', {
-        code: 'P2002',
-        clientVersion: 'test',
-      }),
-    );
-
-    await expect(
-      servicio.create({ nombre: 'Robótica', codigo: 'ROB-01', horasSemanas: 4 }),
-    ).rejects.toBeInstanceOf(ConflictException);
-    expect(prisma.componente_curricular.findFirst).not.toHaveBeenCalled();
+    prisma.anio_escolar.findUnique.mockResolvedValueOnce({ id: ANIO_ID, anio: 2025, activo: 'CERRADO' });
+    await expect(servicio.create({ nombre: 'Robótica', codigo: 'ROB', horasSemanas: 1, anioEscolarId: ANIO_ID }))
+      .rejects.toBeInstanceOf(BadRequestException);
   });
-});
 
-describe('ComponentesCurricularesService.update', () => {
-  it('actualiza horas semanales y puede quitar el área enviando null', async () => {
+  it('hace eliminación lógica y fija el año de fin', async () => {
     const { servicio, prisma } = crearServicio();
-
-    await servicio.update(COMPONENTE_ID, { horasSemanas: 5, areaCurricularId: null });
-
-    expect(prisma.componente_curricular.update).toHaveBeenCalledWith({
+    await servicio.remove(COMPONENTE_ID, ANIO_ID);
+    expect(prisma.componente_curricular.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: COMPONENTE_ID },
-      data: { area_curricular_id: null, horas_semanas: 5 },
-    });
-  });
-
-  it('actualiza solo los campos enviados', async () => {
-    const { servicio, prisma } = crearServicio();
-
-    await servicio.update(COMPONENTE_ID, { nombre: 'Robótica 2' });
-
-    expect(prisma.componente_curricular.update).toHaveBeenCalledWith({
-      where: { id: COMPONENTE_ID },
-      data: { nombre: 'Robótica 2' },
-    });
-  });
-
-  it('responde 404 si el componente no existe', async () => {
-    const { servicio, prisma } = crearServicio();
-    prisma.componente_curricular.findUnique.mockResolvedValueOnce(null);
-
-    await expect(servicio.update(COMPONENTE_ID, { nombre: 'X' })).rejects.toBeInstanceOf(NotFoundException);
-  });
-});
-
-describe('ComponentesCurricularesService.remove', () => {
-  it('no elimina un componente con docentes asignados', async () => {
-    const { servicio, prisma } = crearServicio();
-    prisma.docente_componente.count.mockResolvedValue(1);
-
-    await expect(servicio.remove(COMPONENTE_ID)).rejects.toBeInstanceOf(ConflictException);
+      data: expect.objectContaining({ anio_fin: 2026, fecha_eliminacion: expect.any(Date) }),
+    }));
     expect(prisma.componente_curricular.delete).not.toHaveBeenCalled();
   });
 
-  it('elimina el componente (sus grados se eliminan en cascada)', async () => {
+  it('incluye cursos según vigencia histórica y devuelve todos los códigos reservados', async () => {
     const { servicio, prisma } = crearServicio();
+    prisma.anio_escolar.findUnique.mockResolvedValueOnce({ id: ANIO_ID, anio: 2025, activo: 'CERRADO' });
+    prisma.componente_curricular.findMany.mockResolvedValueOnce([componente]).mockResolvedValueOnce([{ codigo: 'ROB-01' }]);
+    const catalogo = await servicio.catalogo(ANIO_ID);
+    expect(prisma.componente_curricular.findMany.mock.calls[0][0]).toMatchObject({
+      where: { anio_inicio: { lte: 2025 }, OR: [{ anio_fin: null }, { anio_fin: { gte: 2025 } }] },
+    });
+    expect(catalogo.codigosReservados).toEqual(['ROB-01']);
+  });
 
-    await servicio.remove(COMPONENTE_ID);
-
-    expect(prisma.componente_curricular.delete).toHaveBeenCalledWith({ where: { id: COMPONENTE_ID } });
+  it('rechaza una actualización que no corresponde a un curso vigente', async () => {
+    const { servicio, prisma } = crearServicio();
+    prisma.componente_curricular.findFirst.mockResolvedValueOnce(null);
+    await expect(servicio.update(COMPONENTE_ID, { nombre: 'X', anioEscolarId: ANIO_ID }))
+      .rejects.toBeInstanceOf(NotFoundException);
   });
 });

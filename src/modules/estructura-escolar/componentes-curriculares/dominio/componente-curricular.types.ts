@@ -12,6 +12,8 @@ export interface DatosRegistroComponenteCurricular {
   descripcion?: string | null;
   /** Horas pedagógicas semanales obligatorias (entero mayor a 0) */
   horasSemanas: number;
+  /** Año escolar de la configuración que administra el componente. */
+  anioEscolarId: string;
 }
 
 /**

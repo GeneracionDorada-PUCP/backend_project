@@ -141,7 +141,7 @@ export class ConfiguracionEvaluacionService {
         }
       }
 
-      if (datos.idStep === 3) {
+      if (datos.idStep === 4) {
         await this.vincularComponentesConGrados(tx, anioEscolarId);
       }
     });
@@ -316,14 +316,22 @@ export class ConfiguracionEvaluacionService {
 
   /**
    * Vincula automáticamente todos los componentes curriculares con todos los grados del periodo (año escolar).
-   * Al finalizar la configuración académica (Paso 3), todos los cursos registrados se asocian
+   * Al finalizar la configuración académica (Paso 4), todos los cursos registrados se asocian
    * a los grados vigentes de la institución garantizando la disponibilidad para las secciones del año lectivo.
    */
   private async vincularComponentesConGrados(
     tx: Prisma.TransactionClient,
     anioEscolarId: string,
   ): Promise<void> {
+    const anioEscolar = await tx.anio_escolar.findUniqueOrThrow({
+      where: { id: anioEscolarId }, select: { anio: true },
+    });
     const componentes = await tx.componente_curricular.findMany({
+      where: {
+        anio_inicio: { lte: anioEscolar.anio },
+        anio_fin: null,
+        fecha_eliminacion: null,
+      },
       select: { id: true },
     });
 

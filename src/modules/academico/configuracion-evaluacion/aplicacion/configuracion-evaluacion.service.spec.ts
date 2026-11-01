@@ -56,6 +56,7 @@ interface Escenario {
 
 function crearServicio(escenario: Escenario = {}) {
   const tx = {
+    anio_escolar: { findUniqueOrThrow: vi.fn().mockResolvedValue({ anio: 2027 }) },
     configuracion_evaluacion: { upsert: vi.fn().mockResolvedValue({ id: CONFIG_ID }) },
     equivalencia_nivel_logro: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -287,7 +288,7 @@ describe('ConfiguracionEvaluacionService.guardar', () => {
     ).rejects.toThrow(/ya está cerrado/);
   });
 
-  it('vincula automáticamente todos los componentes con los grados cuando idStep es 3', async () => {
+  it('vincula automáticamente todos los componentes con los grados cuando idStep es 4', async () => {
     const { servicio, tx } = crearServicio({
       configuracion: configuracionGuardada(),
     });
@@ -295,7 +296,7 @@ describe('ConfiguracionEvaluacionService.guardar', () => {
     await servicio.guardar(ANIO_ID, {
       tipoRegistro: tipo_registro.CUANTITATIVO,
       equivalencias: rangosValidos,
-      idStep: 3,
+      idStep: 4,
     });
 
     expect(tx.componente_curricular.findMany).toHaveBeenCalled();

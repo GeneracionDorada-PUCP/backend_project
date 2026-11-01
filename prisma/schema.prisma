@@ -126,6 +126,11 @@ model componente_curricular {
   descripcion        String?
   nombre             String               @db.VarChar(100)
   codigo             String               @unique(map: "uq_componente_curricular_codigo") @db.VarChar(30)
+  anio_inicio        Int
+  anio_fin           Int?
+  fecha_creacion     DateTime             @default(now()) @db.Timestamptz(6)
+  fecha_modificacion DateTime             @default(now()) @db.Timestamptz(6)
+  fecha_eliminacion  DateTime?            @db.Timestamptz(6)
   area_curricular    area_curricular?     @relation(fields: [area_curricular_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_componente_curricular_area_curricular")
   componente_grado   componente_grado[]
   docente_componente docente_componente[]

@@ -87,6 +87,8 @@ export class ComponentesCurricularesService {
     if (areaId) {
       await this.ensureAreaExists(areaId);
     }
+    const anioEscolar = await this.obtenerAnioEditable(datos.anioEscolarId);
+    await this.ensureCodigoDisponible(codigo);
     let creado: { id: string };
     try {
       creado = await this.prisma.componente_curricular.create({
@@ -96,6 +98,9 @@ export class ComponentesCurricularesService {
           codigo,
           horas_semanas: datos.horasSemanas,
           descripcion: datos.descripcion ?? null,
+          anio_inicio: anioEscolar.anio,
+          anio_fin: null,
+          fecha_eliminacion: null,
         },
         select: { id: true },
       });
@@ -112,7 +117,7 @@ export class ComponentesCurricularesService {
   async findAll(
     filtro?: FiltroComponenteCurricular,
   ): Promise<ComponenteCurricularEntity[]> {
-    const where: Prisma.componente_curricularWhereInput = {};
+    const where: Prisma.componente_curricularWhereInput = { fecha_eliminacion: null };
 
     if (filtro?.areaCurricularId) {
       where.area_curricular_id = filtro.areaCurricularId;
@@ -142,6 +147,56 @@ export class ComponentesCurricularesService {
     );
   }
 
+  /** Catálogo por año y códigos reservados (incluye lógicamente eliminados). */
+  async catalogo(anioEscolarId: string) {
+    const anioEscolar = await this.obtenerAnio(anioEscolarId);
+    const historico = anioEscolar.activo === 'CERRADO';
+    const [records, codigos] = await Promise.all([
+      this.prisma.componente_curricular.findMany({
+        where: {
+          anio_inicio: { lte: anioEscolar.anio },
+          ...(historico
+            ? { OR: [{ anio_fin: null }, { anio_fin: { gte: anioEscolar.anio } }] }
+            : { anio_fin: null, fecha_eliminacion: null }),
+        },
+        include: INCLUDE_COMPONENTE,
+        orderBy: [{ nombre: 'asc' }, { codigo: 'asc' }],
+      }),
+      this.prisma.componente_curricular.findMany({ select: { codigo: true } }),
+    ]);
+    return {
+      componentes: records.map((record) => ComponenteCurricularEntity.fromPrisma(record)),
+      codigosReservados: codigos.map(({ codigo }) => codigo),
+    };
+  }
+
+  private async obtenerAnio(anioEscolarId: string) {
+    const anio = await this.prisma.anio_escolar.findUnique({
+      where: { id: anioEscolarId }, select: { id: true, anio: true, activo: true },
+    });
+    if (!anio) throw new NotFoundException(`Año escolar '${anioEscolarId}' no encontrado`);
+    return anio;
+  }
+
+  private async obtenerAnioEditable(anioEscolarId: string) {
+    const anio = await this.obtenerAnio(anioEscolarId);
+    if (anio.activo === 'CERRADO') {
+      throw new BadRequestException('No se pueden modificar componentes de un año escolar cerrado');
+    }
+    return anio;
+  }
+
+  /** Comprueba todos los códigos, incluso los de componentes eliminados lógicamente. */
+  private async ensureCodigoDisponible(codigo: string, excluirId?: string): Promise<void> {
+    const existentes = await this.prisma.componente_curricular.findMany({
+      where: { codigo: { equals: codigo, mode: 'insensitive' }, ...(excluirId ? { id: { not: excluirId } } : {}) },
+      select: { id: true }, take: 1,
+    });
+    if (existentes.length) {
+      throw new ConflictException(`El código interno '${codigo}' ya está registrado en otro componente curricular`);
+    }
+  }
+
   /**
    * Obtiene un componente curricular por su identificador UUID
    */
@@ -167,8 +222,10 @@ export class ComponentesCurricularesService {
     id: string,
     datos: DatosActualizacionComponenteCurricular,
   ): Promise<ComponenteCurricularEntity> {
-    const existing = await this.prisma.componente_curricular.findUnique({
-      where: { id },
+    if (!datos.anioEscolarId) throw new BadRequestException('El año escolar es obligatorio');
+    const anioEscolar = await this.obtenerAnioEditable(datos.anioEscolarId);
+    const existing = await this.prisma.componente_curricular.findFirst({
+      where: { id, fecha_eliminacion: null, anio_inicio: { lte: anioEscolar.anio }, anio_fin: null },
       select: { id: true },
     });
 
@@ -180,6 +237,7 @@ export class ComponentesCurricularesService {
 
     const codigo =
       datos.codigo !== undefined ? this.normalizarCodigo(datos.codigo) : undefined;
+    if (codigo !== undefined) await this.ensureCodigoDisponible(codigo, id);
 
     if (datos.areaCurricularId) {
       await this.ensureAreaExists(datos.areaCurricularId);
@@ -214,34 +272,18 @@ export class ComponentesCurricularesService {
   }
 
   /**
-   * Elimina físicamente un componente curricular; si tiene docentes o asignaciones de curso,
-   * no se puede eliminar.
+   * Registra la baja lógica del componente en el año escolar seleccionado.
    */
-  async remove(id: string): Promise<ComponenteCurricularEntity> {
-    const existing = await this.findOne(id);
-
-    const [docentesCount, asignacionesCount] = await Promise.all([
-      this.prisma.docente_componente.count({
-        where: { componente_curricular_id: id },
-      }),
-      this.prisma.asignacion_curso.count({
-        where: { componente_curricular_id: id },
-      }),
-    ]);
-
-    if (docentesCount > 0) {
-      throw new ConflictException(
-        'No se puede eliminar el componente curricular porque tiene docentes asignados',
-      );
-    }
-    if (asignacionesCount > 0) {
-      throw new ConflictException(
-        'No se puede eliminar el componente curricular porque tiene asignaciones de curso asociadas',
-      );
-    }
-
-    await this.prisma.componente_curricular.delete({ where: { id } });
-
-    return existing;
+  async remove(id: string, anioEscolarId: string): Promise<ComponenteCurricularEntity> {
+    const anio = await this.obtenerAnioEditable(anioEscolarId);
+    const existing = await this.prisma.componente_curricular.findFirst({
+      where: { id, fecha_eliminacion: null, anio_inicio: { lte: anio.anio }, anio_fin: null },
+      include: INCLUDE_COMPONENTE,
+    });
+    if (!existing) throw new NotFoundException(`Componente curricular con id '${id}' no encontrado`);
+    await this.prisma.componente_curricular.update({
+      where: { id }, data: { anio_fin: anio.anio, fecha_eliminacion: new Date(), fecha_modificacion: new Date() },
+    });
+    return ComponenteCurricularEntity.fromPrisma({ ...existing, anio_fin: anio.anio, fecha_eliminacion: new Date() });
   }
 }
