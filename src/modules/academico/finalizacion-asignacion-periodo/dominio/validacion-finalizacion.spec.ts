@@ -1,14 +1,6 @@
-import { estado_evidencia, tipo_registro } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
-import type { HojaEvaluable } from './puertos-finalizacion.js';
-import {
-  CodigoBloqueoFinalizacion,
-  clasificarResultadoEstudiante,
-  estaCalificada,
-  evaluarFinalizacion,
-  type EvidenciaRegistrada,
-  type HojaDelEstudiante,
-} from './validacion-finalizacion.js';
+import type { HojaEvaluable, ResultadoEstudianteCompetencia } from './puertos-finalizacion.js';
+import { CodigoBloqueoFinalizacion, evaluarFinalizacion } from './validacion-finalizacion.js';
 
 const hoja = (id: string, estado: HojaEvaluable['estado'] = 'HABILITADO'): HojaEvaluable => ({
   id,
@@ -18,86 +10,21 @@ const hoja = (id: string, estado: HojaEvaluable['estado'] = 'HABILITADO'): HojaE
   competencia: 'Competencia 1',
 });
 
-const calificada: EvidenciaRegistrada = {
-  estado: estado_evidencia.CALIFICADA,
-  notaOriginal: 15,
-  nivelLogroId: null,
-};
-
-function item(
-  id: string,
-  evidencia: EvidenciaRegistrada | null,
-  cobertura: HojaDelEstudiante['cobertura'] = 'NO_APLICA',
-): HojaDelEstudiante {
-  return { hoja: hoja(id), evidencia, cobertura, motivoCobertura: 'motivo PV-05' };
+function resultado(
+  estado: ResultadoEstudianteCompetencia['estado'],
+  extra: Partial<ResultadoEstudianteCompetencia> = {},
+): ResultadoEstudianteCompetencia {
+  return {
+    matriculaId: 'm1',
+    estudiante: 'Pérez, Ana',
+    competenciaId: 'c1',
+    competencia: 'Competencia 1',
+    estado,
+    hojasPendientes: [],
+    hojasNoVerificables: [],
+    ...extra,
+  };
 }
-
-describe('estaCalificada', () => {
-  it('exige nota en régimen cuantitativo y nivel de logro en cualitativo', () => {
-    expect(estaCalificada(calificada, tipo_registro.CUANTITATIVO)).toBe(true);
-    expect(estaCalificada(calificada, tipo_registro.CUALITATIVO)).toBe(false);
-    expect(
-      estaCalificada(
-        { ...calificada, notaOriginal: null, nivelLogroId: 'ad' },
-        tipo_registro.CUALITATIVO,
-      ),
-    ).toBe(true);
-  });
-
-  it('no cuenta una evidencia sin calificar ni una ausente', () => {
-    expect(
-      estaCalificada(
-        { ...calificada, estado: estado_evidencia.PENDIENTE },
-        tipo_registro.CUANTITATIVO,
-      ),
-    ).toBe(false);
-    expect(estaCalificada(null, tipo_registro.CUANTITATIVO)).toBe(false);
-  });
-});
-
-describe('clasificarResultadoEstudiante', () => {
-  it('CALIFICADO cuando todas las hojas exigidas tienen nota', () => {
-    const r = clasificarResultadoEstudiante(
-      [item('a', calificada), item('b', calificada)],
-      tipo_registro.CUANTITATIVO,
-    );
-    expect(r.estado).toBe('CALIFICADO');
-  });
-
-  it('PENDIENTE e identifica la hoja sin nota', () => {
-    const r = clasificarResultadoEstudiante(
-      [item('a', calificada), item('b', null)],
-      tipo_registro.CUANTITATIVO,
-    );
-    expect(r.estado).toBe('PENDIENTE');
-    expect(r.hojasPendientes.map((h) => h.id)).toEqual(['b']);
-  });
-
-  it('una exoneración válida (APLICA) excluye la hoja sin exigir nota', () => {
-    const r = clasificarResultadoEstudiante(
-      [item('a', calificada), item('b', null, 'APLICA')],
-      tipo_registro.CUANTITATIVO,
-    );
-    expect(r.estado).toBe('CALIFICADO');
-  });
-
-  it('EXONERADO_SIN_NOTA cuando todas las hojas están exoneradas', () => {
-    const r = clasificarResultadoEstudiante(
-      [item('a', null, 'APLICA')],
-      tipo_registro.CUANTITATIVO,
-    );
-    expect(r.estado).toBe('EXONERADO_SIN_NOTA');
-  });
-
-  it('NO_VERIFICABLE no es una exoneración válida aunque otras hojas tengan nota', () => {
-    const r = clasificarResultadoEstudiante(
-      [item('a', calificada), item('b', null, 'NO_VERIFICABLE')],
-      tipo_registro.CUANTITATIVO,
-    );
-    expect(r.estado).toBe('NO_VERIFICABLE');
-    expect(r.hojasNoVerificables[0].motivo).toBe('motivo PV-05');
-  });
-});
 
 describe('evaluarFinalizacion', () => {
   const configurada = {
@@ -157,5 +84,71 @@ describe('evaluarFinalizacion', () => {
     );
     expect(r.puedeFinalizar).toBe(true);
     expect(r.esEvaluable).toBe(false);
+  });
+});
+
+describe('evaluarFinalizacion con resultados oficiales de A3', () => {
+  const configurada = {
+    estadoConfiguracion: 'CONFIGURADA' as const,
+    esEvaluable: true,
+    competencias: [{ id: 'c1', nombre: 'Competencia 1' }],
+    observaciones: [],
+  };
+  const cubierta = { hojas: [hoja('a')], competenciasSinHojas: [] };
+
+  it('CALIFICADO y EXONERADO_SIN_NOTA no bloquean', () => {
+    const r = evaluarFinalizacion(configurada, cubierta, [
+      resultado('CALIFICADO'),
+      resultado('EXONERADO_SIN_NOTA', { matriculaId: 'm2' }),
+    ]);
+    expect(r.puedeFinalizar).toBe(true);
+    expect(r.resumen).toEqual(expect.objectContaining({ calificados: 1, exonerados: 1 }));
+  });
+
+  it('PENDIENTE identifica al estudiante y la hoja, y pide habilitar un borrador', () => {
+    const r = evaluarFinalizacion(configurada, cubierta, [
+      resultado('PENDIENTE', {
+        hojasPendientes: [{ id: 'a', titulo: 'Hoja a', estado: 'BORRADOR' }],
+      }),
+    ]);
+    expect(r.motivos).toEqual([
+      expect.objectContaining({
+        codigo: CodigoBloqueoFinalizacion.NOTA_PENDIENTE,
+        estudiante: 'Pérez, Ana',
+        hojas: ['Hoja a'],
+        mensaje: expect.stringContaining('en borrador, habilítala'),
+      }),
+    ]);
+  });
+
+  it('NO_VERIFICABLE bloquea con el motivo de PV-05', () => {
+    const r = evaluarFinalizacion(configurada, cubierta, [
+      resultado('NO_VERIFICABLE', {
+        hojasNoVerificables: [{ id: 'a', titulo: 'Hoja a', motivo: 'Autorización parcial' }],
+      }),
+    ]);
+    expect(r.puedeFinalizar).toBe(false);
+    expect(r.motivos[0]).toEqual(
+      expect.objectContaining({
+        codigo: CodigoBloqueoFinalizacion.EXONERACION_NO_VERIFICABLE,
+        hojas: ['Hoja a'],
+      }),
+    );
+  });
+
+  it('PENDIENTE sin detalle de hojas igual bloquea por falta de resultado oficial', () => {
+    const r = evaluarFinalizacion(configurada, cubierta, [resultado('PENDIENTE')]);
+    expect(r.puedeFinalizar).toBe(false);
+    expect(r.motivos[0].mensaje).toContain('no tiene resultado oficial');
+  });
+
+  it('una competencia sin hojas no repite un motivo por cada estudiante', () => {
+    const r = evaluarFinalizacion(
+      configurada,
+      { hojas: [], competenciasSinHojas: [{ id: 'c1', nombre: 'Competencia 1' }] },
+      [resultado('PENDIENTE'), resultado('PENDIENTE', { matriculaId: 'm2' })],
+    );
+    expect(r.motivos).toHaveLength(1);
+    expect(r.motivos[0].codigo).toBe(CodigoBloqueoFinalizacion.COMPETENCIA_SIN_HOJAS);
   });
 });

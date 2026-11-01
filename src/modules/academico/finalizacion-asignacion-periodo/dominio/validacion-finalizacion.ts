@@ -1,20 +1,16 @@
-import { estado_evidencia, tipo_registro } from '@prisma/client';
-import type { ResultadoCoberturaExoneracion } from '../../exoneraciones/dominio/exoneracion.types.js';
 import type {
   CoberturaHojas,
   ConsultaCompetenciasExigibles,
   EstadoConfiguracionCompetencias,
   EstadoResultadoCompetencia,
-  HojaEvaluable,
-  HojaNoVerificable,
-  HojaPendiente,
   ResultadoEstudianteCompetencia,
 } from './puertos-finalizacion.js';
 
 /**
  * Reglas de dominio para decidir si un docente puede finalizar su curso en un bimestre
  * (RC-CIE-01, RC-CAL-03 a RC-CAL-06). Son funciones puras: no consultan la base de datos ni
- * calculan promedios; solo deciden completitud a partir de lo que entregan A1, A2, A3 y PV-05.
+ * clasifican notas; solo deciden a partir de lo que entregan A1 (PV-04), A2 (cobertura) y los
+ * resultados oficiales de A3, que ya incluyen las exoneraciones de PV-05.
  *
  * @author Sergio Ingunza (A4)
  * @since 2026-10-31
@@ -56,90 +52,6 @@ export interface ResultadoValidacionFinalizacion {
   resumen: ResumenValidacionFinalizacion;
 }
 
-/** Evidencia mínima de un estudiante en una hoja. */
-export interface EvidenciaRegistrada {
-  estado: estado_evidencia;
-  notaOriginal: unknown;
-  nivelLogroId: string | null;
-}
-
-/** Hoja de una competencia vista para un estudiante: su evidencia y la cobertura PV-05. */
-export interface HojaDelEstudiante {
-  hoja: HojaEvaluable;
-  evidencia: EvidenciaRegistrada | null;
-  cobertura: ResultadoCoberturaExoneracion;
-  motivoCobertura: string;
-}
-
-/**
- * Una evidencia cuenta como calificada solo si guarda el valor del régimen del año: nota 0–20
- * en CUANTITATIVO o nivel de logro en CUALITATIVO. Un estado CALIFICADA sin valor es pendiente.
- */
-export function estaCalificada(
-  evidencia: EvidenciaRegistrada | null,
-  tipoRegistro: tipo_registro,
-): boolean {
-  if (!evidencia || evidencia.estado !== estado_evidencia.CALIFICADA) {
-    return false;
-  }
-  if (tipoRegistro === tipo_registro.CUANTITATIVO) {
-    return evidencia.notaOriginal !== null && evidencia.notaOriginal !== undefined;
-  }
-  return evidencia.nivelLogroId !== null;
-}
-
-/**
- * Clasifica el resultado de un estudiante en una competencia con los mismos estados de A3:
- * - una cobertura APLICA excluye la hoja (no se exige nota);
- * - una cobertura NO_VERIFICABLE no es una exoneración válida y deja el resultado NO_VERIFICABLE;
- * - si todas las hojas están exoneradas, el resultado es EXONERADO_SIN_NOTA, nunca C ni cero;
- * - una hoja exigida sin nota deja el resultado PENDIENTE.
- */
-export function clasificarResultadoEstudiante(
-  hojas: HojaDelEstudiante[],
-  tipoRegistro: tipo_registro,
-): {
-  estado: EstadoResultadoCompetencia;
-  hojasPendientes: HojaPendiente[];
-  hojasNoVerificables: HojaNoVerificable[];
-} {
-  const hojasNoVerificables: HojaNoVerificable[] = [];
-  const hojasPendientes: HojaPendiente[] = [];
-  let hojasExigidas = 0;
-
-  for (const item of hojas) {
-    if (item.cobertura === 'APLICA') {
-      continue;
-    }
-    if (item.cobertura === 'NO_VERIFICABLE') {
-      hojasNoVerificables.push({
-        id: item.hoja.id,
-        titulo: item.hoja.titulo,
-        motivo: item.motivoCobertura,
-      });
-      continue;
-    }
-    hojasExigidas += 1;
-    if (!estaCalificada(item.evidencia, tipoRegistro)) {
-      hojasPendientes.push({
-        id: item.hoja.id,
-        titulo: item.hoja.titulo,
-        estado: item.hoja.estado,
-      });
-    }
-  }
-
-  let estado: EstadoResultadoCompetencia = 'CALIFICADO';
-  if (hojasNoVerificables.length > 0) {
-    estado = 'NO_VERIFICABLE';
-  } else if (hojas.length > 0 && hojasExigidas === 0) {
-    estado = 'EXONERADO_SIN_NOTA';
-  } else if (hojasPendientes.length > 0 || hojas.length === 0) {
-    estado = 'PENDIENTE';
-  }
-  return { estado, hojasPendientes, hojasNoVerificables };
-}
-
 /**
  * Decide si la asignación puede finalizarse y arma los motivos de bloqueo con mensajes para el
  * docente. NO_EVALUABLE no exige hojas ni notas por competencia (PV-04).
@@ -173,8 +85,12 @@ export function evaluarFinalizacion(
     });
   }
 
+  // Una competencia sin hojas ya tiene su motivo; no se repite por cada estudiante.
+  const sinHojas = new Set((cobertura?.competenciasSinHojas ?? []).map((c) => c.id));
   for (const resultado of resultados) {
-    motivos.push(...motivosDelResultado(resultado));
+    if (!sinHojas.has(resultado.competenciaId)) {
+      motivos.push(...motivosDelResultado(resultado));
+    }
   }
 
   return {
@@ -203,7 +119,19 @@ function motivosDelResultado(
       },
     ];
   }
-  if (resultado.estado === 'PENDIENTE' && resultado.hojasPendientes.length > 0) {
+  if (resultado.estado === 'PENDIENTE' && resultado.hojasPendientes.length === 0) {
+    return [
+      {
+        codigo: CodigoBloqueoFinalizacion.NOTA_PENDIENTE,
+        estudiante: resultado.estudiante,
+        competencia: resultado.competencia,
+        mensaje:
+          `${resultado.estudiante} no tiene resultado oficial en "${resultado.competencia}". ` +
+          'Revisa sus notas en Evaluaciones y notas.',
+      },
+    ];
+  }
+  if (resultado.estado === 'PENDIENTE') {
     return [
       {
         codigo: CodigoBloqueoFinalizacion.NOTA_PENDIENTE,

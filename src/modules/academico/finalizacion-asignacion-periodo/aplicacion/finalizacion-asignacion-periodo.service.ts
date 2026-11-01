@@ -110,7 +110,7 @@ export class FinalizacionAsignacionPeriodoService {
     if (respuesta.estado === estado_asignacion_periodo_enum.FINALIZADO) {
       return { ...respuesta, validacion: null };
     }
-    const validacion = await this.validar(
+    const { validacion } = await this.validar(
       this.prisma,
       asignacionCursoId,
       periodoAcademicoId,
@@ -156,7 +156,7 @@ export class FinalizacionAsignacionPeriodoService {
             );
           }
 
-          const validacion = await this.validar(
+          const { validacion, registrarResultados } = await this.validar(
             tx,
             asignacionCursoId,
             periodoAcademicoId,
@@ -170,6 +170,8 @@ export class FinalizacionAsignacionPeriodoService {
             });
           }
 
+          // Lo que queda como oficial (A3) es exactamente lo que se acaba de validar.
+          await registrarResultados();
           const registro = await this.registrarFinalizado(
             tx,
             asignacionCursoId,
@@ -202,29 +204,37 @@ export class FinalizacionAsignacionPeriodoService {
   }
 
   /**
-   * Reúne lo que informan A1 (PV-04), A2 y A3 + PV-05 y decide con las reglas de dominio.
-   * NO_EVALUABLE no exige hojas ni notas; INCOMPLETA bloquea sin revisar notas.
+   * Reúne lo que informan A1 (PV-04), A2 (cobertura) y los resultados oficiales de A3, y decide
+   * con las reglas de dominio. NO_EVALUABLE no exige hojas ni notas; INCOMPLETA bloquea sin
+   * revisar notas. Devuelve además cómo registrar como oficiales los resultados validados.
    */
   private async validar(
     cliente: ClientePrisma,
     asignacionCursoId: string,
     periodoAcademicoId: string,
     tipoRegistro: tipo_registro | null,
-  ): Promise<ResultadoValidacionFinalizacion> {
+  ): Promise<{
+    validacion: ResultadoValidacionFinalizacion;
+    registrarResultados: () => Promise<void>;
+  }> {
+    const sinResultados = async (): Promise<void> => undefined;
     const configuracion = await this.proveedorCompetencias.consultar(asignacionCursoId);
     if (configuracion.estadoConfiguracion !== 'CONFIGURADA') {
-      return evaluarFinalizacion(configuracion, null, []);
+      return {
+        validacion: evaluarFinalizacion(configuracion, null, []),
+        registrarResultados: sinResultados,
+      };
     }
     if (!tipoRegistro) {
-      return evaluarFinalizacion(
-        {
-          ...configuracion,
-          estadoConfiguracion: 'INCOMPLETA',
-          observaciones: ['El año escolar no tiene configurado su régimen de evaluación'],
-        },
-        null,
-        [],
-      );
+      const incompleta = {
+        ...configuracion,
+        estadoConfiguracion: 'INCOMPLETA' as const,
+        observaciones: ['El año escolar no tiene configurado su régimen de evaluación'],
+      };
+      return {
+        validacion: evaluarFinalizacion(incompleta, null, []),
+        registrarResultados: sinResultados,
+      };
     }
 
     const cobertura = await this.validadorCobertura.validarCobertura(
@@ -233,12 +243,14 @@ export class FinalizacionAsignacionPeriodoService {
       periodoAcademicoId,
       configuracion.competencias,
     );
-    const resultados = await this.proveedorResultados.consultarResultados(
-      cliente,
-      { asignacionCursoId, periodoAcademicoId, tipoRegistro },
-      cobertura.hojas,
-    );
-    return evaluarFinalizacion(configuracion, cobertura, resultados);
+    const oficiales = await this.proveedorResultados.consultarResultados(cliente, {
+      asignacionCursoId,
+      periodoAcademicoId,
+    });
+    return {
+      validacion: evaluarFinalizacion(configuracion, cobertura, oficiales.resultados),
+      registrarResultados: () => oficiales.registrarComoOficiales(),
+    };
   }
 
   private mensajeBloqueo(validacion: ResultadoValidacionFinalizacion): string {
