@@ -9,7 +9,7 @@ const ASIGNACION = '22222222-2222-4222-8222-222222222222';
 const PERIODO = '33333333-3333-4333-8333-333333333333';
 const MATRICULA = '44444444-4444-4444-8444-444444444444';
 
-function crearServicio(estado = estado_periodo.ABIERTO) {
+function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
   const padre = {
     id: 'padre',
     entregable_padre_id: null,

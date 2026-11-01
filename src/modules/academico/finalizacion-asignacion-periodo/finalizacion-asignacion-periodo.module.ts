@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CompetenciasExigiblesModule } from '../../estructura-escolar/competencias-exigibles/competencias-exigibles.module.js';
 import { ExoneracionesModule } from '../exoneraciones/exoneraciones.module.js';
+import { EntregablesModule } from '../entregables/entregables.module.js';
 import { FinalizacionAsignacionPeriodoController } from './api/finalizacion-asignacion-periodo.controller.js';
 import { FinalizacionAsignacionPeriodoService } from './aplicacion/finalizacion-asignacion-periodo.service.js';
 import {
@@ -13,7 +14,7 @@ import { ProveedorResultadosCompetenciaPrisma } from './infraestructura/proveedo
 import { ValidadorCoberturaHojasPrisma } from './infraestructura/validador-cobertura-hojas.prisma.js';
 
 @Module({
-  imports: [CompetenciasExigiblesModule, ExoneracionesModule],
+  imports: [CompetenciasExigiblesModule, ExoneracionesModule, EntregablesModule],
   controllers: [FinalizacionAsignacionPeriodoController],
   providers: [
     FinalizacionAsignacionPeriodoService,
