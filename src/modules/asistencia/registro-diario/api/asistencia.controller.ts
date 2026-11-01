@@ -16,7 +16,8 @@ import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
-import { AsistenciaService } from '../aplicacion/asistencia.service.js';
+import { ConsultaAsistenciaService } from '../aplicacion/consulta-asistencia.service.js';
+import { RegistroAsistenciaService } from '../aplicacion/registro-asistencia.service.js';
 import { ConsultarAsistenciaDto } from './dto/consultar-asistencia.dto.js';
 import { CorregirAsistenciaDto } from './dto/corregir-asistencia.dto.js';
 import { RegistrarAsistenciaDto } from './dto/registrar-asistencia.dto.js';
@@ -40,7 +41,10 @@ const idDeLaSeccion = (_solicitud: unknown, respuesta: unknown): unknown =>
 @Roles(Rol.TUTOR)
 @Controller('asistencia/mi-seccion')
 export class AsistenciaController {
-  constructor(private readonly asistencia: AsistenciaService) {}
+  constructor(
+    private readonly consulta: ConsultaAsistenciaService,
+    private readonly registro: RegistroAsistenciaService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -54,7 +58,7 @@ export class AsistenciaController {
     @CurrentUser('id') cuentaId: string,
     @Query() filtro: ConsultarAsistenciaDto,
   ): Promise<DiaAsistenciaRespuesta> {
-    return this.asistencia.consultar(cuentaId, filtro.fecha);
+    return this.consulta.consultar(cuentaId, filtro.fecha);
   }
 
   @Post('hoy')
@@ -74,7 +78,7 @@ export class AsistenciaController {
     @CurrentUser('id') cuentaId: string,
     @Body() dto: RegistrarAsistenciaDto,
   ): Promise<DiaAsistenciaRespuesta> {
-    return this.asistencia.registrarHoy(cuentaId, dto.registros);
+    return this.registro.registrarHoy(cuentaId, dto.registros);
   }
 
   @Patch('hoy')
@@ -97,6 +101,6 @@ export class AsistenciaController {
     @CurrentUser('id') cuentaId: string,
     @Body() dto: CorregirAsistenciaDto,
   ): Promise<DiaAsistenciaRespuesta> {
-    return this.asistencia.corregirHoy(cuentaId, dto.cambios);
+    return this.registro.corregirHoy(cuentaId, dto.cambios);
   }
 }
