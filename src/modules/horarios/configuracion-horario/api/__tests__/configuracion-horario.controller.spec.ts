@@ -11,9 +11,17 @@ import { ConfiguracionHorarioController } from '../configuracion-horario.control
 describe('permisos de configuración de horarios', () => {
   const reflector = new Reflector();
 
-  it('autoriza Director y Administrador para consultar y guardar la jornada', () => {
+  it('autoriza solo al Director para consultar y guardar la jornada', () => {
     expect(reflector.get<string[]>(ROLES_KEY, ConfiguracionHorarioController)).toEqual([
       Rol.DIRECTOR,
+    ]);
+  });
+
+  it('deja la lista de secciones y la matriz de horarios solo al Administrador', () => {
+    expect(
+      reflector.get<string[]>(ROLES_KEY, ArmadoHorariosController.prototype.listarSecciones),
+    ).toEqual([Rol.ADMINISTRADOR]);
+    expect(reflector.get<string[]>(ROLES_KEY, ArmadoHorariosController.prototype.obtener)).toEqual([
       Rol.ADMINISTRADOR,
     ]);
   });

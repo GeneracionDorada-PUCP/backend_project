@@ -55,9 +55,8 @@ const PARAMETRO_SECCION = {
 };
 
 /**
- * @description Endpoints para armar el horario semanal de cada sección. El armado y la aprobación
- * son del Administrador; la consulta también la puede hacer el Director. El `:id` de las rutas es
- * el de la sección. Cada operación que modifica devuelve el horario actualizado, y se registra en
+ * @description Endpoints para armar el horario semanal de cada sección. Todos son del Administrador.
+ * El `:id` de las rutas es el de la sección. Cada operación que modifica devuelve el horario actualizado, y se registra en
  * la bitácora de auditoría con el resultado (éxito, rechazado o error).
  */
 @ApiTags('Horarios · Armado de horarios')
@@ -80,11 +79,11 @@ export class ArmadoHorariosController {
   ) {}
 
   @Get()
-  @Roles(Rol.ADMINISTRADOR, Rol.DIRECTOR)
+  @Roles(Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Listar las secciones de un año con el estado de su horario',
     description:
-      'Sirve para elegir la sección antes de abrir su matriz. `estadoHorario` es null cuando la sección aún no tiene horario. Roles: Administrador y Director.',
+      'Sirve para elegir la sección antes de abrir su matriz. `estadoHorario` es null cuando la sección aún no tiene horario. Rol: Administrador.',
   })
   @ApiOkResponse({ description: 'Secciones del año', type: [SeccionConEstadoHorarioRespuesta] })
   @ApiBadRequestResponse({
@@ -98,18 +97,18 @@ export class ArmadoHorariosController {
   }
 
   @Get(':id')
-  @Roles(Rol.ADMINISTRADOR, Rol.DIRECTOR)
+  @Roles(Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Obtener el horario de una sección',
     description:
-      'Devuelve la matriz semanal (una fila por franja y una por receso), el avance de cada curso frente a sus horas semanales y los nombres de los docentes. Si la sección aún no tiene horario, `existe` es false. Roles: Administrador y Director.',
+      'Devuelve la matriz semanal (una fila por franja y una por receso), el avance de cada curso frente a sus horas semanales y los nombres de los docentes. Si la sección aún no tiene horario, `existe` es false. Rol: Administrador.',
   })
   @ApiParam(PARAMETRO_SECCION)
   @ApiOkResponse({ description: 'Horario de la sección', type: VistaHorarioRespuesta })
   @ApiBadRequestResponse({ description: 'El id no es un UUID', type: ErrorApiRespuesta })
   @ApiNotFoundResponse({ description: 'La sección no existe', type: ErrorApiRespuesta })
   @ApiConflictResponse({
-    description: 'El año escolar aún no tiene la jornada configurada',
+    description: 'El año escolar aún no tiene la jornada configurada (la configura el Director)',
     type: ErrorApiRespuesta,
   })
   obtener(@Param('id', ParseUUIDPipe) id: string): Promise<VistaHorarioRespuesta> {

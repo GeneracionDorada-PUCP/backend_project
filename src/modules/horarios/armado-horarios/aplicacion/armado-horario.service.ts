@@ -12,7 +12,11 @@ import { ConsultaJornada } from '../dominio/puertos/consulta-jornada.js';
 import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-docente.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import type { ClaseSolicitada } from '../dominio/tipos/horario.types.js';
-import { ContextoHorarioService, type ContextoEscritura } from './contexto-horario.service.js';
+import {
+  ContextoHorarioService,
+  MENSAJE_SIN_JORNADA,
+  type ContextoEscritura,
+} from './contexto-horario.service.js';
 import { traducirErrorHorario } from './traducir-error-horario.js';
 
 /**
@@ -42,7 +46,7 @@ export class ArmadoHorarioService {
     this.contexto.exigirAnioAbierto(seccion);
 
     if (!(await this.jornadas.obtenerPorAnio(seccion.anioEscolarId))) {
-      throw new ConflictException('El año escolar aún no tiene la jornada configurada');
+      throw new ConflictException(MENSAJE_SIN_JORNADA);
     }
     if (await this.horarios.buscarPorSeccion(seccionId)) {
       throw new ConflictException('La sección ya tiene un horario');
