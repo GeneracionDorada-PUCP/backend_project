@@ -144,10 +144,13 @@ function crearServicio(opciones: Opciones = {}) {
       .fn()
       .mockResolvedValue(opciones.cobertura ?? { hojas: [HOJA], competenciasSinHojas: [] }),
   };
+  // Simula el contrato oficial de A3: registra como oficiales los mismos resultados validados.
+  const registrarComoOficiales = vi.fn().mockResolvedValue(undefined);
   const proveedorResultados: ProveedorResultadosCompetencia = {
-    consultarResultados: vi
-      .fn()
-      .mockResolvedValue(opciones.resultados ?? [resultado('CALIFICADO')]),
+    consultarResultados: vi.fn().mockResolvedValue({
+      resultados: opciones.resultados ?? [resultado('CALIFICADO')],
+      registrarComoOficiales,
+    }),
   };
 
   const service = new FinalizacionAsignacionPeriodoService(
@@ -156,7 +159,15 @@ function crearServicio(opciones: Opciones = {}) {
     validadorCobertura,
     proveedorResultados,
   );
-  return { service, prisma, tx, proveedorCompetencias, validadorCobertura, proveedorResultados };
+  return {
+    service,
+    prisma,
+    tx,
+    proveedorCompetencias,
+    validadorCobertura,
+    proveedorResultados,
+    registrarComoOficiales,
+  };
 }
 
 async function capturarBloqueo(
@@ -307,6 +318,27 @@ describe('FinalizacionAsignacionPeriodoService', () => {
       expect(tx.estado_asignacion_periodo.create).not.toHaveBeenCalled();
     });
 
+    it('registra como oficiales los resultados validados de A3 antes de marcar FINALIZADO', async () => {
+      const { service, tx, registrarComoOficiales } = crearServicio();
+
+      await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(registrarComoOficiales).toHaveBeenCalledOnce();
+      expect(registrarComoOficiales.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.estado_asignacion_periodo.create.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('no persiste resultados oficiales si la finalización se bloquea', async () => {
+      const { service, registrarComoOficiales } = crearServicio({
+        resultados: [resultado('PENDIENTE')],
+      });
+
+      await capturarBloqueo(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID));
+
+      expect(registrarComoOficiales).not.toHaveBeenCalled();
+    });
+
     it('permite finalizar cuando el único faltante está cubierto por exoneración válida', async () => {
       const { service, tx } = crearServicio({
         resultados: [
@@ -412,15 +444,10 @@ describe('FinalizacionAsignacionPeriodoService', () => {
         PERIODO_ID,
         [COMPETENCIA],
       );
-      expect(proveedorResultados.consultarResultados).toHaveBeenCalledWith(
-        tx,
-        {
-          asignacionCursoId: ASIGNACION_ID,
-          periodoAcademicoId: PERIODO_ID,
-          tipoRegistro: tipo_registro.CUANTITATIVO,
-        },
-        [HOJA],
-      );
+      expect(proveedorResultados.consultarResultados).toHaveBeenCalledWith(tx, {
+        asignacionCursoId: ASIGNACION_ID,
+        periodoAcademicoId: PERIODO_ID,
+      });
       const bloqueo = tx.$executeRaw.mock.invocationCallOrder[1];
       const validacion = vi.mocked(validadorCobertura.validarCobertura).mock.invocationCallOrder[0];
       expect(bloqueo).toBeLessThan(validacion);

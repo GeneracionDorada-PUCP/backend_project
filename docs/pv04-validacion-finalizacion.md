@@ -50,26 +50,36 @@ Códigos de motivo: `CONFIGURACION_INCOMPLETA`, `COMPETENCIA_SIN_HOJAS`, `NOTA_P
 2. **Cobertura de hojas (A2)** — `ValidadorCoberturaHojasPrisma`: hoja = entregable vigente sin
    hijos vigentes; la competencia es la propia o la heredada del ancestro más cercano. Cada
    competencia exigible necesita al menos una hoja en el bimestre.
-3. **Resultados por estudiante y competencia (A3 + PV-05)** — `ProveedorResultadosCompetenciaPrisma`
-   usa los estados de A3 (`CALIFICADO`, `PENDIENTE`, `EXONERADO_SIN_NOTA`, `NO_VERIFICABLE`):
-   - una hoja cubierta por exoneración `APLICA` no exige nota;
-   - si todas las hojas están exoneradas → `EXONERADO_SIN_NOTA` (no bloquea);
-   - cobertura `NO_VERIFICABLE` → no es exoneración válida (bloquea);
-   - evidencia sin nota (o sin nivel de logro en régimen cualitativo) → `PENDIENTE` (bloquea).
-   No calcula promedios ni crea otra consolidación. Es provisional hasta que el motor de A3
-   (`ConsolidacionNotasService`) llegue a develop: entonces solo se cambia el enlace del token
-   `PROVEEDOR_RESULTADOS_COMPETENCIA` en el módulo.
+3. **Resultados oficiales de A3** — `ProveedorResultadosCompetenciaA3` consume
+   `ConsolidacionNotasService.consultarResultadosOficiales(tx, asignacion, periodo)`. A4 no
+   calcula notas, promedios ni exoneraciones: solo decide con los estados oficiales.
+   - `CALIFICADO` y `EXONERADO_SIN_NOTA` no bloquean.
+   - `PENDIENTE` bloquea e identifica estudiante y hojas sin nota (o borradores por habilitar).
+   - `NO_VERIFICABLE` bloquea: no es una exoneración válida.
+   Las exoneraciones las resuelve PV-05 (`resolverCoberturaExoneracion`) para los tres alcances:
+   `AREA`, `COMPETENCIA` (incluida la competencia heredada del padre) y `ENTREGABLE` (la hoja o
+   cualquiera de sus ancestros). Una autorización que solo cubre parte del periodo es
+   `NO_VERIFICABLE`. A3 consulta la cobertura por lote dentro de la misma transacción.
 4. **Reglas de PV-02 que se conservan** — docente titular, periodo `ABIERTO`, mismo año escolar,
    idempotencia (una asignación ya FINALIZADA responde 200 sin cambiar autor ni fecha).
 
-## Concurrencia
+## Concurrencia y persistencia oficial
 
 `finalizar` corre en una transacción `READ COMMITTED` con `lock_timeout = 5s` y toma
 `bloquearAsignacionPeriodo(…, 'UPDATE')` (advisory lock 3909 sobre `asignacion:periodo` +
-`FOR UPDATE`) **antes** de validar. Entregables y calificaciones toman el mismo advisory lock y
-rechazan escribir si la asignación ya está FINALIZADA, así que ninguna nota u hoja cambia entre la
-validación y el registro. La clave primaria compuesta evita filas duplicadas; P2002, P2028,
-P2034, 55P03 y 40P01 se responden como 409.
+`FOR UPDATE`) **antes** de validar. Entregables, calificaciones y el guardado de A3 toman el mismo
+advisory lock y rechazan escribir si la asignación ya está FINALIZADA, así que ninguna nota u hoja
+cambia entre la validación y el registro. Si la validación pasa, en la misma transacción se
+persisten como oficiales (`persistirResultadosOficiales` de A3, en `nota_competencia_periodo`)
+exactamente los resultados validados y luego se registra `FINALIZADO`. Desde ese momento
+`consultarResultadosOficiales` devuelve lo persistido, que es lo que consulta A5. La clave
+primaria compuesta evita filas duplicadas; P2002, P2028, P2034, 55P03 y 40P01 se responden como 409.
+
+**Requisito de base de datos:** la migración de A3 `20261031190000_pv01_consolidacion_notas`
+debe estar aplicada (`npx prisma migrate deploy`). Sin ella, leer o guardar resultados oficiales
+falla porque faltan `nota_competencia_periodo.estado` y `valor_numerico`. No usar
+`prisma db pull` para "arreglarlo": reescribiría `schema.prisma` desde la base y quitaría esas
+columnas del código.
 
 ## Fuera de alcance
 
@@ -77,9 +87,14 @@ El cierre general del bimestre por el Director (A5) no se implementa aquí.
 
 ## Pruebas
 
-- `dominio/validacion-finalizacion.spec.ts`: reglas puras de clasificación y motivos.
+- `dominio/validacion-finalizacion.spec.ts`: decisión y mensajes sobre los estados oficiales.
 - `aplicacion/finalizacion-asignacion-periodo.service.spec.ts`: competencias sin hojas, notas
   pendientes, exoneración válida, NO_VERIFICABLE, configuración INCOMPLETA, NO_EVALUABLE,
-  idempotencia, dos solicitudes concurrentes y mapeo de errores de concurrencia.
+  persistencia oficial antes de FINALIZADO (y ninguna si se bloquea), idempotencia, dos
+  solicitudes concurrentes y mapeo de errores de concurrencia.
+- `consolidacion-notas.service.spec.ts` (A3): contrato oficial calculado/persistido, detalle de
+  hojas pendientes y no verificables, cobertura por lote con competencia heredada y ancestros.
+- `exoneraciones/dominio/cobertura-exoneracion.spec.ts` (PV-05): los tres alcances, parciales
+  NO_VERIFICABLE y consulta por lote.
 - El rechazo de escrituras después de FINALIZADO está cubierto en los specs de entregables y
   calificaciones.
