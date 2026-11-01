@@ -19,12 +19,13 @@ import { ConfiguracionHorarioRespuesta } from './respuestas/configuracion-horari
 
 /**
  * @description Endpoints de la jornada escolar de un año (hora de inicio, duración de la hora
- * pedagógica, cantidad de horas y recesos). Roles: Director y Administrador.
+ * pedagógica, cantidad de horas y recesos). Rol: Director; el Administrador arma los horarios con la jornada
+ * ya configurada pero no la modifica.
  */
 @ApiTags('Horarios · Configuración de jornada')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+@Roles(Rol.DIRECTOR)
 @Controller('horarios/configuracion')
 export class ConfiguracionHorarioController {
   constructor(private readonly configuracion: ConfiguracionHorarioService) {}

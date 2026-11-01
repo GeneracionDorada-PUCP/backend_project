@@ -12,6 +12,10 @@ import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import type { SeccionResumen } from '../dominio/tipos/consultas.types.js';
 import type { CursoDelGrado } from '../dominio/tipos/horario.types.js';
 
+/** Mensaje cuando el año no tiene jornada: quien arma los horarios no puede configurarla. */
+export const MENSAJE_SIN_JORNADA =
+  'El año escolar aún no tiene la jornada configurada. Pida al Director que la configure.';
+
 export interface ContextoHorario {
   seccion: SeccionResumen;
   horario: HorarioEntity | null;
@@ -51,7 +55,7 @@ export class ContextoHorarioService {
       this.estructura.cursosDelGrado(seccion.gradoId),
     ]);
     if (!jornada) {
-      throw new ConflictException('El año escolar aún no tiene la jornada configurada');
+      throw new ConflictException(MENSAJE_SIN_JORNADA);
     }
 
     return { seccion, horario, jornada, cursos };
