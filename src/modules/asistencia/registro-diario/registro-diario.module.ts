@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { CompartidoModule } from '../compartido/compartido.module.js';
 import { AsistenciaController } from './api/asistencia.controller.js';
-import { AsistenciaService } from './aplicacion/asistencia.service.js';
+import { ConsultaAsistenciaService } from './aplicacion/consulta-asistencia.service.js';
+import { ContextoAsistenciaService } from './aplicacion/contexto-asistencia.service.js';
+import { RegistroAsistenciaService } from './aplicacion/registro-asistencia.service.js';
 import { RepositorioAsistencia } from './dominio/puertos/repositorio-asistencia.js';
 import { RepositorioAsistenciaPrisma } from './infraestructura/repositorio-asistencia.prisma.js';
 
@@ -13,7 +15,9 @@ import { RepositorioAsistenciaPrisma } from './infraestructura/repositorio-asist
   imports: [CompartidoModule],
   controllers: [AsistenciaController],
   providers: [
-    AsistenciaService,
+    ContextoAsistenciaService,
+    ConsultaAsistenciaService,
+    RegistroAsistenciaService,
     { provide: RepositorioAsistencia, useClass: RepositorioAsistenciaPrisma },
   ],
 })

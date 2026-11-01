@@ -1,3 +1,4 @@
+import type { planificarCorreccion } from '../reglas/planificar-correccion.js';
 import type {
   AlumnoConfirmado,
   EstadoAsistencia,
@@ -56,3 +57,6 @@ export interface DiaDeAsistencia {
   registroExiste: boolean;
   alumnos: AlumnoDelDia[];
 }
+
+/** Lo que hay que escribir al corregir el día: los registros que faltan y los campos que cambian. */
+export type PlanCorreccion = ReturnType<typeof planificarCorreccion>;
