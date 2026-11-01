@@ -7,10 +7,12 @@ import {
 import { Prisma, alcance_exoneracion, estado_exoneracion } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { CrearExoneracionDto } from '../api/dto/crear-exoneracion.dto.js';
+import { CoberturaExoneracionRespuesta } from '../dominio/exoneracion.types.js';
 import {
-  CoberturaExoneracionRespuesta,
-  ResultadoCoberturaExoneracion,
-} from '../dominio/exoneracion.types.js';
+  coberturaSinArea,
+  resolverCoberturaExoneracion,
+  type AutorizacionExoneracion,
+} from '../dominio/cobertura-exoneracion.js';
 
 type Cliente = Prisma.TransactionClient | PrismaService;
 
@@ -30,6 +32,30 @@ export interface ExoneracionRespuesta {
   fechaAutorizacion: Date | null;
   revocadaPorId: string | null;
   fechaRevocacion: Date | null;
+}
+
+/** Hoja a evaluar en lote: competencia efectiva e ids de sus ancestros (sin incluirla). */
+export interface HojaCoberturaLote {
+  id: string;
+  competenciaId: string | null;
+  ancestroIds: string[];
+}
+
+/**
+ * Consulta por lote para una asignación y periodo ya validados por quien llama (A3). Evita una
+ * consulta por estudiante y hoja y permite leer dentro de la transacción de quien llama.
+ */
+export interface ConsultaCoberturaLote {
+  areaCurricularId: string | null;
+  fechaInicio: Date;
+  fechaFin: Date;
+  matriculaIds: string[];
+  hojas: HojaCoberturaLote[];
+}
+
+/** Clave del mapa de coberturas por lote. */
+export function claveCobertura(matriculaId: string, entregableId: string): string {
+  return `${matriculaId}:${entregableId}`;
 }
 
 @Injectable()
@@ -155,13 +181,12 @@ export class ExoneracionesService {
     periodoAcademicoId: string,
   ): Promise<CoberturaExoneracionRespuesta> {
     const contexto = await this.contextoCobertura(matriculaId, entregableId, periodoAcademicoId);
-    const areaCurricularId = contexto.areaCurricularId;
-    if (!areaCurricularId) {
-      return this.cobertura('NO_VERIFICABLE', 'El componente no tiene área curricular configurada', null);
+    if (!contexto.areaCurricularId) {
+      return coberturaSinArea();
     }
     const alcances: Prisma.exoneracionWhereInput[] = [
       { alcance: alcance_exoneracion.AREA },
-      { alcance: alcance_exoneracion.ENTREGABLE, entregable_id: entregableId },
+      { alcance: alcance_exoneracion.ENTREGABLE, entregable_id: { in: contexto.entregableIds } },
     ];
     if (contexto.competenciaId) {
       alcances.push({ alcance: alcance_exoneracion.COMPETENCIA, competencia_id: contexto.competenciaId });
@@ -170,22 +195,69 @@ export class ExoneracionesService {
       where: {
         matricula_id: matriculaId,
         estado: estado_exoneracion.AUTORIZADA,
-        area_curricular_id: areaCurricularId,
+        area_curricular_id: contexto.areaCurricularId,
         OR: alcances,
       },
       orderBy: { fecha_inicio: 'desc' },
     });
+    return resolverCoberturaExoneracion(autorizadas, contexto);
+  }
 
-    const completa = autorizadas.find(
-      (e) => e.fecha_inicio <= contexto.fechaInicio && (!e.fecha_fin || e.fecha_fin >= contexto.fechaFin),
-    );
-    if (completa) return this.cobertura('APLICA', 'Existe una autorización vigente para todo el período', completa);
-
-    const parcial = autorizadas.find(
-      (e) => e.fecha_inicio <= contexto.fechaFin && (!e.fecha_fin || e.fecha_fin >= contexto.fechaInicio),
-    );
-    if (parcial) return this.cobertura('NO_VERIFICABLE', 'La autorización es parcial y falta fecha de evaluación', parcial);
-    return this.cobertura('NO_APLICA', 'No existe una autorización vigente aplicable', null);
+  /**
+   * Cobertura de varias matrículas y hojas con una sola consulta, aplicando la misma regla que
+   * `verificarCoberturaExoneracion` para los alcances AREA, COMPETENCIA y ENTREGABLE.
+   *
+   * @returns mapa indexado con `claveCobertura(matriculaId, hojaId)`
+   */
+  async verificarCoberturasPorLote(
+    cliente: Cliente,
+    consulta: ConsultaCoberturaLote,
+  ): Promise<Map<string, CoberturaExoneracionRespuesta>> {
+    const coberturas = new Map<string, CoberturaExoneracionRespuesta>();
+    if (!consulta.matriculaIds.length || !consulta.hojas.length) {
+      return coberturas;
+    }
+    const autorizadasPorMatricula = new Map<string, AutorizacionExoneracion[]>();
+    if (consulta.areaCurricularId) {
+      const filas = await cliente.exoneracion.findMany({
+        where: {
+          matricula_id: { in: consulta.matriculaIds },
+          estado: estado_exoneracion.AUTORIZADA,
+          area_curricular_id: consulta.areaCurricularId,
+        },
+        select: {
+          id: true,
+          matricula_id: true,
+          alcance: true,
+          competencia_id: true,
+          entregable_id: true,
+          fecha_inicio: true,
+          fecha_fin: true,
+        },
+      });
+      for (const fila of filas) {
+        const lista = autorizadasPorMatricula.get(fila.matricula_id) ?? [];
+        lista.push(fila);
+        autorizadasPorMatricula.set(fila.matricula_id, lista);
+      }
+    }
+    for (const matriculaId of consulta.matriculaIds) {
+      const autorizadas = autorizadasPorMatricula.get(matriculaId) ?? [];
+      for (const hoja of consulta.hojas) {
+        coberturas.set(
+          claveCobertura(matriculaId, hoja.id),
+          consulta.areaCurricularId
+            ? resolverCoberturaExoneracion(autorizadas, {
+                entregableIds: [hoja.id, ...hoja.ancestroIds],
+                competenciaId: hoja.competenciaId,
+                fechaInicio: consulta.fechaInicio,
+                fechaFin: consulta.fechaFin,
+              })
+            : coberturaSinArea(),
+        );
+      }
+    }
+    return coberturas;
   }
 
   private async obtener(id: string): Promise<ExoneracionRespuesta> {
@@ -259,6 +331,7 @@ export class ExoneracionesService {
       where: { id: entregableId },
       select: {
         competencia_id: true,
+        entregable_padre_id: true,
         periodo_academico_id: true,
         periodo_academico: { select: { anio_escolar_id: true, fecha_inicio: true, fecha_fin: true } },
         asignacion_curso: { select: { horario: { select: { seccion_grado_anio_id: true } }, docente_componente: { select: { componente_curricular: { select: { area_curricular_id: true } } } } } },
@@ -273,9 +346,24 @@ export class ExoneracionesService {
     if (matricula.seccion_grado_anio_id && matricula.seccion_grado_anio_id !== entregable.asignacion_curso.horario.seccion_grado_anio_id) {
       throw new ConflictException('La matrícula y el entregable no pertenecen a la misma sección');
     }
+    // Una autorización ENTREGABLE sobre un ancestro también cubre la hoja, y la competencia de
+    // la hoja puede ser heredada del ancestro más cercano.
+    const entregableIds = [entregableId];
+    let competenciaId = entregable.competencia_id;
+    let padreId = entregable.entregable_padre_id ?? null;
+    while (padreId && !entregableIds.includes(padreId)) {
+      entregableIds.push(padreId);
+      const padre = await this.prisma.entregable.findUnique({
+        where: { id: padreId },
+        select: { competencia_id: true, entregable_padre_id: true },
+      });
+      competenciaId = competenciaId ?? padre?.competencia_id ?? null;
+      padreId = padre?.entregable_padre_id ?? null;
+    }
     return {
       areaCurricularId: entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id,
-      competenciaId: entregable.competencia_id,
+      competenciaId,
+      entregableIds,
       fechaInicio: periodo.fecha_inicio,
       fechaFin: periodo.fecha_fin,
     };
@@ -291,10 +379,6 @@ export class ExoneracionesService {
     const fecha = new Date(`${valor.slice(0, 10)}T00:00:00.000Z`);
     if (Number.isNaN(fecha.getTime())) throw new BadRequestException('Fecha inválida');
     return fecha;
-  }
-
-  private cobertura(resultado: ResultadoCoberturaExoneracion, motivo: string, registro: { id: string; alcance: alcance_exoneracion } | null): CoberturaExoneracionRespuesta {
-    return { resultado, motivo, exoneracionId: registro?.id ?? null, alcance: registro?.alcance ?? null };
   }
 
   private mapear(registro: {
