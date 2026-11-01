@@ -8,6 +8,7 @@ import {
 import {
   Prisma,
   estado_asignacion_periodo_enum,
+  estado_entregable,
   estado_evidencia,
   estado_resultado_competencia,
   estado_periodo,
@@ -23,7 +24,10 @@ import {
   consolidarPromedioCualitativo,
 } from '../dominio/consolidacion-notas.js';
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
-import { ExoneracionesService } from '../../exoneraciones/aplicacion/exoneraciones.service.js';
+import {
+  ExoneracionesService,
+  claveCobertura,
+} from '../../exoneraciones/aplicacion/exoneraciones.service.js';
 
 type Cliente = PrismaService | Prisma.TransactionClient;
 
@@ -38,6 +42,8 @@ interface EvidenciaCalculable {
 
 interface NodoEntregable {
   id: string;
+  titulo: string;
+  estado: estado_entregable;
   entregable_padre_id: string | null;
   competencia_id: string | null;
   competencia: { id: string; nombre: string } | null;
@@ -48,8 +54,24 @@ interface NodoEntregable {
 export type EstadoConsolidacion =
   'CALIFICADO' | 'PENDIENTE' | 'EXONERADO_SIN_NOTA' | 'NO_VERIFICABLE';
 
+/** Hoja exigida sin nota para un estudiante. */
+export interface HojaPendienteConsolidacion {
+  id: string;
+  titulo: string;
+  estado: estado_entregable;
+}
+
+/** Hoja cuya exoneración no se puede verificar (PV-05); no cuenta como exoneración válida. */
+export interface HojaNoVerificableConsolidacion {
+  id: string;
+  titulo: string;
+  motivo: string;
+}
+
 export interface ResultadoConsolidacion {
   matriculaId: string;
+  /** "Apellidos, Nombres" del estudiante. */
+  estudiante: string;
   competenciaId: string;
   competencia: string;
   estado: EstadoConsolidacion;
@@ -62,7 +84,16 @@ export interface ResultadoConsolidacion {
   nivelLogro: { id: string; nombre: string; valorOrdinal: number } | null;
   completo: boolean;
   faltantes: string[];
+  /** Detalle de lo que falta; vacío en resultados leídos desde la persistencia oficial. */
+  hojasPendientes: HojaPendienteConsolidacion[];
+  hojasNoVerificables: HojaNoVerificableConsolidacion[];
 }
+
+/**
+ * CALCULADO: resultado del motor sobre las evidencias actuales (asignación EN_PROCESO).
+ * PERSISTIDO: resultado oficial guardado en nota_competencia_periodo (asignación FINALIZADA).
+ */
+export type OrigenConsolidacion = 'CALCULADO' | 'PERSISTIDO';
 
 export interface ConsolidacionNotasRespuesta {
   asignacionCursoId: string;
@@ -75,8 +106,26 @@ export interface ConsolidacionNotasRespuesta {
   notasPersistidas: number;
   completo: boolean;
   observaciones: string[];
+  origen: OrigenConsolidacion;
 }
 
+interface MatriculaConfirmada {
+  id: string;
+  estudiante: string;
+}
+
+type ContextoConsolidacion = Awaited<ReturnType<ConsolidacionNotasService['construirContexto']>>;
+
+/**
+ * Consolidación oficial por matrícula, competencia y periodo (PV-01/PV-06).
+ *
+ * Es la única fuente de resultados por competencia: el docente la consulta, previsualiza y
+ * guarda, y otros módulos la reutilizan con `consultarResultadosOficiales` (A4 para validar la
+ * finalización y A5 para leer las notas) sin volver a calcular promedios ni exoneraciones.
+ *
+ * @author Equipo A3; contrato oficial para A4/A5: Sergio Ingunza (A4)
+ * @since 2026-10-29
+ */
 @Injectable()
 export class ConsolidacionNotasService {
   constructor(
@@ -96,85 +145,7 @@ export class ConsolidacionNotasService {
       periodoAcademicoId,
       cuentaUsuarioId,
     );
-    const matriculas = await this.prisma.matricula.findMany({
-      where: {
-        seccion_grado_anio_id: contexto.seccionGradoAnioId,
-        estado: 'CONFIRMADA',
-      },
-      select: { id: true },
-    });
-    const filas = await this.prisma.nota_competencia_periodo.findMany({
-      where: {
-        periodo_academico_id: periodoAcademicoId,
-        matricula_id: { in: matriculas.map((matricula) => matricula.id) },
-      },
-      include: { competencia: true, nivel_logro: true },
-    });
-    const exigibles = await this.competenciasExigibles.consultar(asignacionCursoId);
-    const porClave = new Map(
-      filas.map((fila) => [`${fila.matricula_id}:${fila.competencia_id}`, fila]),
-    );
-    const resultados: ResultadoConsolidacion[] = [];
-    for (const matricula of matriculas)
-      for (const competencia of exigibles.competencias) {
-        const fila = porClave.get(`${matricula.id}:${competencia.id}`);
-        if (!fila) {
-          resultados.push({
-            matriculaId: matricula.id,
-            competenciaId: competencia.id,
-            competencia: competencia.nombre,
-            estado: 'PENDIENTE',
-            entregablesAplicables: 0,
-            evidenciasCalificadas: 0,
-            evidenciasPendientes: 0,
-            exoneraciones: 0,
-            promedioExacto: null,
-            promedioMostrado: null,
-            nivelLogro: null,
-            completo: false,
-            faltantes: ['SIN_CONSOLIDAR'],
-          });
-          continue;
-        }
-        resultados.push({
-          matriculaId: fila.matricula_id,
-          competenciaId: fila.competencia_id,
-          competencia: fila.competencia.nombre,
-          estado: this.estadoRespuesta(fila.estado),
-          entregablesAplicables: 0,
-          evidenciasCalificadas: 0,
-          evidenciasPendientes: 0,
-          exoneraciones: 0,
-          promedioExacto:
-            fila.valor_numerico?.toString() ?? fila.promedio_ordinal?.toString() ?? null,
-          promedioMostrado: fila.valor_numerico?.toFixed(2) ?? null,
-          nivelLogro: fila.nivel_logro
-            ? {
-                id: fila.nivel_logro_id!,
-                nombre: fila.nivel_logro.nombre,
-                valorOrdinal: fila.nivel_logro.valor_ordinal,
-              }
-            : null,
-          completo:
-            fila.estado === estado_resultado_competencia.CALIFICADO ||
-            fila.estado === estado_resultado_competencia.EXONERADO_SIN_NOTA,
-          faltantes: [],
-        });
-      }
-    return {
-      asignacionCursoId,
-      periodoAcademicoId,
-      anioEscolarId: contexto.anioEscolarId,
-      anio: contexto.anio,
-      tipoRegistro: contexto.tipoRegistro,
-      periodoEstado: contexto.periodoEstado,
-      resultados,
-      notasPersistidas: filas.length,
-      completo:
-        exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
-        resultados.every((resultado) => resultado.completo),
-      observaciones: exigibles.observaciones,
-    };
+    return this.leerPersistidos(this.prisma, contexto);
   }
 
   async previsualizar(
@@ -188,19 +159,79 @@ export class ConsolidacionNotasService {
       periodoAcademicoId,
       cuentaUsuarioId,
     );
-    const estadoAsignacion = await this.prisma.estado_asignacion_periodo.findUnique({
-      where: {
-        asignacion_curso_id_periodo_academico_id: {
-          asignacion_curso_id: asignacionCursoId,
-          periodo_academico_id: periodoAcademicoId,
-        },
-      },
-      select: { estado: true },
-    });
-    if (estadoAsignacion?.estado === estado_asignacion_periodo_enum.FINALIZADO) {
-      return this.consultar(asignacionCursoId, periodoAcademicoId, cuentaUsuarioId);
+    if (await this.estaFinalizada(this.prisma, asignacionCursoId, periodoAcademicoId)) {
+      return this.leerPersistidos(this.prisma, contexto);
     }
     return this.calcular(this.prisma, contexto);
+  }
+
+  /**
+   * Contrato oficial de resultados por asignación y periodo para otros módulos (A4, A5).
+   * No valida la cuenta: quien llama ya autorizó la operación. Con la asignación FINALIZADA
+   * devuelve lo persistido; si está EN_PROCESO, el cálculo actual del motor. Distingue
+   * CALIFICADO, PENDIENTE, EXONERADO_SIN_NOTA y NO_VERIFICABLE sin inventar valores.
+   *
+   * @param cliente cliente Prisma o la transacción de quien llama, para leer bajo sus bloqueos
+   */
+  async consultarResultadosOficiales(
+    cliente: Cliente,
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+  ): Promise<ConsolidacionNotasRespuesta> {
+    const contexto = await this.construirContexto(cliente, asignacionCursoId, periodoAcademicoId);
+    if (await this.estaFinalizada(cliente, asignacionCursoId, periodoAcademicoId)) {
+      return this.leerPersistidos(cliente, contexto);
+    }
+    return this.calcular(cliente, contexto);
+  }
+
+  /**
+   * Persiste como oficiales unos resultados ya calculados, dentro de la transacción de quien
+   * llama (que debe tener el bloqueo de la asignación y el periodo). Lo usan `guardar` y la
+   * finalización de A4, para que lo persistido sea exactamente lo validado.
+   *
+   * @returns cantidad de resultados completos (CALIFICADO o EXONERADO_SIN_NOTA)
+   */
+  async persistirResultadosOficiales(
+    tx: Prisma.TransactionClient,
+    respuesta: ConsolidacionNotasRespuesta,
+  ): Promise<number> {
+    if (respuesta.origen !== 'CALCULADO') {
+      throw new ConflictException('Solo se pueden persistir resultados recién calculados');
+    }
+    for (const item of respuesta.resultados) {
+      const valores = {
+        nivel_logro_id: item.nivelLogro?.id ?? null,
+        promedio_ordinal:
+          respuesta.tipoRegistro === tipo_registro.CUALITATIVO && item.promedioExacto
+            ? new Prisma.Decimal(item.promedioExacto)
+            : null,
+        valor_numerico:
+          respuesta.tipoRegistro === tipo_registro.CUANTITATIVO && item.promedioExacto
+            ? new Prisma.Decimal(item.promedioExacto)
+            : null,
+        estado: this.estadoPersistido(item.estado),
+      };
+      await tx.nota_competencia_periodo.upsert({
+        where: {
+          matricula_id_competencia_id_periodo_academico_id: {
+            matricula_id: item.matriculaId,
+            competencia_id: item.competenciaId,
+            periodo_academico_id: respuesta.periodoAcademicoId,
+          },
+        },
+        create: {
+          matricula_id: item.matriculaId,
+          competencia_id: item.competenciaId,
+          periodo_academico_id: respuesta.periodoAcademicoId,
+          ...valores,
+        },
+        update: { ...valores, fecha_modificacion: new Date() },
+      });
+    }
+    return respuesta.resultados.filter(
+      (item) => item.estado === 'CALIFICADO' || item.estado === 'EXONERADO_SIN_NOTA',
+    ).length;
   }
 
   async guardar(
@@ -225,51 +256,8 @@ export class ConsolidacionNotasService {
           );
         }
         const resultado = await this.calcular(tx, contexto);
-        for (const item of resultado.resultados) {
-          await tx.nota_competencia_periodo.upsert({
-            where: {
-              matricula_id_competencia_id_periodo_academico_id: {
-                matricula_id: item.matriculaId,
-                competencia_id: item.competenciaId,
-                periodo_academico_id: periodoAcademicoId,
-              },
-            },
-            create: {
-              matricula_id: item.matriculaId,
-              competencia_id: item.competenciaId,
-              periodo_academico_id: periodoAcademicoId,
-              nivel_logro_id: item.nivelLogro?.id ?? null,
-              promedio_ordinal:
-                contexto.tipoRegistro === tipo_registro.CUALITATIVO && item.promedioExacto
-                  ? new Prisma.Decimal(item.promedioExacto)
-                  : null,
-              valor_numerico:
-                contexto.tipoRegistro === tipo_registro.CUANTITATIVO && item.promedioExacto
-                  ? new Prisma.Decimal(item.promedioExacto)
-                  : null,
-              estado: this.estadoPersistido(item.estado),
-            },
-            update: {
-              nivel_logro_id: item.nivelLogro?.id ?? null,
-              promedio_ordinal:
-                contexto.tipoRegistro === tipo_registro.CUALITATIVO && item.promedioExacto
-                  ? new Prisma.Decimal(item.promedioExacto)
-                  : null,
-              valor_numerico:
-                contexto.tipoRegistro === tipo_registro.CUANTITATIVO && item.promedioExacto
-                  ? new Prisma.Decimal(item.promedioExacto)
-                  : null,
-              estado: this.estadoPersistido(item.estado),
-              fecha_modificacion: new Date(),
-            },
-          });
-        }
-        return {
-          ...resultado,
-          notasPersistidas: resultado.resultados.filter(
-            (item) => item.estado === 'CALIFICADO' || item.estado === 'EXONERADO_SIN_NOTA',
-          ).length,
-        };
+        const notasPersistidas = await this.persistirResultadosOficiales(tx, resultado);
+        return { ...resultado, notasPersistidas };
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
@@ -279,12 +267,117 @@ export class ConsolidacionNotasService {
     );
   }
 
+  private async estaFinalizada(
+    prisma: Cliente,
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+  ): Promise<boolean> {
+    const estado = await prisma.estado_asignacion_periodo.findUnique({
+      where: {
+        asignacion_curso_id_periodo_academico_id: {
+          asignacion_curso_id: asignacionCursoId,
+          periodo_academico_id: periodoAcademicoId,
+        },
+      },
+      select: { estado: true },
+    });
+    return estado?.estado === estado_asignacion_periodo_enum.FINALIZADO;
+  }
+
+  private async leerPersistidos(
+    prisma: Cliente,
+    contexto: ContextoConsolidacion,
+  ): Promise<ConsolidacionNotasRespuesta> {
+    const matriculas = await this.matriculasConfirmadas(prisma, contexto.seccionGradoAnioId);
+    const filas = await prisma.nota_competencia_periodo.findMany({
+      where: {
+        periodo_academico_id: contexto.periodoAcademicoId,
+        matricula_id: { in: matriculas.map((matricula) => matricula.id) },
+      },
+      include: { competencia: true, nivel_logro: true },
+    });
+    const exigibles = await this.competenciasExigibles.consultar(contexto.asignacionCursoId);
+    const porClave = new Map(
+      filas.map((fila) => [`${fila.matricula_id}:${fila.competencia_id}`, fila]),
+    );
+    const resultados: ResultadoConsolidacion[] = [];
+    for (const matricula of matriculas) {
+      for (const competencia of exigibles.competencias) {
+        const fila = porClave.get(`${matricula.id}:${competencia.id}`);
+        if (!fila) {
+          resultados.push({
+            matriculaId: matricula.id,
+            estudiante: matricula.estudiante,
+            competenciaId: competencia.id,
+            competencia: competencia.nombre,
+            estado: 'PENDIENTE',
+            entregablesAplicables: 0,
+            evidenciasCalificadas: 0,
+            evidenciasPendientes: 0,
+            exoneraciones: 0,
+            promedioExacto: null,
+            promedioMostrado: null,
+            nivelLogro: null,
+            completo: false,
+            faltantes: ['SIN_CONSOLIDAR'],
+            hojasPendientes: [],
+            hojasNoVerificables: [],
+          });
+          continue;
+        }
+        resultados.push({
+          matriculaId: fila.matricula_id,
+          estudiante: matricula.estudiante,
+          competenciaId: fila.competencia_id,
+          competencia: fila.competencia.nombre,
+          estado: this.estadoRespuesta(fila.estado),
+          entregablesAplicables: 0,
+          evidenciasCalificadas: 0,
+          evidenciasPendientes: 0,
+          exoneraciones: 0,
+          promedioExacto:
+            fila.valor_numerico?.toString() ?? fila.promedio_ordinal?.toString() ?? null,
+          promedioMostrado: fila.valor_numerico?.toFixed(2) ?? null,
+          nivelLogro: fila.nivel_logro
+            ? {
+                id: fila.nivel_logro_id!,
+                nombre: fila.nivel_logro.nombre,
+                valorOrdinal: fila.nivel_logro.valor_ordinal,
+              }
+            : null,
+          completo:
+            fila.estado === estado_resultado_competencia.CALIFICADO ||
+            fila.estado === estado_resultado_competencia.EXONERADO_SIN_NOTA,
+          faltantes: [],
+          hojasPendientes: [],
+          hojasNoVerificables: [],
+        });
+      }
+    }
+    return {
+      asignacionCursoId: contexto.asignacionCursoId,
+      periodoAcademicoId: contexto.periodoAcademicoId,
+      anioEscolarId: contexto.anioEscolarId,
+      anio: contexto.anio,
+      tipoRegistro: contexto.tipoRegistro,
+      periodoEstado: contexto.periodoEstado,
+      resultados,
+      notasPersistidas: filas.length,
+      completo:
+        exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
+        resultados.every((resultado) => resultado.completo),
+      observaciones: exigibles.observaciones,
+      origen: 'PERSISTIDO',
+    };
+  }
+
+  /** Contexto del docente titular: valida la cuenta y luego arma el contexto académico. */
   private async validarContexto(
     prisma: Cliente,
     asignacionCursoId: string,
     periodoAcademicoId: string,
     cuentaUsuarioId: string,
-  ) {
+  ): Promise<ContextoConsolidacion> {
     const cuenta = await prisma.cuenta_usuario.findUnique({
       where: { id: cuentaUsuarioId },
       select: { persona_id: true },
@@ -299,12 +392,26 @@ export class ConsolidacionNotasService {
     if (!docente) {
       throw new ForbiddenException('No existe un perfil docente activo para esta cuenta');
     }
+    const contexto = await this.construirContexto(prisma, asignacionCursoId, periodoAcademicoId);
+    if (contexto.docenteId !== docente.id) {
+      throw new ForbiddenException('El docente no es titular de la asignación de curso');
+    }
+    return contexto;
+  }
 
+  private async construirContexto(
+    prisma: Cliente,
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+  ) {
     const [asignacion, periodo] = await Promise.all([
       prisma.asignacion_curso.findUnique({
         where: { id: asignacionCursoId },
         select: {
           docente_id: true,
+          docente_componente: {
+            select: { componente_curricular: { select: { area_curricular_id: true } } },
+          },
           horario: {
             select: {
               seccion_grado_anio: {
@@ -316,7 +423,7 @@ export class ConsolidacionNotasService {
       }),
       prisma.periodo_academico.findUnique({
         where: { id: periodoAcademicoId },
-        select: { estado: true, anio_escolar_id: true },
+        select: { estado: true, anio_escolar_id: true, fecha_inicio: true, fecha_fin: true },
       }),
     ]);
     if (!asignacion) {
@@ -324,9 +431,6 @@ export class ConsolidacionNotasService {
     }
     if (!periodo) {
       throw new NotFoundException('Periodo académico no encontrado');
-    }
-    if (asignacion.docente_id !== docente.id) {
-      throw new ForbiddenException('El docente no es titular de la asignación de curso');
     }
     const anioEscolarId = asignacion.horario.seccion_grado_anio.anio_escolar_id;
     if (anioEscolarId !== periodo.anio_escolar_id) {
@@ -365,9 +469,13 @@ export class ConsolidacionNotasService {
       asignacionCursoId,
       periodoAcademicoId,
       anioEscolarId,
+      docenteId: asignacion.docente_id,
+      areaCurricularId: asignacion.docente_componente.componente_curricular.area_curricular_id,
       seccionGradoAnioId: asignacion.horario.seccion_grado_anio.id,
       anio: anio.anio,
       periodoEstado: periodo.estado,
+      periodoFechaInicio: periodo.fecha_inicio,
+      periodoFechaFin: periodo.fecha_fin,
       tipoRegistro: anio.configuracion_evaluacion.tipo_registro,
       equivalencias: anio.configuracion_evaluacion.equivalencia_nivel_logro.map((fila) => ({
         nivelLogroId: fila.nivel_logro_id,
@@ -379,29 +487,49 @@ export class ConsolidacionNotasService {
     };
   }
 
-  private async calcular(
+  private async matriculasConfirmadas(
     prisma: Cliente,
-    contexto: Awaited<ReturnType<ConsolidacionNotasService['validarContexto']>>,
-  ) {
-    const asignacion = await prisma.asignacion_curso.findUnique({
-      where: { id: contexto.asignacionCursoId },
+    seccionGradoAnioId: string,
+  ): Promise<MatriculaConfirmada[]> {
+    const filas = await prisma.matricula.findMany({
+      where: { seccion_grado_anio_id: seccionGradoAnioId, estado: 'CONFIRMADA' },
       select: {
-        horario: { select: { seccion_grado_anio_id: true } },
+        id: true,
+        estudiante: {
+          select: {
+            persona: { select: { nombres: true, apellido_paterno: true, apellido_materno: true } },
+          },
+        },
       },
     });
-    if (!asignacion) {
-      throw new NotFoundException('Asignación de curso no encontrada');
-    }
+    return filas
+      .map((fila) => {
+        const persona = fila.estudiante.persona;
+        const apellidos = [persona.apellido_paterno, persona.apellido_materno]
+          .filter(Boolean)
+          .join(' ');
+        return { id: fila.id, estudiante: `${apellidos}, ${persona.nombres}` };
+      })
+      .sort((a, b) => a.estudiante.localeCompare(b.estudiante));
+  }
 
+  /** Una evidencia cuenta solo si guarda el valor del régimen del año; nunca se inventa. */
+  private estaCalificada(evidencia: EvidenciaCalculable, tipoRegistro: tipo_registro): boolean {
+    return (
+      evidencia.estado === estado_evidencia.CALIFICADA &&
+      (tipoRegistro === tipo_registro.CUANTITATIVO
+        ? evidencia.nota_original !== null
+        : evidencia.nivel_logro !== null)
+    );
+  }
+
+  private async calcular(
+    prisma: Cliente,
+    contexto: ContextoConsolidacion,
+  ): Promise<ConsolidacionNotasRespuesta> {
     const exigibles = await this.competenciasExigibles.consultar(contexto.asignacionCursoId);
     const [matriculas, nodos] = await Promise.all([
-      prisma.matricula.findMany({
-        where: {
-          seccion_grado_anio_id: asignacion.horario.seccion_grado_anio_id,
-          estado: 'CONFIRMADA',
-        },
-        select: { id: true },
-      }),
+      this.matriculasConfirmadas(prisma, contexto.seccionGradoAnioId),
       prisma.entregable.findMany({
         where: {
           asignacion_curso_id: contexto.asignacionCursoId,
@@ -410,6 +538,8 @@ export class ConsolidacionNotasService {
         },
         select: {
           id: true,
+          titulo: true,
+          estado: true,
           entregable_padre_id: true,
           competencia_id: true,
           competencia: { select: { id: true, nombre: true } },
@@ -425,140 +555,141 @@ export class ConsolidacionNotasService {
             },
           },
         },
+        orderBy: { fecha_creacion: 'asc' },
       }),
     ]);
 
     const mapa = new Map(nodos.map((nodo) => [nodo.id, nodo as NodoEntregable]));
     const hojas = nodos.filter((nodo) => nodo.other_entregable.length === 0) as NodoEntregable[];
-    const competenciaDe = (nodo: NodoEntregable) => {
+    // Competencia propia o heredada del ancestro más cercano, e ids de los ancestros: una
+    // exoneración ENTREGABLE sobre un padre también cubre sus hojas.
+    const linaje = (nodo: NodoEntregable) => {
+      let competencia: { id: string; nombre: string } | null = null;
+      const ancestroIds: string[] = [];
+      const vistos = new Set<string>([nodo.id]);
       let actual: NodoEntregable | undefined = nodo;
-      const vistos = new Set<string>();
-      while (actual && !vistos.has(actual.id)) {
-        if (actual.competencia_id && actual.competencia) {
-          return actual.competencia;
+      while (actual) {
+        if (!competencia && actual.competencia_id && actual.competencia) {
+          competencia = actual.competencia;
         }
-        vistos.add(actual.id);
-        actual = actual.entregable_padre_id ? mapa.get(actual.entregable_padre_id) : undefined;
+        const padreId: string | null = actual.entregable_padre_id;
+        if (!padreId || vistos.has(padreId)) {
+          break;
+        }
+        vistos.add(padreId);
+        ancestroIds.push(padreId);
+        actual = mapa.get(padreId);
       }
-      return null;
+      return { competencia, ancestroIds };
     };
 
-    const porClave = new Map<
-      string,
-      {
-        matriculaId: string;
-        competenciaId: string;
-        competencia: string;
-        entregables: { id: string; evidencias: EvidenciaCalculable[] }[];
-      }
-    >();
-    const obligatorias = new Map(
-      exigibles.competencias.map((competencia) => [competencia.id, competencia]),
-    );
-    for (const matricula of matriculas)
-      for (const competencia of exigibles.competencias) {
-        porClave.set(`${matricula.id}:${competencia.id}`, {
-          matriculaId: matricula.id,
-          competenciaId: competencia.id,
-          competencia: competencia.nombre,
-          entregables: [],
-        });
-      }
-    for (const hoja of hojas) {
-      const competencia = competenciaDe(hoja);
-      if (!competencia || !obligatorias.has(competencia.id)) {
-        continue;
-      }
-      for (const matricula of matriculas) {
-        const clave = `${matricula.id}:${competencia.id}`;
-        const grupo = porClave.get(clave)!;
-        const evidencia = hoja.evidencia.filter((item) => item.matricula_id === matricula.id);
-        grupo.entregables.push({ id: hoja.id, evidencias: evidencia });
-        porClave.set(clave, grupo);
-      }
-    }
+    const obligatorias = new Set(exigibles.competencias.map((competencia) => competencia.id));
+    const hojasEvaluables = hojas.flatMap((hoja) => {
+      const { competencia, ancestroIds } = linaje(hoja);
+      return competencia && obligatorias.has(competencia.id)
+        ? [{ hoja, competenciaId: competencia.id, ancestroIds }]
+        : [];
+    });
+    const coberturas = await this.exoneraciones.verificarCoberturasPorLote(prisma, {
+      areaCurricularId: contexto.areaCurricularId,
+      fechaInicio: contexto.periodoFechaInicio,
+      fechaFin: contexto.periodoFechaFin,
+      matriculaIds: matriculas.map((matricula) => matricula.id),
+      hojas: hojasEvaluables.map((item) => ({
+        id: item.hoja.id,
+        competenciaId: item.competenciaId,
+        ancestroIds: item.ancestroIds,
+      })),
+    });
 
     const resultados: ResultadoConsolidacion[] = [];
-    for (const grupo of porClave.values()) {
-      const coberturas = await Promise.all(
-        grupo.entregables.map((entregable) =>
-          this.exoneraciones.verificarCoberturaExoneracion(
-            grupo.matriculaId,
-            entregable.id,
-            contexto.periodoAcademicoId,
-          ),
-        ),
-      );
-      const noVerificable = coberturas.some(
-        (cobertura) => cobertura.resultado === 'NO_VERIFICABLE',
-      );
-      const aplicables = grupo.entregables.filter(
-        (_, indice) => coberturas[indice].resultado !== 'APLICA',
-      );
-      const calificadas = aplicables
-        .flatMap((entregable) => entregable.evidencias)
-        .filter(
-          (item) =>
-            item.estado === estado_evidencia.CALIFICADA &&
-            (contexto.tipoRegistro === tipo_registro.CUANTITATIVO
-              ? item.nota_original !== null
-              : item.nivel_logro !== null),
+    for (const matricula of matriculas) {
+      for (const competencia of exigibles.competencias) {
+        const entregables = hojasEvaluables
+          .filter((item) => item.competenciaId === competencia.id)
+          .map(({ hoja }) => ({
+            hoja,
+            evidencias: hoja.evidencia.filter((item) => item.matricula_id === matricula.id),
+            cobertura: coberturas.get(claveCobertura(matricula.id, hoja.id)) ?? {
+              resultado: 'NO_APLICA' as const,
+              motivo: 'No existe una autorización vigente aplicable',
+            },
+          }));
+        const noVerificables = entregables.filter(
+          (item) => item.cobertura.resultado === 'NO_VERIFICABLE',
         );
-      const pendientes = aplicables.filter(
-        (entregable) =>
-          !entregable.evidencias.some((item) => item.estado === estado_evidencia.CALIFICADA),
-      ).length;
-      const faltantes = grupo.entregables.length === 0 ? ['SIN_HOJAS_EVALUABLES'] : [];
-      const estado: EstadoConsolidacion = noVerificable
-        ? 'NO_VERIFICABLE'
-        : aplicables.length === 0 && grupo.entregables.length > 0
-          ? 'EXONERADO_SIN_NOTA'
-          : pendientes > 0 || !grupo.entregables.length
-            ? 'PENDIENTE'
-            : 'CALIFICADO';
-      const calculo =
-        contexto.tipoRegistro === tipo_registro.CUANTITATIVO && estado === 'CALIFICADO'
-          ? consolidarPromedioNumerico(
-              calificadas.map((item) => item.nota_original!),
-              contexto.equivalencias,
-            )
-          : null;
-      const cualitativo =
-        contexto.tipoRegistro === tipo_registro.CUALITATIVO && estado === 'CALIFICADO'
-          ? consolidarPromedioCualitativo(
-              calificadas
-                .filter((item) => item.nivel_logro)
-                .map((item) => ({ id: item.nivel_logro_id!, nombre: item.nivel_logro!.nombre })),
-            )
-          : null;
-      resultados.push({
-        matriculaId: grupo.matriculaId,
-        competenciaId: grupo.competenciaId,
-        competencia: grupo.competencia,
-        estado,
-        entregablesAplicables: aplicables.length,
-        evidenciasCalificadas: calificadas.length,
-        evidenciasPendientes: pendientes,
-        exoneraciones: coberturas.filter((cobertura) => cobertura.resultado === 'APLICA').length,
-        promedioExacto:
-          calculo?.promedioExacto.toString() ?? cualitativo?.promedioExacto.toString() ?? null,
-        promedioMostrado: calculo?.promedioMostrado ?? null,
-        nivelLogro: calculo
-          ? {
-              id: calculo.equivalencia.nivelLogroId,
-              nombre: calculo.equivalencia.nombre,
-              valorOrdinal: calculo.equivalencia.valorOrdinal,
-            }
-          : cualitativo
+        const aplicables = entregables.filter((item) => item.cobertura.resultado !== 'APLICA');
+        const exigidas = aplicables.filter((item) => item.cobertura.resultado === 'NO_APLICA');
+        const calificadas = exigidas
+          .flatMap((item) => item.evidencias)
+          .filter((item) => this.estaCalificada(item, contexto.tipoRegistro));
+        const hojasPendientes = exigidas
+          .filter(
+            (item) =>
+              !item.evidencias.some((evidencia) =>
+                this.estaCalificada(evidencia, contexto.tipoRegistro),
+              ),
+          )
+          .map(({ hoja }) => ({ id: hoja.id, titulo: hoja.titulo, estado: hoja.estado }));
+        const faltantes = entregables.length === 0 ? ['SIN_HOJAS_EVALUABLES'] : [];
+        const estado: EstadoConsolidacion = noVerificables.length
+          ? 'NO_VERIFICABLE'
+          : aplicables.length === 0 && entregables.length > 0
+            ? 'EXONERADO_SIN_NOTA'
+            : hojasPendientes.length > 0 || !entregables.length
+              ? 'PENDIENTE'
+              : 'CALIFICADO';
+        const calculo =
+          contexto.tipoRegistro === tipo_registro.CUANTITATIVO && estado === 'CALIFICADO'
+            ? consolidarPromedioNumerico(
+                calificadas.map((item) => item.nota_original!),
+                contexto.equivalencias,
+              )
+            : null;
+        const cualitativo =
+          contexto.tipoRegistro === tipo_registro.CUALITATIVO && estado === 'CALIFICADO'
+            ? consolidarPromedioCualitativo(
+                calificadas
+                  .filter((item) => item.nivel_logro)
+                  .map((item) => ({ id: item.nivel_logro_id!, nombre: item.nivel_logro!.nombre })),
+              )
+            : null;
+        resultados.push({
+          matriculaId: matricula.id,
+          estudiante: matricula.estudiante,
+          competenciaId: competencia.id,
+          competencia: competencia.nombre,
+          estado,
+          entregablesAplicables: aplicables.length,
+          evidenciasCalificadas: calificadas.length,
+          evidenciasPendientes: hojasPendientes.length,
+          exoneraciones: entregables.length - aplicables.length,
+          promedioExacto:
+            calculo?.promedioExacto.toString() ?? cualitativo?.promedioExacto.toString() ?? null,
+          promedioMostrado: calculo?.promedioMostrado ?? null,
+          nivelLogro: calculo
             ? {
-                id: cualitativo.nivel.id,
-                nombre: cualitativo.nivel.nombre,
-                valorOrdinal: cualitativo.valorOrdinal,
+                id: calculo.equivalencia.nivelLogroId,
+                nombre: calculo.equivalencia.nombre,
+                valorOrdinal: calculo.equivalencia.valorOrdinal,
               }
-            : null,
-        completo: estado === 'CALIFICADO' || estado === 'EXONERADO_SIN_NOTA',
-        faltantes,
-      });
+            : cualitativo
+              ? {
+                  id: cualitativo.nivel.id,
+                  nombre: cualitativo.nivel.nombre,
+                  valorOrdinal: cualitativo.valorOrdinal,
+                }
+              : null,
+          completo: estado === 'CALIFICADO' || estado === 'EXONERADO_SIN_NOTA',
+          faltantes,
+          hojasPendientes,
+          hojasNoVerificables: noVerificables.map(({ hoja, cobertura }) => ({
+            id: hoja.id,
+            titulo: hoja.titulo,
+            motivo: cobertura.motivo,
+          })),
+        });
+      }
     }
     return {
       asignacionCursoId: contexto.asignacionCursoId,
@@ -580,6 +711,7 @@ export class ConsolidacionNotasService {
             ? ['Hay competencias exigibles sin hojas evaluables']
             : []),
       ],
+      origen: 'CALCULADO',
     };
   }
 

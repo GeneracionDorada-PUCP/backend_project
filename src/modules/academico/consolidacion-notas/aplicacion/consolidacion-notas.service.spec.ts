@@ -12,6 +12,8 @@ const MATRICULA = '44444444-4444-4444-8444-444444444444';
 function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
   const padre = {
     id: 'padre',
+    titulo: 'Unidad 1',
+    estado: 'HABILITADO',
     entregable_padre_id: null,
     competencia_id: 'competencia',
     competencia: { id: 'competencia', nombre: 'Matemática' },
@@ -20,6 +22,8 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
   };
   const hoja = {
     id: 'hoja',
+    titulo: 'Práctica 1',
+    estado: 'HABILITADO',
     entregable_padre_id: 'padre',
     competencia_id: null,
     competencia: null,
@@ -41,6 +45,7 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
     asignacion_curso: {
       findUnique: vi.fn().mockResolvedValue({
         docente_id: 'docente',
+        docente_componente: { componente_curricular: { area_curricular_id: 'area' } },
         horario: {
           seccion_grado_anio_id: 'seccion',
           seccion_grado_anio: { anio_escolar_id: 'anio' },
@@ -48,7 +53,12 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
       }),
     },
     periodo_academico: {
-      findUnique: vi.fn().mockResolvedValue({ estado, anio_escolar_id: 'anio' }),
+      findUnique: vi.fn().mockResolvedValue({
+        estado,
+        anio_escolar_id: 'anio',
+        fecha_inicio: new Date('2026-03-01T00:00:00.000Z'),
+        fecha_fin: new Date('2026-05-31T00:00:00.000Z'),
+      }),
     },
     anio_escolar: {
       findUnique: vi.fn().mockResolvedValue({
@@ -72,7 +82,16 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
         },
       }),
     },
-    matricula: { findMany: vi.fn().mockResolvedValue([{ id: MATRICULA }]) },
+    matricula: {
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: MATRICULA,
+          estudiante: {
+            persona: { nombres: 'Ana', apellido_paterno: 'Pérez', apellido_materno: 'Soto' },
+          },
+        },
+      ]),
+    },
     entregable: { findMany: vi.fn().mockResolvedValue([padre, hoja]) },
     estado_asignacion_periodo: { findUnique: vi.fn().mockResolvedValue(null) },
     nota_competencia_periodo: {
@@ -86,16 +105,29 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
     $transaction: vi.fn(async (callback: (tx: typeof base) => Promise<unknown>) => callback(base)),
   };
   const competencias = {
-    consultar: vi
-      .fn()
-      .mockResolvedValue({
-        estadoConfiguracion: 'CONFIGURADA',
-        competencias: [{ id: 'competencia', nombre: 'Matemática' }],
-        observaciones: [],
-      }),
+    consultar: vi.fn().mockResolvedValue({
+      estadoConfiguracion: 'CONFIGURADA',
+      competencias: [{ id: 'competencia', nombre: 'Matemática' }],
+      observaciones: [],
+    }),
+  };
+  // Cobertura por lote de PV-05: por defecto, ninguna exoneración aplica.
+  let cobertura: { resultado: string; motivo: string } = {
+    resultado: 'NO_APLICA',
+    motivo: 'No existe una autorización vigente aplicable',
   };
   const exoneraciones = {
-    verificarCoberturaExoneracion: vi.fn().mockResolvedValue({ resultado: 'NO_APLICA' }),
+    verificarCoberturasPorLote: vi.fn(
+      async (_cliente: unknown, consulta: { matriculaIds: string[]; hojas: { id: string }[] }) =>
+        new Map(
+          consulta.matriculaIds.flatMap((matricula) =>
+            consulta.hojas.map((item) => [`${matricula}:${item.id}`, cobertura] as const),
+          ),
+        ),
+    ),
+  };
+  const fijarCobertura = (resultado: string, motivo = 'motivo PV-05') => {
+    cobertura = { resultado, motivo };
   };
   return {
     servicio: new ConsolidacionNotasService(
@@ -107,6 +139,7 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
     base,
     competencias,
     exoneraciones,
+    fijarCobertura,
   };
 }
 
@@ -174,8 +207,8 @@ describe('ConsolidacionNotasService', () => {
   });
 
   it('excluye una evidencia con exoneración autorizada y guarda SIN_NOTA si todas aplican', async () => {
-    const { servicio, base, exoneraciones } = crearServicio();
-    exoneraciones.verificarCoberturaExoneracion.mockResolvedValue({ resultado: 'APLICA' });
+    const { servicio, base, fijarCobertura } = crearServicio();
+    fijarCobertura('APLICA');
     const respuesta = await servicio.guardar(ASIGNACION, PERIODO, CUENTA);
     expect(respuesta.resultados[0].estado).toBe('EXONERADO_SIN_NOTA');
     expect(base.nota_competencia_periodo.upsert).toHaveBeenCalledWith(
@@ -184,11 +217,18 @@ describe('ConsolidacionNotasService', () => {
   });
 
   it('no consolida definitivamente una evidencia con exoneración no verificable', async () => {
-    const { servicio, exoneraciones } = crearServicio();
-    exoneraciones.verificarCoberturaExoneracion.mockResolvedValue({ resultado: 'NO_VERIFICABLE' });
+    const { servicio, fijarCobertura } = crearServicio();
+    fijarCobertura('NO_VERIFICABLE', 'La autorización es parcial y falta fecha de evaluación');
     const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
     expect(respuesta.resultados[0].estado).toBe('NO_VERIFICABLE');
     expect(respuesta.resultados[0].nivelLogro).toBeNull();
+    expect(respuesta.resultados[0].hojasNoVerificables).toEqual([
+      {
+        id: 'hoja',
+        titulo: 'Práctica 1',
+        motivo: 'La autorización es parcial y falta fecha de evaluación',
+      },
+    ]);
   });
 
   it('mantiene resultados independientes para los cuatro bimestres', async () => {
@@ -207,5 +247,118 @@ describe('ConsolidacionNotasService', () => {
           llamada[0].where.matricula_id_competencia_id_periodo_academico_id.periodo_academico_id,
       ),
     ).toEqual(periodos);
+  });
+
+  it('consulta la cobertura por lote con la competencia heredada y los ancestros de la hoja', async () => {
+    const { servicio, exoneraciones } = crearServicio();
+    await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+    expect(exoneraciones.verificarCoberturasPorLote).toHaveBeenCalledOnce();
+    expect(exoneraciones.verificarCoberturasPorLote.mock.calls[0][1]).toMatchObject({
+      areaCurricularId: 'area',
+      matriculaIds: [MATRICULA],
+      hojas: [{ id: 'hoja', competenciaId: 'competencia', ancestroIds: ['padre'] }],
+    });
+  });
+
+  it('identifica estudiante y hoja pendiente sin inventar una nota', async () => {
+    const { servicio, base } = crearServicio();
+    base.entregable.findMany.mockResolvedValue([
+      {
+        id: 'hoja',
+        titulo: 'Práctica 1',
+        estado: 'BORRADOR',
+        entregable_padre_id: null,
+        competencia_id: 'competencia',
+        competencia: { id: 'competencia', nombre: 'Matemática' },
+        other_entregable: [],
+        // CALIFICADA sin nota no cuenta como calificada.
+        evidencia: [
+          {
+            id: 'evidencia',
+            matricula_id: MATRICULA,
+            estado: estado_evidencia.CALIFICADA,
+            nota_original: null,
+            nivel_logro_id: null,
+            nivel_logro: null,
+          },
+        ],
+      },
+    ]);
+    const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+    expect(respuesta.resultados[0]).toMatchObject({
+      estudiante: 'Pérez Soto, Ana',
+      estado: 'PENDIENTE',
+      promedioExacto: null,
+      nivelLogro: null,
+      hojasPendientes: [{ id: 'hoja', titulo: 'Práctica 1', estado: 'BORRADOR' }],
+    });
+  });
+
+  describe('contrato oficial para A4 y A5', () => {
+    it('calcula sin validar la cuenta cuando la asignación está EN_PROCESO', async () => {
+      const { servicio, base } = crearServicio();
+      const respuesta = await servicio.consultarResultadosOficiales(
+        base as never,
+        ASIGNACION,
+        PERIODO,
+      );
+      expect(base.cuenta_usuario.findUnique).not.toHaveBeenCalled();
+      expect(respuesta.origen).toBe('CALCULADO');
+      expect(respuesta.resultados[0]).toMatchObject({
+        estado: 'CALIFICADO',
+        estudiante: 'Pérez Soto, Ana',
+      });
+    });
+
+    it('lee lo persistido cuando la asignación está FINALIZADA', async () => {
+      const { servicio, base } = crearServicio();
+      base.estado_asignacion_periodo.findUnique.mockResolvedValue({ estado: 'FINALIZADO' });
+      base.nota_competencia_periodo.findMany.mockResolvedValue([
+        {
+          matricula_id: MATRICULA,
+          competencia_id: 'competencia',
+          estado: 'EXONERADO_SIN_NOTA',
+          valor_numerico: null,
+          promedio_ordinal: null,
+          nivel_logro_id: null,
+          nivel_logro: null,
+          competencia: { nombre: 'Matemática' },
+        },
+      ]);
+      const respuesta = await servicio.consultarResultadosOficiales(
+        base as never,
+        ASIGNACION,
+        PERIODO,
+      );
+      expect(respuesta.origen).toBe('PERSISTIDO');
+      expect(respuesta.resultados[0]).toMatchObject({
+        estado: 'EXONERADO_SIN_NOTA',
+        promedioExacto: null,
+      });
+      expect(base.entregable.findMany).not.toHaveBeenCalled();
+    });
+
+    it('persiste exactamente lo calculado y rechaza persistir una lectura ya oficial', async () => {
+      const { servicio, base } = crearServicio();
+      const calculado = await servicio.consultarResultadosOficiales(
+        base as never,
+        ASIGNACION,
+        PERIODO,
+      );
+      await expect(servicio.persistirResultadosOficiales(base as never, calculado)).resolves.toBe(
+        1,
+      );
+      expect(base.nota_competencia_periodo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ estado: 'CALIFICADO', nivel_logro_id: 'nivel-a' }),
+        }),
+      );
+      await expect(
+        servicio.persistirResultadosOficiales(base as never, {
+          ...calculado,
+          origen: 'PERSISTIDO',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
   });
 });

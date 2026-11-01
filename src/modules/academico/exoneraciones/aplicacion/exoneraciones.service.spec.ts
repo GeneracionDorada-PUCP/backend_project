@@ -98,6 +98,31 @@ describe('ExoneracionesService.verificarCoberturaExoneracion', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('busca por la competencia heredada y por los entregables ancestros de la hoja', async () => {
+    const prisma = prismaParaCobertura([]);
+    prisma.entregable.findUnique
+      .mockResolvedValueOnce({
+        competencia_id: null,
+        entregable_padre_id: 'padre',
+        periodo_academico_id: IDS.periodo,
+        periodo_academico: periodo,
+        asignacion_curso: {
+          horario: { seccion_grado_anio_id: 'seccion-1' },
+          docente_componente: { componente_curricular: { area_curricular_id: IDS.area } },
+        },
+      })
+      .mockResolvedValueOnce({ competencia_id: 'competencia-padre', entregable_padre_id: null });
+    const service = new ExoneracionesService(prisma as never);
+
+    await service.verificarCoberturaExoneracion(IDS.matricula, IDS.entregable, IDS.periodo);
+
+    expect(prisma.exoneracion.findMany.mock.calls[0][0].where.OR).toEqual([
+      { alcance: alcance_exoneracion.AREA },
+      { alcance: alcance_exoneracion.ENTREGABLE, entregable_id: { in: [IDS.entregable, 'padre'] } },
+      { alcance: alcance_exoneracion.COMPETENCIA, competencia_id: 'competencia-padre' },
+    ]);
+  });
+
   it('devuelve NO_APLICA cuando no existe autorización del área', async () => {
     const prisma = prismaParaCobertura([]);
     const service = new ExoneracionesService(prisma as never);
