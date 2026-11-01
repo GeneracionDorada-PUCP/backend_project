@@ -1,12 +1,31 @@
 import {
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, estado_asignacion_periodo_enum, estado_periodo } from '@prisma/client';
+import {
+  Prisma,
+  estado_asignacion_periodo_enum,
+  estado_periodo,
+  type tipo_registro,
+} from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { bloquearAsignacionPeriodo } from './bloqueo-asignacion-periodo.js';
+import {
+  PROVEEDOR_COMPETENCIAS_EXIGIBLES,
+  PROVEEDOR_RESULTADOS_COMPETENCIA,
+  VALIDADOR_COBERTURA_HOJAS,
+  type ProveedorCompetenciasExigibles,
+  type ProveedorResultadosCompetencia,
+  type ValidadorCoberturaHojas,
+} from '../dominio/puertos-finalizacion.js';
+import {
+  CODIGO_FINALIZACION_BLOQUEADA,
+  evaluarFinalizacion,
+  type ResultadoValidacionFinalizacion,
+} from '../dominio/validacion-finalizacion.js';
 
 export interface EstadoAsignacionPeriodoRespuesta {
   asignacionCursoId: string;
@@ -15,13 +34,44 @@ export interface EstadoAsignacionPeriodoRespuesta {
   estado: estado_asignacion_periodo_enum;
   finalizadoPorId: string | null;
   fechaFinalizacion: Date | null;
+  periodoEstado: estado_periodo;
+}
+
+/** Estado actual y, si aún está EN_PROCESO, lo que falta para poder finalizar. */
+export interface VerificacionFinalizacionRespuesta extends EstadoAsignacionPeriodoRespuesta {
+  validacion: ResultadoValidacionFinalizacion | null;
 }
 
 type ClientePrisma = Prisma.TransactionClient;
 
+/** Cuántos motivos se incluyen en el texto del error; el detalle completo va en `detalle`. */
+const MOTIVOS_EN_MENSAJE = 3;
+
+/**
+ * Finalización de una asignación de curso en un periodo académico (PV-02, AC-H25 / RC-CIE-01).
+ *
+ * Conserva las reglas de PV-02 (docente titular, periodo ABIERTO, mismo año escolar,
+ * idempotencia y bloqueo transaccional) y agrega la validación académica completa antes de
+ * pasar a FINALIZADO: configuración curricular (PV-04), cobertura de hojas por competencia (A2)
+ * y notas resueltas por estudiante, considerando las exoneraciones válidas (A3 + PV-05).
+ * Las comprobaciones y el cambio de estado ocurren dentro de la misma transacción, después de
+ * tomar el bloqueo de la asignación y el periodo, para que ninguna nota ni entregable cambie
+ * entre la validación y el registro de FINALIZADO.
+ *
+ * @author Equipo Académico; validación de finalización: Sergio Ingunza (A4)
+ * @since 2026-10-29
+ */
 @Injectable()
 export class FinalizacionAsignacionPeriodoService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(PROVEEDOR_COMPETENCIAS_EXIGIBLES)
+    private readonly proveedorCompetencias: ProveedorCompetenciasExigibles,
+    @Inject(VALIDADOR_COBERTURA_HOJAS)
+    private readonly validadorCobertura: ValidadorCoberturaHojas,
+    @Inject(PROVEEDOR_RESULTADOS_COMPETENCIA)
+    private readonly proveedorResultados: ProveedorResultadosCompetencia,
+  ) {}
 
   async consultar(
     asignacionCursoId: string,
@@ -34,18 +84,46 @@ export class FinalizacionAsignacionPeriodoService {
       periodoAcademicoId,
       cuentaUsuarioId,
     );
-    const estado = await this.prisma.estado_asignacion_periodo.findUnique({
-      where: {
-        asignacion_curso_id_periodo_academico_id: {
-          asignacion_curso_id: asignacionCursoId,
-          periodo_academico_id: periodoAcademicoId,
-        },
-      },
-    });
-
-    return this.respuesta(contexto.anioEscolarId, asignacionCursoId, periodoAcademicoId, estado);
+    const estado = await this.buscarEstado(this.prisma, asignacionCursoId, periodoAcademicoId);
+    return this.respuesta(contexto, asignacionCursoId, periodoAcademicoId, estado);
   }
 
+  /**
+   * Validación previa de solo lectura: indica si el docente puede finalizar y, si no, por qué.
+   * No toma bloqueos; la decisión definitiva se repite dentro de `finalizar`.
+   *
+   * @returns el estado de la asignación y la validación (null si ya está FINALIZADA)
+   */
+  async verificar(
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+    cuentaUsuarioId: string,
+  ): Promise<VerificacionFinalizacionRespuesta> {
+    const contexto = await this.validarContexto(
+      this.prisma,
+      asignacionCursoId,
+      periodoAcademicoId,
+      cuentaUsuarioId,
+    );
+    const estado = await this.buscarEstado(this.prisma, asignacionCursoId, periodoAcademicoId);
+    const respuesta = this.respuesta(contexto, asignacionCursoId, periodoAcademicoId, estado);
+    if (respuesta.estado === estado_asignacion_periodo_enum.FINALIZADO) {
+      return { ...respuesta, validacion: null };
+    }
+    const validacion = await this.validar(
+      this.prisma,
+      asignacionCursoId,
+      periodoAcademicoId,
+      contexto.tipoRegistro,
+    );
+    return { ...respuesta, validacion };
+  }
+
+  /**
+   * Finaliza la asignación en el periodo si cumple todas las condiciones académicas.
+   *
+   * @throws ConflictException con `codigo` FINALIZACION_BLOQUEADA y `detalle` con los motivos
+   */
   async finalizar(
     asignacionCursoId: string,
     periodoAcademicoId: string,
@@ -54,7 +132,8 @@ export class FinalizacionAsignacionPeriodoService {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
-          // Serializa las solicitudes que compiten por la misma asignación y periodo.
+          // Serializa las solicitudes que compiten por la misma asignación y periodo, y las
+          // escrituras de notas y entregables, que toman el mismo bloqueo.
           // La clave primaria compuesta protege además la inserción concurrente.
           await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
           await bloquearAsignacionPeriodo(tx, asignacionCursoId, periodoAcademicoId, 'UPDATE');
@@ -65,23 +144,11 @@ export class FinalizacionAsignacionPeriodoService {
             periodoAcademicoId,
             cuentaUsuarioId,
           );
-          const existente = await tx.estado_asignacion_periodo.findUnique({
-            where: {
-              asignacion_curso_id_periodo_academico_id: {
-                asignacion_curso_id: asignacionCursoId,
-                periodo_academico_id: periodoAcademicoId,
-              },
-            },
-          });
+          const existente = await this.buscarEstado(tx, asignacionCursoId, periodoAcademicoId);
 
           // Una repetición de la misma solicitud no cambia el actor ni la fecha original.
           if (existente?.estado === estado_asignacion_periodo_enum.FINALIZADO) {
-            return this.respuesta(
-              contexto.anioEscolarId,
-              asignacionCursoId,
-              periodoAcademicoId,
-              existente,
-            );
+            return this.respuesta(contexto, asignacionCursoId, periodoAcademicoId, existente);
           }
           if (contexto.periodo.estado !== estado_periodo.ABIERTO) {
             throw new ConflictException(
@@ -89,37 +156,28 @@ export class FinalizacionAsignacionPeriodoService {
             );
           }
 
-          const ahora = new Date();
-          const registro = existente
-            ? await tx.estado_asignacion_periodo.update({
-                where: {
-                  asignacion_curso_id_periodo_academico_id: {
-                    asignacion_curso_id: asignacionCursoId,
-                    periodo_academico_id: periodoAcademicoId,
-                  },
-                },
-                data: {
-                  estado: estado_asignacion_periodo_enum.FINALIZADO,
-                  finalizado_por_id: cuentaUsuarioId,
-                  fecha_finalizacion: ahora,
-                },
-              })
-            : await tx.estado_asignacion_periodo.create({
-                data: {
-                  asignacion_curso_id: asignacionCursoId,
-                  periodo_academico_id: periodoAcademicoId,
-                  estado: estado_asignacion_periodo_enum.FINALIZADO,
-                  finalizado_por_id: cuentaUsuarioId,
-                  fecha_finalizacion: ahora,
-                },
-              });
-
-          return this.respuesta(
-            contexto.anioEscolarId,
+          const validacion = await this.validar(
+            tx,
             asignacionCursoId,
             periodoAcademicoId,
-            registro,
+            contexto.tipoRegistro,
           );
+          if (!validacion.puedeFinalizar) {
+            throw new ConflictException({
+              message: this.mensajeBloqueo(validacion),
+              codigo: CODIGO_FINALIZACION_BLOQUEADA,
+              detalle: validacion,
+            });
+          }
+
+          const registro = await this.registrarFinalizado(
+            tx,
+            asignacionCursoId,
+            periodoAcademicoId,
+            cuentaUsuarioId,
+            existente !== null,
+          );
+          return this.respuesta(contexto, asignacionCursoId, periodoAcademicoId, registro);
         },
         {
           isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
@@ -141,6 +199,102 @@ export class FinalizacionAsignacionPeriodoService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Reúne lo que informan A1 (PV-04), A2 y A3 + PV-05 y decide con las reglas de dominio.
+   * NO_EVALUABLE no exige hojas ni notas; INCOMPLETA bloquea sin revisar notas.
+   */
+  private async validar(
+    cliente: ClientePrisma,
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+    tipoRegistro: tipo_registro | null,
+  ): Promise<ResultadoValidacionFinalizacion> {
+    const configuracion = await this.proveedorCompetencias.consultar(asignacionCursoId);
+    if (configuracion.estadoConfiguracion !== 'CONFIGURADA') {
+      return evaluarFinalizacion(configuracion, null, []);
+    }
+    if (!tipoRegistro) {
+      return evaluarFinalizacion(
+        {
+          ...configuracion,
+          estadoConfiguracion: 'INCOMPLETA',
+          observaciones: ['El año escolar no tiene configurado su régimen de evaluación'],
+        },
+        null,
+        [],
+      );
+    }
+
+    const cobertura = await this.validadorCobertura.validarCobertura(
+      cliente,
+      asignacionCursoId,
+      periodoAcademicoId,
+      configuracion.competencias,
+    );
+    const resultados = await this.proveedorResultados.consultarResultados(
+      cliente,
+      { asignacionCursoId, periodoAcademicoId, tipoRegistro },
+      cobertura.hojas,
+    );
+    return evaluarFinalizacion(configuracion, cobertura, resultados);
+  }
+
+  private mensajeBloqueo(validacion: ResultadoValidacionFinalizacion): string {
+    const primeros = validacion.motivos
+      .slice(0, MOTIVOS_EN_MENSAJE)
+      .map((motivo) => motivo.mensaje);
+    const restantes = validacion.motivos.length - primeros.length;
+    const extra = restantes > 0 ? ` Hay ${restantes} motivo(s) más.` : '';
+    return `No se puede finalizar el curso todavía. ${primeros.join(' ')}${extra}`;
+  }
+
+  private async registrarFinalizado(
+    tx: ClientePrisma,
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+    cuentaUsuarioId: string,
+    existeRegistro: boolean,
+  ) {
+    const datos = {
+      estado: estado_asignacion_periodo_enum.FINALIZADO,
+      finalizado_por_id: cuentaUsuarioId,
+      fecha_finalizacion: new Date(),
+    };
+    if (existeRegistro) {
+      return tx.estado_asignacion_periodo.update({
+        where: {
+          asignacion_curso_id_periodo_academico_id: {
+            asignacion_curso_id: asignacionCursoId,
+            periodo_academico_id: periodoAcademicoId,
+          },
+        },
+        data: datos,
+      });
+    }
+    return tx.estado_asignacion_periodo.create({
+      data: {
+        asignacion_curso_id: asignacionCursoId,
+        periodo_academico_id: periodoAcademicoId,
+        ...datos,
+      },
+    });
+  }
+
+  private buscarEstado(
+    prisma: ClientePrisma | PrismaService,
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+  ) {
+    return prisma.estado_asignacion_periodo.findUnique({
+      where: {
+        asignacion_curso_id_periodo_academico_id: {
+          asignacion_curso_id: asignacionCursoId,
+          periodo_academico_id: periodoAcademicoId,
+        },
+      },
+    });
   }
 
   private async validarContexto(
@@ -170,7 +324,14 @@ export class FinalizacionAsignacionPeriodoService {
         docente_id: true,
         horario: {
           select: {
-            seccion_grado_anio: { select: { anio_escolar_id: true } },
+            seccion_grado_anio: {
+              select: {
+                anio_escolar_id: true,
+                anio_escolar: {
+                  select: { configuracion_evaluacion: { select: { tipo_registro: true } } },
+                },
+              },
+            },
           },
         },
       },
@@ -189,18 +350,22 @@ export class FinalizacionAsignacionPeriodoService {
     if (!periodo) {
       throw new NotFoundException('Periodo académico no encontrado');
     }
-    const anioEscolarId = asignacion.horario.seccion_grado_anio.anio_escolar_id;
-    if (anioEscolarId !== periodo.anio_escolar_id) {
+    const seccion = asignacion.horario.seccion_grado_anio;
+    if (seccion.anio_escolar_id !== periodo.anio_escolar_id) {
       throw new ConflictException(
         'La asignación de curso y el periodo académico pertenecen a años escolares distintos',
       );
     }
 
-    return { anioEscolarId, periodo };
+    return {
+      anioEscolarId: seccion.anio_escolar_id,
+      periodo,
+      tipoRegistro: seccion.anio_escolar.configuracion_evaluacion?.tipo_registro ?? null,
+    };
   }
 
   private respuesta(
-    anioEscolarId: string,
+    contexto: { anioEscolarId: string; periodo: { estado: estado_periodo } },
     asignacionCursoId: string,
     periodoAcademicoId: string,
     estado: {
@@ -212,10 +377,11 @@ export class FinalizacionAsignacionPeriodoService {
     return {
       asignacionCursoId,
       periodoAcademicoId,
-      anioEscolarId,
+      anioEscolarId: contexto.anioEscolarId,
       estado: estado?.estado ?? estado_asignacion_periodo_enum.EN_PROCESO,
       finalizadoPorId: estado?.finalizado_por_id ?? null,
       fechaFinalizacion: estado?.fecha_finalizacion ?? null,
+      periodoEstado: contexto.periodo.estado,
     };
   }
 }

@@ -9,6 +9,7 @@ import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import {
   FinalizacionAsignacionPeriodoService,
   type EstadoAsignacionPeriodoRespuesta,
+  type VerificacionFinalizacionRespuesta,
 } from '../aplicacion/finalizacion-asignacion-periodo.service.js';
 
 @ApiTags('finalizacion-asignacion-periodo')
@@ -29,6 +30,18 @@ export class FinalizacionAsignacionPeriodoController {
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<EstadoAsignacionPeriodoRespuesta> {
     return this.service.consultar(asignacionCursoId, periodoAcademicoId, usuario.id);
+  }
+
+  @Get(':asignacionCursoId/periodos/:periodoAcademicoId/validacion-finalizacion')
+  @ApiOperation({ summary: 'Verificar si una asignación puede finalizarse y qué falta' })
+  @ApiParam({ name: 'asignacionCursoId', description: 'ID de la asignación de curso' })
+  @ApiParam({ name: 'periodoAcademicoId', description: 'ID del periodo académico' })
+  verificar(
+    @Param('asignacionCursoId', ParseUUIDPipe) asignacionCursoId: string,
+    @Param('periodoAcademicoId', ParseUUIDPipe) periodoAcademicoId: string,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ): Promise<VerificacionFinalizacionRespuesta> {
+    return this.service.verificar(asignacionCursoId, periodoAcademicoId, usuario.id);
   }
 
   @Post(':asignacionCursoId/periodos/:periodoAcademicoId/finalizar')

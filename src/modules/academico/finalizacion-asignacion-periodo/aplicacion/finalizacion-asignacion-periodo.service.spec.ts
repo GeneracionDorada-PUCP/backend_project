@@ -1,41 +1,105 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
-import { estado_asignacion_periodo_enum, estado_periodo } from '@prisma/client';
+import {
+  Prisma,
+  estado_asignacion_periodo_enum,
+  estado_periodo,
+  tipo_registro,
+} from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { FinalizacionAsignacionPeriodoService } from './finalizacion-asignacion-periodo.service.js';
+import { BLOQUEO_ASIGNACION_PERIODO } from './bloqueo-asignacion-periodo.js';
+import { BLOQUEO_ENTREGABLES } from '../../entregables/aplicacion/transaccion-entregables.js';
+import type {
+  CoberturaHojas,
+  ConsultaCompetenciasExigibles,
+  ProveedorCompetenciasExigibles,
+  ProveedorResultadosCompetencia,
+  ResultadoEstudianteCompetencia,
+  ValidadorCoberturaHojas,
+} from '../dominio/puertos-finalizacion.js';
+import {
+  CODIGO_FINALIZACION_BLOQUEADA,
+  CodigoBloqueoFinalizacion,
+  type ResultadoValidacionFinalizacion,
+} from '../dominio/validacion-finalizacion.js';
 
 const CUENTA_ID = '11111111-1111-4111-8111-111111111111';
+const OTRA_CUENTA_ID = '44444444-4444-4444-8444-444444444444';
 const PERSONA_ID = '22222222-2222-4222-8222-222222222222';
 const DOCENTE_ID = '33333333-3333-4333-8333-333333333333';
 const ASIGNACION_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const PERIODO_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const ANIO_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
-interface MockOptions {
+const COMPETENCIA = { id: 'c1', nombre: 'Resuelve problemas de cantidad' };
+const HOJA = {
+  id: 'e1',
+  titulo: 'Práctica 1',
+  estado: 'HABILITADO' as const,
+  competenciaId: COMPETENCIA.id,
+  competencia: COMPETENCIA.nombre,
+};
+
+type FilaEstado = {
+  estado: estado_asignacion_periodo_enum;
+  finalizado_por_id: string | null;
+  fecha_finalizacion: Date | null;
+} | null;
+
+interface Opciones {
   docenteId?: string;
   periodoEstado?: estado_periodo;
   periodoAnioId?: string;
-  estado?: {
-    estado: estado_asignacion_periodo_enum;
-    finalizado_por_id: string | null;
-    fecha_finalizacion: Date | null;
-  } | null;
+  tipoRegistro?: tipo_registro | null;
+  estado?: FilaEstado;
+  configuracion?: Partial<ConsultaCompetenciasExigibles>;
+  cobertura?: CoberturaHojas;
+  resultados?: ResultadoEstudianteCompetencia[];
 }
 
-function crearServicio(opciones: MockOptions = {}) {
-  const estado = opciones.estado === undefined ? null : opciones.estado;
+function resultado(
+  estado: ResultadoEstudianteCompetencia['estado'],
+  extra: Partial<ResultadoEstudianteCompetencia> = {},
+): ResultadoEstudianteCompetencia {
+  return {
+    matriculaId: 'm1',
+    estudiante: 'Pérez Soto, Ana',
+    competenciaId: COMPETENCIA.id,
+    competencia: COMPETENCIA.nombre,
+    estado,
+    hojasPendientes: [],
+    hojasNoVerificables: [],
+    ...extra,
+  };
+}
+
+/**
+ * Prisma en memoria: `$transaction` ejecuta las transacciones una detrás de otra, como lo hace
+ * el advisory lock real, y la fila de estado se comparte entre ellas.
+ */
+function crearServicio(opciones: Opciones = {}) {
+  let fila: FilaEstado = opciones.estado ?? null;
   const tx = {
     $executeRaw: vi.fn().mockResolvedValue(1),
-    cuenta_usuario: {
-      findUnique: vi.fn().mockResolvedValue({ persona_id: PERSONA_ID }),
-    },
+    cuenta_usuario: { findUnique: vi.fn().mockResolvedValue({ persona_id: PERSONA_ID }) },
     docente: {
       findFirst: vi.fn().mockResolvedValue({ id: opciones.docenteId ?? DOCENTE_ID }),
     },
     asignacion_curso: {
       findUnique: vi.fn().mockResolvedValue({
         docente_id: DOCENTE_ID,
-        horario: { seccion_grado_anio: { anio_escolar_id: ANIO_ID } },
+        horario: {
+          seccion_grado_anio: {
+            anio_escolar_id: ANIO_ID,
+            anio_escolar: {
+              configuracion_evaluacion:
+                opciones.tipoRegistro === null
+                  ? null
+                  : { tipo_registro: opciones.tipoRegistro ?? tipo_registro.CUANTITATIVO },
+            },
+          },
+        },
       }),
     },
     periodo_academico: {
@@ -45,104 +109,400 @@ function crearServicio(opciones: MockOptions = {}) {
       }),
     },
     estado_asignacion_periodo: {
-      findUnique: vi.fn().mockResolvedValue(estado),
-      create: vi.fn().mockImplementation(({ data }) => Promise.resolve(data)),
-      update: vi.fn().mockImplementation(({ data }) => Promise.resolve(data)),
+      findUnique: vi.fn().mockImplementation(() => Promise.resolve(fila)),
+      create: vi.fn().mockImplementation(({ data }) => {
+        fila = data;
+        return Promise.resolve(data);
+      }),
+      update: vi.fn().mockImplementation(({ data }) => {
+        fila = data;
+        return Promise.resolve(data);
+      }),
     },
   };
+  let cola: Promise<unknown> = Promise.resolve();
   const prisma = {
     ...tx,
-    $transaction: vi.fn().mockImplementation((callback) => callback(tx)),
+    $transaction: vi.fn().mockImplementation((callback: (cliente: typeof tx) => unknown) => {
+      const turno = cola.then(() => callback(tx));
+      cola = turno.catch(() => undefined);
+      return turno;
+    }),
   } as unknown as PrismaService;
-  return { service: new FinalizacionAsignacionPeriodoService(prisma), prisma, tx };
+
+  const proveedorCompetencias: ProveedorCompetenciasExigibles = {
+    consultar: vi.fn().mockResolvedValue({
+      estadoConfiguracion: 'CONFIGURADA',
+      esEvaluable: true,
+      competencias: [COMPETENCIA],
+      observaciones: [],
+      ...opciones.configuracion,
+    }),
+  };
+  const validadorCobertura: ValidadorCoberturaHojas = {
+    validarCobertura: vi
+      .fn()
+      .mockResolvedValue(opciones.cobertura ?? { hojas: [HOJA], competenciasSinHojas: [] }),
+  };
+  const proveedorResultados: ProveedorResultadosCompetencia = {
+    consultarResultados: vi
+      .fn()
+      .mockResolvedValue(opciones.resultados ?? [resultado('CALIFICADO')]),
+  };
+
+  const service = new FinalizacionAsignacionPeriodoService(
+    prisma,
+    proveedorCompetencias,
+    validadorCobertura,
+    proveedorResultados,
+  );
+  return { service, prisma, tx, proveedorCompetencias, validadorCobertura, proveedorResultados };
+}
+
+async function capturarBloqueo(
+  promesa: Promise<unknown>,
+): Promise<{ codigo: string; detalle: ResultadoValidacionFinalizacion; message: string }> {
+  const error = await promesa.catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(ConflictException);
+  return (error as ConflictException).getResponse() as {
+    codigo: string;
+    detalle: ResultadoValidacionFinalizacion;
+    message: string;
+  };
 }
 
 describe('FinalizacionAsignacionPeriodoService', () => {
-  it('interpreta una fila inexistente como EN_PROCESO', async () => {
-    const { service } = crearServicio();
+  describe('reglas de PV-02 que se conservan', () => {
+    it('interpreta una fila inexistente como EN_PROCESO', async () => {
+      const { service } = crearServicio();
 
-    await expect(service.consultar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).resolves.toMatchObject({
-      estado: estado_asignacion_periodo_enum.EN_PROCESO,
-      finalizadoPorId: null,
-      fechaFinalizacion: null,
-      anioEscolarId: ANIO_ID,
+      const respuesta = await service.consultar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.EN_PROCESO);
+      expect(respuesta.finalizadoPorId).toBeNull();
+    });
+
+    it('crea la finalización del periodo seleccionado tomando el bloqueo exclusivo', async () => {
+      const { service, tx } = crearServicio();
+
+      const respuesta = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
+      expect(respuesta.finalizadoPorId).toBe(CUENTA_ID);
+      expect(tx.estado_asignacion_periodo.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          asignacion_curso_id: ASIGNACION_ID,
+          periodo_academico_id: PERIODO_ID,
+          estado: estado_asignacion_periodo_enum.FINALIZADO,
+        }),
+      });
+      const sentencias = tx.$executeRaw.mock.calls.map((llamada) => String(llamada[0]));
+      expect(sentencias.some((s) => s.includes('pg_advisory_xact_lock'))).toBe(true);
+      expect(sentencias.some((s) => s.includes('FOR UPDATE'))).toBe(true);
+    });
+
+    it('actualiza una fila EN_PROCESO existente en lugar de crear otra', async () => {
+      const { service, tx } = crearServicio({
+        estado: {
+          estado: estado_asignacion_periodo_enum.EN_PROCESO,
+          finalizado_por_id: null,
+          fecha_finalizacion: null,
+        },
+      });
+
+      await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(tx.estado_asignacion_periodo.update).toHaveBeenCalledOnce();
+      expect(tx.estado_asignacion_periodo.create).not.toHaveBeenCalled();
+    });
+
+    it('es idempotente y no vuelve a validar una asignación ya FINALIZADA', async () => {
+      const fecha = new Date('2026-10-01T10:00:00Z');
+      const { service, tx, proveedorCompetencias } = crearServicio({
+        estado: {
+          estado: estado_asignacion_periodo_enum.FINALIZADO,
+          finalizado_por_id: OTRA_CUENTA_ID,
+          fecha_finalizacion: fecha,
+        },
+      });
+
+      const respuesta = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.finalizadoPorId).toBe(OTRA_CUENTA_ID);
+      expect(respuesta.fechaFinalizacion).toBe(fecha);
+      expect(proveedorCompetencias.consultar).not.toHaveBeenCalled();
+      expect(tx.estado_asignacion_periodo.update).not.toHaveBeenCalled();
+    });
+
+    it('rechaza finalizar cuando el periodo no está ABIERTO', async () => {
+      const { service } = crearServicio({ periodoEstado: estado_periodo.CERRADO });
+
+      await expect(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toThrow(
+        'periodo académico está ABIERTO',
+      );
+    });
+
+    it('rechaza a un docente que no es titular de la asignación', async () => {
+      const { service } = crearServicio({ docenteId: 'otro-docente' });
+
+      await expect(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
+
+    it('rechaza combinar una asignación y un periodo de años distintos', async () => {
+      const { service } = crearServicio({ periodoAnioId: 'otro-anio' });
+
+      await expect(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toThrow(
+        'años escolares distintos',
+      );
     });
   });
 
-  it('crea la finalización solo para el periodo seleccionado y toma bloqueos de concurrencia', async () => {
-    const { service, tx } = crearServicio();
+  describe('validación académica antes de finalizar (A4)', () => {
+    it('no finaliza si una competencia exigible no tiene hojas en el bimestre', async () => {
+      const { service, tx, proveedorResultados } = crearServicio({
+        configuracion: {
+          competencias: [COMPETENCIA, { id: 'c2', nombre: 'Gestiona datos' }],
+        },
+        cobertura: {
+          hojas: [HOJA],
+          competenciasSinHojas: [{ id: 'c2', nombre: 'Gestiona datos' }],
+        },
+      });
 
-    const resultado = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+      const error = await capturarBloqueo(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID));
 
-    expect(resultado.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
-    expect(resultado.finalizadoPorId).toBe(CUENTA_ID);
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(4);
-    expect(
-      tx.$executeRaw.mock.calls.some((llamada) => String(llamada[0]).includes('FOR UPDATE')),
-    ).toBe(true);
-    expect(tx.estado_asignacion_periodo.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        asignacion_curso_id: ASIGNACION_ID,
-        periodo_academico_id: PERIODO_ID,
-        estado: estado_asignacion_periodo_enum.FINALIZADO,
-        finalizado_por_id: CUENTA_ID,
-      }),
+      expect(error.codigo).toBe(CODIGO_FINALIZACION_BLOQUEADA);
+      expect(error.detalle.motivos).toContainEqual(
+        expect.objectContaining({
+          codigo: CodigoBloqueoFinalizacion.COMPETENCIA_SIN_HOJAS,
+          competencia: 'Gestiona datos',
+          mensaje: expect.stringContaining('no tiene entregables hoja asociados en este bimestre'),
+        }),
+      );
+      expect(proveedorResultados.consultarResultados).toHaveBeenCalled();
+      expect(tx.estado_asignacion_periodo.create).not.toHaveBeenCalled();
+    });
+
+    it('no finaliza con notas pendientes e identifica al estudiante y la hoja', async () => {
+      const { service, tx } = crearServicio({
+        resultados: [
+          resultado('PENDIENTE', {
+            hojasPendientes: [{ id: 'e1', titulo: 'Práctica 1', estado: 'HABILITADO' }],
+          }),
+        ],
+      });
+
+      const error = await capturarBloqueo(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID));
+
+      expect(error.detalle.motivos).toEqual([
+        expect.objectContaining({
+          codigo: CodigoBloqueoFinalizacion.NOTA_PENDIENTE,
+          estudiante: 'Pérez Soto, Ana',
+          hojas: ['Práctica 1'],
+        }),
+      ]);
+      expect(error.message).toContain('Pérez Soto, Ana');
+      expect(tx.estado_asignacion_periodo.create).not.toHaveBeenCalled();
+    });
+
+    it('permite finalizar cuando el único faltante está cubierto por exoneración válida', async () => {
+      const { service, tx } = crearServicio({
+        resultados: [
+          resultado('CALIFICADO'),
+          resultado('EXONERADO_SIN_NOTA', { matriculaId: 'm2', estudiante: 'Quispe, Luis' }),
+        ],
+      });
+
+      const respuesta = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
+      expect(tx.estado_asignacion_periodo.create).toHaveBeenCalledOnce();
+    });
+
+    it('bloquea cuando la exoneración es NO_VERIFICABLE', async () => {
+      const { service, tx } = crearServicio({
+        resultados: [
+          resultado('NO_VERIFICABLE', {
+            hojasNoVerificables: [{ id: 'e1', titulo: 'Práctica 1', motivo: 'Sin resolución' }],
+          }),
+        ],
+      });
+
+      const error = await capturarBloqueo(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID));
+
+      expect(error.detalle.motivos[0]).toEqual(
+        expect.objectContaining({
+          codigo: CodigoBloqueoFinalizacion.EXONERACION_NO_VERIFICABLE,
+          estudiante: 'Pérez Soto, Ana',
+        }),
+      );
+      expect(tx.estado_asignacion_periodo.create).not.toHaveBeenCalled();
+    });
+
+    it('bloquea con configuración INCOMPLETA indicando qué falta, sin revisar notas', async () => {
+      const { service, validadorCobertura, proveedorResultados } = crearServicio({
+        configuracion: {
+          estadoConfiguracion: 'INCOMPLETA',
+          competencias: [],
+          observaciones: ['El componente no tiene competencias asignadas para el grado'],
+        },
+      });
+
+      const error = await capturarBloqueo(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID));
+
+      expect(error.detalle.estadoConfiguracion).toBe('INCOMPLETA');
+      expect(error.detalle.motivos[0].mensaje).toContain(
+        'El componente no tiene competencias asignadas para el grado',
+      );
+      expect(validadorCobertura.validarCobertura).not.toHaveBeenCalled();
+      expect(proveedorResultados.consultarResultados).not.toHaveBeenCalled();
+    });
+
+    it('bloquea si el año escolar no tiene régimen de evaluación configurado', async () => {
+      const { service } = crearServicio({ tipoRegistro: null });
+
+      const error = await capturarBloqueo(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID));
+
+      expect(error.detalle.motivos[0].codigo).toBe(
+        CodigoBloqueoFinalizacion.CONFIGURACION_INCOMPLETA,
+      );
+    });
+
+    it('NO_EVALUABLE no exige hojas ni notas por competencia', async () => {
+      const { service, validadorCobertura, proveedorResultados } = crearServicio({
+        configuracion: {
+          estadoConfiguracion: 'NO_EVALUABLE',
+          esEvaluable: false,
+          competencias: [],
+        },
+      });
+
+      const respuesta = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
+      expect(validadorCobertura.validarCobertura).not.toHaveBeenCalled();
+      expect(proveedorResultados.consultarResultados).not.toHaveBeenCalled();
+    });
+
+    it('NO_EVALUABLE conserva las demás validaciones (periodo ABIERTO)', async () => {
+      const { service } = crearServicio({
+        periodoEstado: estado_periodo.CERRADO,
+        configuracion: {
+          estadoConfiguracion: 'NO_EVALUABLE',
+          esEvaluable: false,
+          competencias: [],
+        },
+      });
+
+      await expect(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('valida dentro de la transacción, después de tomar el bloqueo', async () => {
+      const { service, tx, validadorCobertura, proveedorResultados } = crearServicio();
+
+      await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(validadorCobertura.validarCobertura).toHaveBeenCalledWith(
+        tx,
+        ASIGNACION_ID,
+        PERIODO_ID,
+        [COMPETENCIA],
+      );
+      expect(proveedorResultados.consultarResultados).toHaveBeenCalledWith(
+        tx,
+        {
+          asignacionCursoId: ASIGNACION_ID,
+          periodoAcademicoId: PERIODO_ID,
+          tipoRegistro: tipo_registro.CUANTITATIVO,
+        },
+        [HOJA],
+      );
+      const bloqueo = tx.$executeRaw.mock.invocationCallOrder[1];
+      const validacion = vi.mocked(validadorCobertura.validarCobertura).mock.invocationCallOrder[0];
+      expect(bloqueo).toBeLessThan(validacion);
     });
   });
 
-  it('actualiza una fila EN_PROCESO sin crear otra ni modificar otros periodos', async () => {
-    const existente = {
-      estado: estado_asignacion_periodo_enum.EN_PROCESO,
-      finalizado_por_id: null,
-      fecha_finalizacion: null,
-    };
-    const { service, tx } = crearServicio({ estado: existente });
+  describe('verificación previa', () => {
+    it('devuelve los motivos sin finalizar ni tomar bloqueos', async () => {
+      const { service, prisma, tx } = crearServicio({
+        resultados: [
+          resultado('PENDIENTE', {
+            hojasPendientes: [{ id: 'e1', titulo: 'Práctica 1', estado: 'BORRADOR' }],
+          }),
+        ],
+      });
 
-    const resultado = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+      const respuesta = await service.verificar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
 
-    expect(resultado.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
-    expect(tx.estado_asignacion_periodo.update).toHaveBeenCalledTimes(1);
-    expect(tx.estado_asignacion_periodo.create).not.toHaveBeenCalled();
+      expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.EN_PROCESO);
+      expect(respuesta.validacion?.puedeFinalizar).toBe(false);
+      expect(respuesta.validacion?.motivos[0].mensaje).toContain('en borrador, habilítala');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(tx.estado_asignacion_periodo.create).not.toHaveBeenCalled();
+    });
+
+    it('no valida de nuevo una asignación FINALIZADA', async () => {
+      const { service, proveedorCompetencias } = crearServicio({
+        estado: {
+          estado: estado_asignacion_periodo_enum.FINALIZADO,
+          finalizado_por_id: CUENTA_ID,
+          fecha_finalizacion: new Date(),
+        },
+      });
+
+      const respuesta = await service.verificar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.validacion).toBeNull();
+      expect(proveedorCompetencias.consultar).not.toHaveBeenCalled();
+    });
   });
 
-  it('hace idempotente una solicitud repetida ya finalizada', async () => {
-    const fecha = new Date('2026-10-29T15:00:00.000Z');
-    const existente = {
-      estado: estado_asignacion_periodo_enum.FINALIZADO,
-      finalizado_por_id: '99999999-9999-4999-8999-999999999999',
-      fecha_finalizacion: fecha,
-    };
-    const { service, tx } = crearServicio({ estado: existente });
+  describe('concurrencia', () => {
+    it('dos solicitudes simultáneas dejan un único FINALIZADO con el primer actor', async () => {
+      const { service, tx } = crearServicio();
 
-    const resultado = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+      const [primera, segunda] = await Promise.all([
+        service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID),
+        service.finalizar(ASIGNACION_ID, PERIODO_ID, OTRA_CUENTA_ID),
+      ]);
 
-    expect(resultado.finalizadoPorId).toBe(existente.finalizado_por_id);
-    expect(resultado.fechaFinalizacion).toBe(fecha);
-    expect(tx.estado_asignacion_periodo.update).not.toHaveBeenCalled();
-    expect(tx.estado_asignacion_periodo.create).not.toHaveBeenCalled();
-  });
+      expect(tx.estado_asignacion_periodo.create).toHaveBeenCalledOnce();
+      expect(tx.estado_asignacion_periodo.update).not.toHaveBeenCalled();
+      expect(primera.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
+      expect(segunda.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
+      expect(segunda.finalizadoPorId).toBe(CUENTA_ID);
+    });
 
-  it('rechaza finalizar cuando el periodo no está ABIERTO', async () => {
-    const { service } = crearServicio({ periodoEstado: estado_periodo.CERRADO });
+    it('traduce una inserción duplicada o un bloqueo vencido a 409', async () => {
+      for (const error of [
+        new Prisma.PrismaClientKnownRequestError('duplicado', {
+          code: 'P2002',
+          clientVersion: 'x',
+        }),
+        new Prisma.PrismaClientKnownRequestError('lock', {
+          code: 'P2010',
+          clientVersion: 'x',
+          meta: { code: '55P03' },
+        }),
+      ]) {
+        const { service, prisma } = crearServicio();
+        vi.mocked(prisma.$transaction).mockRejectedValueOnce(error);
 
-    await expect(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
-  });
+        await expect(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toThrow(
+          'Otra operación está modificando esta asignación',
+        );
+      }
+    });
 
-  it('rechaza una asignación cuyo titular no es el docente autenticado', async () => {
-    const { service } = crearServicio({ docenteId: '44444444-4444-4444-8444-444444444444' });
-
-    await expect(service.consultar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
-  });
-
-  it('rechaza combinar una asignación y un periodo de años distintos', async () => {
-    const { service } = crearServicio({ periodoAnioId: '55555555-5555-4555-8555-555555555555' });
-
-    await expect(service.consultar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    it('comparte el bloqueo con las escrituras de entregables', () => {
+      // Notas (CalificacionesService) y entregables toman el mismo advisory lock y luego
+      // rechazan escribir si la asignación quedó FINALIZADA (ver sus specs).
+      expect(BLOQUEO_ENTREGABLES).toBe(BLOQUEO_ASIGNACION_PERIODO);
+    });
   });
 });
