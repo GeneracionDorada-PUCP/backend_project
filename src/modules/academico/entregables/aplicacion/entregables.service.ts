@@ -253,6 +253,26 @@ export class EntregablesService {
     }
 
     if (asignacionCursoId) {
+      if (this.competenciasExigibles) {
+        const contexto = await this.competenciasExigibles.consultar(asignacionCursoId);
+        if (contexto.estadoConfiguracion === 'NO_EVALUABLE') {
+          throw new BadRequestException(
+            'El componente curricular está catalogado como no evaluable y no admite competencias',
+          );
+        }
+        if (contexto.estadoConfiguracion === 'INCOMPLETA') {
+          throw new BadRequestException(
+            'La configuración curricular del curso está incompleta: no tiene competencias exigibles configuradas',
+          );
+        }
+        const esExigible = contexto.competencias.some((c) => c.id === id);
+        if (!esExigible) {
+          throw new BadRequestException(
+            'La competencia seleccionada no es exigible para el curso y grado asignado',
+          );
+        }
+      }
+
       const asignacion = await tx.asignacion_curso.findUnique({
         where: { id: asignacionCursoId },
         include: {
@@ -517,25 +537,29 @@ export class EntregablesService {
   ): Promise<CompetenciaEntity[]> {
     if (this.competenciasExigibles) {
       const contexto = await this.competenciasExigibles.consultar(asignacionCursoId);
-      if (contexto.competencias.length > 0) {
-        return contexto.competencias.map((competencia) =>
-          CompetenciaEntity.fromPrisma({
-            id: competencia.id,
-            nombre: competencia.nombre,
-            descripcion: competencia.descripcion,
-            ciclo: competencia.ciclo,
-            area_curricular_id: competencia.areaCurricularId,
-            fecha_creacion: new Date(0),
-            fecha_modificacion: new Date(0),
-            fecha_eliminacion: null,
-            area_curricular: undefined,
-            entregable: [],
-            nota_competencia_anual: [],
-            nota_competencia_periodo: [],
-            componente_grado_competencia: [],
-          } as never),
-        );
+      if (
+        contexto.estadoConfiguracion === 'NO_EVALUABLE' ||
+        contexto.estadoConfiguracion === 'INCOMPLETA'
+      ) {
+        return [];
       }
+      return contexto.competencias.map((competencia) =>
+        CompetenciaEntity.fromPrisma({
+          id: competencia.id,
+          nombre: competencia.nombre,
+          descripcion: competencia.descripcion,
+          ciclo: competencia.ciclo,
+          area_curricular_id: competencia.areaCurricularId,
+          fecha_creacion: new Date(0),
+          fecha_modificacion: new Date(0),
+          fecha_eliminacion: null,
+          area_curricular: undefined,
+          entregable: [],
+          nota_competencia_anual: [],
+          nota_competencia_periodo: [],
+          componente_grado_competencia: [],
+        } as never),
+      );
     }
     const asignacion = await this.prisma.asignacion_curso.findUnique({
       where: { id: asignacionCursoId },
@@ -708,6 +732,15 @@ export class EntregablesService {
           }))
         ) {
           throw new ConflictException('Las competencias solo pueden vincularse a hojas');
+        }
+        if (
+          n.competenciaId !== undefined &&
+          n.competenciaId !== actual.competencia_id &&
+          (await tx.evidencia.count({ where: { entregable_id: id } })) > 0
+        ) {
+          throw new ConflictException(
+            'No se puede modificar la competencia de un entregable con calificaciones o evidencias',
+          );
         }
         this.validarPedagogia(
           datos.titulo !== undefined ? datos.titulo : actual.titulo,
