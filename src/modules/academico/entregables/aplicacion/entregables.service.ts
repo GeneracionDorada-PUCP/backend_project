@@ -176,7 +176,7 @@ export class EntregablesService {
       contexto.asignacionCursoId,
       contexto.periodoAcademicoId,
     );
-    if (periodo.estado !== estado_periodo.ABIERTO) {
+    if (periodo.estado === estado_periodo.CERRADO) {
       throw new ConflictException('El periodo académico está cerrado y no admite modificaciones');
     }
     if (!periodo.anio_escolar || periodo.anio_escolar.activo !== estado_anio_escolar.ACTIVO) {

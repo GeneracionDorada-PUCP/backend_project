@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { estado_entregable, estado_evidencia, tipo_registro } from '@prisma/client';
+import { estado_entregable, estado_evidencia, estado_periodo, tipo_registro } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { GuardarCalificacionesDto } from '../api/dto/guardar-calificaciones.dto.js';
 import {
@@ -251,6 +251,7 @@ export class CalificacionesService {
           },
         },
         competencia: true,
+        periodo_academico: true,
         other_entregable: { where: { fecha_eliminacion: null } },
       },
     });
@@ -275,6 +276,11 @@ export class CalificacionesService {
     }
     if (entregable.other_entregable.length > 0) {
       throw new BadRequestException('Solo se pueden calificar entregables hoja');
+    }
+    if (operacion === 'registro' && entregable.periodo_academico?.estado !== estado_periodo.ABIERTO) {
+      throw new BadRequestException(
+        'Solo se pueden registrar calificaciones en un periodo académico ABIERTO',
+      );
     }
     const seccion = entregable.asignacion_curso.horario.seccion_grado_anio;
     const matriculas = await this.prisma.matricula.findMany({

@@ -473,6 +473,22 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       ).rejects.toThrow(ConflictException);
     });
 
+    it('3c. Hoja BORRADOR con periodo POR_ABRIR: PATCH HABILITADO es permitido', async () => {
+      const { service } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        hijosActivosCount: 0,
+        periodoEstado: estado_periodo.POR_ABRIR,
+      });
+
+      const resultado = await service.update(
+        ENTREGABLE_ID,
+        { estado: estado_entregable.HABILITADO },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      );
+      expect(resultado).toBeDefined();
+    });
+
     it('3b. Hoja BORRADOR con año escolar no activo: PATCH HABILITADO es rechazado con 409 Conflict', async () => {
       const { service } = crearServicioConMocks({
         estado: estado_entregable.BORRADOR,
