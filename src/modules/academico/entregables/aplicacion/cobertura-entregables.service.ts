@@ -99,7 +99,7 @@ export class CoberturaEntregablesService {
       where: { id: periodoAcademicoId },
       select: {
         id: true,
-        nombre: true,
+        orden: true,
         anio_escolar_id: true,
         fecha_inicio: true,
         fecha_fin: true,
