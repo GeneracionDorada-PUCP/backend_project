@@ -517,25 +517,23 @@ export class EntregablesService {
   ): Promise<CompetenciaEntity[]> {
     if (this.competenciasExigibles) {
       const contexto = await this.competenciasExigibles.consultar(asignacionCursoId);
-      if (contexto.competencias.length > 0) {
-        return contexto.competencias.map((competencia) =>
-          CompetenciaEntity.fromPrisma({
-            id: competencia.id,
-            nombre: competencia.nombre,
-            descripcion: competencia.descripcion,
-            ciclo: competencia.ciclo,
-            area_curricular_id: competencia.areaCurricularId,
-            fecha_creacion: new Date(0),
-            fecha_modificacion: new Date(0),
-            fecha_eliminacion: null,
-            area_curricular: undefined,
-            entregable: [],
-            nota_competencia_anual: [],
-            nota_competencia_periodo: [],
-            componente_grado_competencia: [],
-          } as never),
-        );
-      }
+      return contexto.competencias.map((competencia) =>
+        CompetenciaEntity.fromPrisma({
+          id: competencia.id,
+          nombre: competencia.nombre,
+          descripcion: competencia.descripcion,
+          ciclo: competencia.ciclo,
+          area_curricular_id: competencia.areaCurricularId,
+          fecha_creacion: new Date(0),
+          fecha_modificacion: new Date(0),
+          fecha_eliminacion: null,
+          area_curricular: undefined,
+          entregable: [],
+          nota_competencia_anual: [],
+          nota_competencia_periodo: [],
+          componente_grado_competencia: [],
+        } as never),
+      );
     }
     const asignacion = await this.prisma.asignacion_curso.findUnique({
       where: { id: asignacionCursoId },

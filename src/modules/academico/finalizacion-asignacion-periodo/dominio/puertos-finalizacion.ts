@@ -31,8 +31,6 @@ export interface HojaEvaluable {
   estado: estado_entregable;
   competenciaId: string;
   competencia: string;
-  fechaEvaluacion?: Date | null;
-  tieneFechaVerificable?: boolean;
 }
 
 /** Respuesta de la cobertura de hojas (A2) para las competencias exigibles. */

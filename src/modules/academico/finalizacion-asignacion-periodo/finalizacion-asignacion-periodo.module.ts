@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CompetenciasExigiblesModule } from '../../estructura-escolar/competencias-exigibles/competencias-exigibles.module.js';
 import { ConsolidacionNotasModule } from '../consolidacion-notas/consolidacion-notas.module.js';
-import { EntregablesModule } from '../entregables/entregables.module.js';
 import { FinalizacionAsignacionPeriodoController } from './api/finalizacion-asignacion-periodo.controller.js';
 import { FinalizacionAsignacionPeriodoService } from './aplicacion/finalizacion-asignacion-periodo.service.js';
 import {
@@ -14,7 +13,7 @@ import { ProveedorResultadosCompetenciaA3 } from './infraestructura/proveedor-re
 import { ValidadorCoberturaHojasPrisma } from './infraestructura/validador-cobertura-hojas.prisma.js';
 
 @Module({
-  imports: [CompetenciasExigiblesModule, ConsolidacionNotasModule, EntregablesModule],
+  imports: [CompetenciasExigiblesModule, ConsolidacionNotasModule],
   controllers: [FinalizacionAsignacionPeriodoController],
   providers: [
     FinalizacionAsignacionPeriodoService,

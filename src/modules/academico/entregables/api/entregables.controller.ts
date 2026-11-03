@@ -22,8 +22,6 @@ import { EntregablesService } from '../aplicacion/entregables.service.js';
 import { CreateEntregableDto } from './dto/create-entregable.dto.js';
 import { UpdateEntregableDto } from './dto/update-entregable.dto.js';
 import { ReponderarEntregablesDto } from './dto/reponderar-entregables.dto.js';
-import { ConsultarCoberturaDto } from './dto/consultar-cobertura.dto.js';
-import { CoberturaEntregablesService } from '../aplicacion/cobertura-entregables.service.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
 import { CompetenciaEntity } from '../../../estructura-escolar/competencias/dominio/competencia.entity.js';
 import { ResumenPonderacionEntity } from '../dominio/resumen-ponderacion.entity.js';
@@ -46,10 +44,7 @@ import type { UsuarioAutenticado } from '../../../../common/types/usuario-autent
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('entregable')
 export class EntregablesController {
-  constructor(
-    private readonly entregableService: EntregablesService,
-    private readonly coberturaService: CoberturaEntregablesService,
-  ) {}
+  constructor(private readonly entregableService: EntregablesService) {}
 
   @Post()
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE)
@@ -225,29 +220,6 @@ export class EntregablesController {
       asignacionCursoId,
       periodoAcademicoId,
     );
-  }
-
-  @Get('cobertura')
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE)
-  @ApiOperation({
-    summary: 'Consultar cobertura de hojas evaluables por competencias exigibles en un bimestre',
-    description:
-      'Indica, para una asignación y periodo académico, qué competencias exigibles tienen hojas evaluables y cuáles faltan, resolviendo herencia y fechas verificables.',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Reporte de cobertura de competencias y hojas evaluables',
-  })
-  @ApiResponse({
-    status: 400,
-    description: 'El periodo no pertenece al año de la asignación o parámetros inválidos',
-  })
-  @ApiResponse({
-    status: 404,
-    description: 'Asignación o periodo académico no encontrado',
-  })
-  async consultarCobertura(@Query() dto: ConsultarCoberturaDto) {
-    return await this.coberturaService.consultarCobertura(dto);
   }
 
   @Get(':id')

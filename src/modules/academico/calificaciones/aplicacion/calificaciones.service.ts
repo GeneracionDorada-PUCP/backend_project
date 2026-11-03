@@ -143,53 +143,33 @@ export class CalificacionesService {
       },
     });
     return Promise.all(
-      cursos.flatMap((curso) => {
-        const areaId = curso.docente_componente.componente_curricular.area_curricular_id;
-        return curso.entregable
+      cursos.flatMap((curso) =>
+        curso.entregable
           .filter((item) => item.other_entregable.length === 0)
-          .map(async (item) => {
-            const matriculas = await this.prisma.matricula.findMany({
+          .map(async (item) => ({
+            id: item.id,
+            titulo: item.titulo,
+            descripcion: item.descripcion,
+            fechaLimite: item.fecha_limite,
+            peso: Number(item.peso_componente),
+            asignacionCursoId: curso.id,
+            componente: curso.docente_componente.componente_curricular.nombre,
+            seccionId: curso.horario.seccion_grado_anio.id,
+            seccion:
+              `${curso.horario.seccion_grado_anio.grado.nombre} ` +
+              `${curso.horario.seccion_grado_anio.nombre}`,
+            anioEscolarId: curso.horario.seccion_grado_anio.anio_escolar_id,
+            anio: curso.horario.seccion_grado_anio.anio_escolar.anio,
+            total: await this.prisma.matricula.count({
               where: {
                 seccion_grado_anio_id: curso.horario.seccion_grado_anio.id,
                 estado: 'CONFIRMADA',
               },
-              select: {
-                id: true,
-                exoneracion: {
-                  where: { estado: 'AUTORIZADA' },
-                  select: { area_curricular_id: true, entregable_id: true, competencia_id: true },
-                },
-              },
-            });
-            const evaluables = matriculas.filter(
-              (m) =>
-                !m.exoneracion?.some(
-                  (exo) =>
-                    (areaId && exo.area_curricular_id === areaId) ||
-                    exo.entregable_id === item.id ||
-                    (item.competencia_id && exo.competencia_id === item.competencia_id),
-                ),
-            );
-            return {
-              id: item.id,
-              titulo: item.titulo,
-              descripcion: item.descripcion,
-              fechaLimite: item.fecha_limite,
-              peso: Number(item.peso_componente),
-              asignacionCursoId: curso.id,
-              componente: curso.docente_componente.componente_curricular.nombre,
-              seccionId: curso.horario.seccion_grado_anio.id,
-              seccion:
-                `${curso.horario.seccion_grado_anio.grado.nombre} ` +
-                `${curso.horario.seccion_grado_anio.nombre}`,
-              anioEscolarId: curso.horario.seccion_grado_anio.anio_escolar_id,
-              anio: curso.horario.seccion_grado_anio.anio_escolar.anio,
-              total: evaluables.length,
-              registrados: item.evidencia.filter((e) => e.estado === estado_evidencia.CALIFICADA)
-                .length,
-            };
-          });
-      }),
+            }),
+            registrados: item.evidencia.filter((e) => e.estado === estado_evidencia.CALIFICADA)
+              .length,
+          })),
+      ),
     );
   }
 
@@ -282,7 +262,6 @@ export class CalificacionesService {
       include: {
         estudiante: { include: { persona: true } },
         evidencia: { where: { entregable_id: entregableId }, include: { nivel_logro: true } },
-        exoneracion: { where: { estado: 'AUTORIZADA' } },
       },
       orderBy: { estudiante: { persona: { apellido_paterno: 'asc' } } },
     });
@@ -320,18 +299,6 @@ export class CalificacionesService {
       estudiantes: matriculas.map((matricula) => {
         const evidencia = matricula.evidencia[0];
         const nivel = evidencia?.nivel_logro?.nombre ?? null;
-        const areaId =
-          entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id;
-        const tieneExoneracion =
-          evidencia?.estado === estado_evidencia.EXONERADO ||
-          Boolean(
-            matricula.exoneracion?.some(
-              (exo) =>
-                (areaId && exo.area_curricular_id === areaId) ||
-                exo.entregable_id === entregable.id ||
-                (entregable.competencia_id && exo.competencia_id === entregable.competencia_id),
-            ),
-          );
         return {
           matriculaId: matricula.id,
           codigo: matricula.estudiante.codigo_estudiante,
@@ -340,9 +307,7 @@ export class CalificacionesService {
             `${matricula.estudiante.persona.nombres}`,
           nota: evidencia?.nota_original == null ? null : Number(evidencia.nota_original),
           nivel,
-          estado: tieneExoneracion
-            ? estado_evidencia.EXONERADO
-            : (evidencia?.estado ?? estado_evidencia.PENDIENTE),
+          estado: evidencia?.estado ?? estado_evidencia.PENDIENTE,
         };
       }),
     };
