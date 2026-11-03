@@ -69,6 +69,11 @@ const registroComponente = {
   codigo: 'MAT-02',
   horas_semanas: 4,
   descripcion: null,
+  anio_inicio: 2026,
+  anio_fin: null,
+  fecha_creacion: FECHA,
+  fecha_modificacion: FECHA,
+  fecha_eliminacion: null,
 };
 
 const registroAsignacion = {
