@@ -27,11 +27,11 @@ const ORDINAL_CUALITATIVO: Record<string, number> = { C: 0, B: 1, A: 2, AD: 3 };
 export function consolidarPromedioCualitativo(
   niveles: NivelCualitativo[],
 ): { promedioExacto: Prisma.Decimal; nivel: NivelCualitativo; valorOrdinal: number } | null {
-  if (!niveles.length) return null;
+  if (!niveles.length) {return null;}
   const valores = niveles.map((nivel) => {
     const valor = ORDINAL_CUALITATIVO[nivel.nombre.toUpperCase()];
     if (valor === undefined)
-      throw new Error(`Nivel de logro cualitativo inválido: ${nivel.nombre}`);
+      {throw new Error(`Nivel de logro cualitativo inválido: ${nivel.nombre}`);}
     return valor;
   });
   const promedioExacto = calcularPromedioNumerico(valores)!;
@@ -41,7 +41,7 @@ export function consolidarPromedioCualitativo(
   const nombre = Object.entries(ORDINAL_CUALITATIVO).find(([, valor]) => valor === ordinal)?.[0];
   const nivel = niveles.find((item) => item.nombre.toUpperCase() === nombre);
   if (!nivel || !nombre)
-    throw new Error('No existe nivel institucional para el promedio cualitativo');
+    {throw new Error('No existe nivel institucional para el promedio cualitativo');}
   return { promedioExacto, nivel, valorOrdinal: ordinal };
 }
 

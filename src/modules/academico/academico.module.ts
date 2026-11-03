@@ -22,6 +22,7 @@ import { LibretaNotasModule } from './libreta-notas/libreta-notas.module.js';
     ConsolidacionNotasModule,
     NivelesLogroModule,
     ExoneracionesModule,
+    LibretaNotasModule,
   ],
   exports: [
     ConfiguracionEvaluacionModule,
@@ -33,6 +34,5 @@ import { LibretaNotasModule } from './libreta-notas/libreta-notas.module.js';
     ConsolidacionNotasModule,
     LibretaNotasModule,
   ],
-  exports: [ConfiguracionEvaluacionModule, EntregablesModule, NivelesLogroModule, CalificacionesModule, LibretaNotasModule],
 })
 export class AcademicoModule {}

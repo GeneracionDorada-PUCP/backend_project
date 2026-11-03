@@ -115,7 +115,7 @@ export class ExoneracionesService {
 
   async listarPorMatricula(matriculaId: string): Promise<ExoneracionRespuesta[]> {
     const existe = await this.prisma.matricula.findUnique({ where: { id: matriculaId }, select: { id: true } });
-    if (!existe) throw new NotFoundException('Matrícula no encontrada');
+    if (!existe) {throw new NotFoundException('Matrícula no encontrada');}
     const registros = await this.prisma.exoneracion.findMany({
       where: { matricula_id: matriculaId },
       orderBy: [{ fecha_inicio: 'desc' }, { fecha_creacion: 'desc' }],
@@ -125,7 +125,7 @@ export class ExoneracionesService {
 
   async autorizar(id: string, cuentaUsuarioId: string): Promise<ExoneracionRespuesta> {
     const actual = await this.obtener(id);
-    if (actual.estado === estado_exoneracion.AUTORIZADA) return actual;
+    if (actual.estado === estado_exoneracion.AUTORIZADA) {return actual;}
     if (actual.estado !== estado_exoneracion.PENDIENTE) {
       throw new ConflictException(`No se puede autorizar una exoneración ${actual.estado}`);
     }
@@ -138,13 +138,13 @@ export class ExoneracionesService {
         fecha_modificacion: new Date(),
       },
     });
-    if (actualizado.count !== 1) throw new ConflictException('La exoneración cambió mientras se autorizaba');
+    if (actualizado.count !== 1) {throw new ConflictException('La exoneración cambió mientras se autorizaba');}
     return this.obtener(id);
   }
 
   async rechazar(id: string): Promise<ExoneracionRespuesta> {
     const actual = await this.obtener(id);
-    if (actual.estado === estado_exoneracion.RECHAZADA) return actual;
+    if (actual.estado === estado_exoneracion.RECHAZADA) {return actual;}
     if (actual.estado !== estado_exoneracion.PENDIENTE) {
       throw new ConflictException(`No se puede rechazar una exoneración ${actual.estado}`);
     }
@@ -152,13 +152,13 @@ export class ExoneracionesService {
       where: { id, estado: estado_exoneracion.PENDIENTE },
       data: { estado: estado_exoneracion.RECHAZADA, fecha_modificacion: new Date() },
     });
-    if (actualizado.count !== 1) throw new ConflictException('La exoneración cambió mientras se rechazaba');
+    if (actualizado.count !== 1) {throw new ConflictException('La exoneración cambió mientras se rechazaba');}
     return this.obtener(id);
   }
 
   async revocar(id: string, cuentaUsuarioId: string): Promise<ExoneracionRespuesta> {
     const actual = await this.obtener(id);
-    if (actual.estado === estado_exoneracion.REVOCADA) return actual;
+    if (actual.estado === estado_exoneracion.REVOCADA) {return actual;}
     if (actual.estado !== estado_exoneracion.AUTORIZADA) {
       throw new ConflictException(`Solo se puede revocar una exoneración AUTORIZADA`);
     }
@@ -171,7 +171,7 @@ export class ExoneracionesService {
         fecha_modificacion: new Date(),
       },
     });
-    if (actualizado.count !== 1) throw new ConflictException('La exoneración cambió mientras se revocaba');
+    if (actualizado.count !== 1) {throw new ConflictException('La exoneración cambió mientras se revocaba');}
     return this.obtener(id);
   }
 
@@ -262,7 +262,7 @@ export class ExoneracionesService {
 
   private async obtener(id: string): Promise<ExoneracionRespuesta> {
     const registro = await this.prisma.exoneracion.findUnique({ where: { id } });
-    if (!registro) throw new NotFoundException('Exoneración no encontrada');
+    if (!registro) {throw new NotFoundException('Exoneración no encontrada');}
     return this.mapear(registro);
   }
 
@@ -274,8 +274,8 @@ export class ExoneracionesService {
       }),
       prisma.area_curricular.findUnique({ where: { id: dto.areaCurricularId }, select: { id: true } }),
     ]);
-    if (!matricula) throw new NotFoundException('Matrícula no encontrada');
-    if (!area) throw new NotFoundException('Área curricular no encontrada');
+    if (!matricula) {throw new NotFoundException('Matrícula no encontrada');}
+    if (!area) {throw new NotFoundException('Área curricular no encontrada');}
 
     if (dto.alcance === alcance_exoneracion.AREA && (dto.competenciaId || dto.entregableId)) {
       throw new BadRequestException('El alcance AREA no admite competencia ni entregable');
@@ -289,7 +289,7 @@ export class ExoneracionesService {
 
     if (dto.competenciaId) {
       const competencia = await prisma.competencia.findUnique({ where: { id: dto.competenciaId }, select: { area_curricular_id: true } });
-      if (!competencia) throw new NotFoundException('Competencia no encontrada');
+      if (!competencia) {throw new NotFoundException('Competencia no encontrada');}
       if (competencia.area_curricular_id !== dto.areaCurricularId) {
         throw new BadRequestException('La competencia no pertenece al área curricular indicada');
       }
@@ -308,7 +308,7 @@ export class ExoneracionesService {
           competencia_id: true,
         },
       });
-      if (!entregable) throw new NotFoundException('Entregable no encontrado');
+      if (!entregable) {throw new NotFoundException('Entregable no encontrado');}
       if (entregable.periodo_academico.anio_escolar_id !== matricula.anio_escolar_id) {
         throw new ConflictException('La matrícula y el entregable pertenecen a años escolares distintos');
       }
@@ -339,7 +339,7 @@ export class ExoneracionesService {
     });
     const matricula = await this.prisma.matricula.findUnique({ where: { id: matriculaId }, select: { anio_escolar_id: true, seccion_grado_anio_id: true } });
     const periodo = await this.prisma.periodo_academico.findUnique({ where: { id: periodoAcademicoId }, select: { anio_escolar_id: true, fecha_inicio: true, fecha_fin: true } });
-    if (!entregable || !matricula || !periodo) throw new NotFoundException('Contexto de exoneración no encontrado');
+    if (!entregable || !matricula || !periodo) {throw new NotFoundException('Contexto de exoneración no encontrado');}
     if (entregable.periodo_academico_id !== periodoAcademicoId || matricula.anio_escolar_id !== periodo.anio_escolar_id || entregable.periodo_academico.anio_escolar_id !== periodo.anio_escolar_id) {
       throw new ConflictException('Matrícula, entregable y período deben pertenecer al mismo año y período');
     }
@@ -370,14 +370,14 @@ export class ExoneracionesService {
   }
 
   private claveAlcance(dto: CrearExoneracionDto, areaId: string): string {
-    if (dto.alcance === alcance_exoneracion.AREA) return `AREA:${areaId}`;
-    if (dto.alcance === alcance_exoneracion.COMPETENCIA) return `COMPETENCIA:${dto.competenciaId}`;
+    if (dto.alcance === alcance_exoneracion.AREA) {return `AREA:${areaId}`;}
+    if (dto.alcance === alcance_exoneracion.COMPETENCIA) {return `COMPETENCIA:${dto.competenciaId}`;}
     return `ENTREGABLE:${dto.entregableId}`;
   }
 
   private fechaSoloDia(valor: string): Date {
     const fecha = new Date(`${valor.slice(0, 10)}T00:00:00.000Z`);
-    if (Number.isNaN(fecha.getTime())) throw new BadRequestException('Fecha inválida');
+    if (Number.isNaN(fecha.getTime())) {throw new BadRequestException('Fecha inválida');}
     return fecha;
   }
 

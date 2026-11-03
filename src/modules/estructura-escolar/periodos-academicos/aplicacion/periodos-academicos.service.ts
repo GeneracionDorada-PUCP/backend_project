@@ -30,8 +30,8 @@ export class PeriodosAcademicosService {
     periodos: { orden: number; fechaInicio: string; fechaFin: string }[],
   ): Promise<PeriodoAcademicoEntity[]> {
     const anio = await this.prisma.anio_escolar.findUnique({ where: { id: anioEscolarId } });
-    if (!anio) throw new NotFoundException(`Año escolar con id '${anioEscolarId}' no encontrado`);
-    if (anio.activo === 'CERRADO') throw new BadRequestException('No se puede editar el calendario de un año escolar cerrado');
+    if (!anio) {throw new NotFoundException(`Año escolar con id '${anioEscolarId}' no encontrado`);}
+    if (anio.activo === 'CERRADO') {throw new BadRequestException('No se puede editar el calendario de un año escolar cerrado');}
 
     const cantidadPorModalidad = { BIMESTRE: 4, TRIMESTRE: 3, SEMESTRE: 2 } as const;
     const cantidadEsperada = cantidadPorModalidad[anio.num_periodos];
@@ -44,10 +44,10 @@ export class PeriodosAcademicosService {
     const fechaLimiteInicio = new Date(`${fechaIso(anio.fecha_inicio)}T00:00:00.000Z`);
     const fechaLimiteFin = new Date(`${fechaIso(anio.fecha_fin)}T00:00:00.000Z`);
     const normalizados = [...periodos].sort((a, b) => a.orden - b.orden).map((periodo, indice) => {
-      if (periodo.orden !== indice + 1) throw new BadRequestException('El orden de los periodos debe ser correlativo');
+      if (periodo.orden !== indice + 1) {throw new BadRequestException('El orden de los periodos debe ser correlativo');}
       const inicio = new Date(`${periodo.fechaInicio}T00:00:00.000Z`);
       const fin = new Date(`${periodo.fechaFin}T00:00:00.000Z`);
-      if (inicio >= fin) throw new BadRequestException(`La fecha de fin del periodo ${periodo.orden} debe ser posterior al inicio`);
+      if (inicio >= fin) {throw new BadRequestException(`La fecha de fin del periodo ${periodo.orden} debe ser posterior al inicio`);}
       if (inicio < fechaLimiteInicio || fin > fechaLimiteFin) {
         throw new BadRequestException(`Las fechas del periodo ${periodo.orden} deben estar dentro del año escolar`);
       }

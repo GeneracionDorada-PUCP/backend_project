@@ -34,7 +34,9 @@ export function consolidarLibreta(datos: DatosLibretaNotas): CursoCalculado[] {
       let padreId = entregable.padreId;
       while (padreId) {
         const padre = porId.get(padreId);
-        if (!padre) break;
+        if (!padre) {
+          break;
+        }
         ruta.unshift(padre.titulo);
         padreId = padre.padreId;
       }
@@ -59,7 +61,9 @@ export function consolidarLibreta(datos: DatosLibretaNotas): CursoCalculado[] {
 function calcularPonderaciones(entregables: EntregableLibreta[]): Map<string, number> {
   const ponderaciones = new Map<string, number>();
   const recorrer = (nodos: EntregableLibreta[], pesoPadre: number, hijos: Map<string | null, EntregableLibreta[]>): void => {
-    if (!nodos.length) return;
+    if (!nodos.length) {
+      return;
+    }
     const total = nodos.reduce((suma, nodo) => suma + nodo.peso, 0);
     nodos.forEach((nodo) => {
       const participacion = total > 0 ? nodo.peso / total : 1 / nodos.length;

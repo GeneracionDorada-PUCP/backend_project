@@ -12,7 +12,7 @@ import { MailService } from '../mail.service.js';
 describe('MailService: Envío de correos y plantillas', () => {
   const configService = {
     get: vi.fn().mockImplementation((key: string) => {
-      if (key === 'FRONTEND_URL') return 'https://colegio.edu.pe';
+      if (key === 'FRONTEND_URL') {return 'https://colegio.edu.pe';}
       return undefined;
     }),
   } as unknown as ConfigService;
