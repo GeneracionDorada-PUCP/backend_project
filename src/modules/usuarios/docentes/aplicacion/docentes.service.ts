@@ -261,35 +261,6 @@ export class DocentesService {
       where.activo = filtro.activo;
     }
 
-    if (filtro?.anioEscolarId || filtro?.componenteCurricularId) {
-      const anio = filtro.anioEscolarId
-        ? await this.prisma.anio_escolar.findUnique({
-            where: { id: filtro.anioEscolarId },
-            select: { anio: true },
-          })
-        : null;
-      if (filtro.anioEscolarId && !anio) {
-        throw new NotFoundException('Año escolar no encontrado');
-      }
-
-      where.docente_componente = {
-        some: {
-          ...(filtro.componenteCurricularId
-            ? { componente_curricular_id: filtro.componenteCurricularId }
-            : {}),
-          componente_curricular: {
-            fecha_eliminacion: null,
-            ...(anio
-              ? {
-                  anio_inicio: { lte: anio.anio },
-                  OR: [{ anio_fin: null }, { anio_fin: { gte: anio.anio } }],
-                }
-              : {}),
-          },
-        },
-      };
-    }
-
     const docentes = await this.prisma.docente.findMany({
       where,
       include: DOCENTE_INCLUDE_RELACIONES,

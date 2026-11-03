@@ -165,39 +165,6 @@ describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
     });
   });
 
-  it('filtra docentes por componente habilitado y vigencia del año escolar', async () => {
-    const prisma = {
-      anio_escolar: { findUnique: vi.fn().mockResolvedValue({ anio: 2027 }) },
-      docente: { findMany: vi.fn().mockResolvedValue([]) },
-    };
-    const service = new DocentesService(
-      prisma as unknown as PrismaService,
-      { log: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as LoggerService,
-    );
-
-    await service.findAll({
-      anioEscolarId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      componenteCurricularId: COMP_1,
-    });
-
-    expect(prisma.docente.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          docente_componente: {
-            some: {
-              componente_curricular_id: COMP_1,
-              componente_curricular: {
-                fecha_eliminacion: null,
-                anio_inicio: { lte: 2027 },
-                OR: [{ anio_fin: null }, { anio_fin: { gte: 2027 } }],
-              },
-            },
-          },
-        },
-      }),
-    );
-  });
-
   describe('DocenteTutoriaEntity - Compatibilidad de campos de Sección', () => {
     it('expone tanto seccionId como id, y seccionNombre como nombre', () => {
       const entidad = DocenteTutoriaEntity.fromPrisma({

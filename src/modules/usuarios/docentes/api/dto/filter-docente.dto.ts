@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsUUID } from 'class-validator';
+import { IsBoolean, IsOptional } from 'class-validator';
 import { FiltroDocente } from '../../dominio/docente.types.js';
 
 /**
@@ -25,18 +25,4 @@ export class FilterDocenteDto implements FiltroDocente {
   })
   @IsBoolean({ message: 'El campo activo debe ser un valor booleano' })
   activo?: boolean;
-
-  @ApiPropertyOptional({
-    description: 'Año escolar para evaluar la vigencia del componente habilitado',
-  })
-  @IsOptional()
-  @IsUUID('4')
-  anioEscolarId?: string;
-
-  @ApiPropertyOptional({
-    description: 'Componente curricular que el docente está habilitado para enseñar',
-  })
-  @IsOptional()
-  @IsUUID('4')
-  componenteCurricularId?: string;
 }

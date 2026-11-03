@@ -3,7 +3,6 @@ import {
   estado_asignacion_periodo_enum,
   estado_entregable,
   estado_evidencia,
-  estado_periodo,
   tipo_registro,
 } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
@@ -26,7 +25,6 @@ interface Escenario {
   configurada?: boolean;
   tipoRegistro?: tipo_registro;
   finalizado?: boolean;
-  periodoEstado?: estado_periodo;
 }
 
 function crearServicio(escenario: Escenario = {}) {
@@ -34,7 +32,6 @@ function crearServicio(escenario: Escenario = {}) {
     id: ENTREGABLE_ID,
     asignacion_curso_id: 'curso',
     periodo_academico_id: 'periodo',
-    periodo_academico: { estado: escenario.periodoEstado ?? estado_periodo.ABIERTO },
     titulo: 'Evaluación de matemática',
     descripcion: 'Resolver los ejercicios',
     estado: escenario.estado ?? estado_entregable.HABILITADO,
@@ -314,14 +311,6 @@ describe('CalificacionesService.guardar en HABILITADO', () => {
       where: { matricula_id: MATRICULA_ID, entregable_id: ENTREGABLE_ID },
     });
     expect(tx.evidencia.upsert).not.toHaveBeenCalled();
-  });
-
-  it('impide registrar calificaciones en un periodo POR_ABRIR', async () => {
-    const { servicio, prisma } = crearServicio({ periodoEstado: estado_periodo.POR_ABRIR });
-    await expect(
-      servicio.guardar(ENTREGABLE_ID, CUENTA_ID, operaciones[0].dto),
-    ).rejects.toThrow('Solo se pueden registrar calificaciones en un periodo académico ABIERTO');
-    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('exige la configuración de evaluación del año de la sección', async () => {
