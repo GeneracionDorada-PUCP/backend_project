@@ -42,6 +42,10 @@ export type DatosActualizacionDocente = Partial<DatosRegistroDocente>;
 export interface FiltroDocente {
   /** Estado de actividad del docente */
   activo?: boolean;
+  /** Identificador del año escolar para filtrar habilitaciones vigentes */
+  anioEscolarId?: string;
+  /** Identificador del componente curricular habilitado */
+  componenteCurricularId?: string;
 }
 
 /**

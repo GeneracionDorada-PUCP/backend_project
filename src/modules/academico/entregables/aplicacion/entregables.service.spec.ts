@@ -40,6 +40,7 @@ interface MockOpciones {
   existeEntregable?: boolean;
   docenteTitular?: boolean;
   finalizado?: boolean;
+  mockCompetenciasExigibles?: unknown;
 }
 
 function crearServicioConMocks(opciones: MockOpciones = {}) {
@@ -416,7 +417,10 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
     ),
   };
 
-  const service = new EntregablesService(mockPrisma as unknown as PrismaService);
+  const service = new EntregablesService(
+    mockPrisma as unknown as PrismaService,
+    opciones.mockCompetenciasExigibles as never,
+  );
   return { service, mockPrisma, mockEntregableRecord };
 }
 
@@ -471,6 +475,22 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
           Rol.DOCENTE,
         ]),
       ).rejects.toThrow(ConflictException);
+    });
+
+    it('3c. Hoja BORRADOR con periodo POR_ABRIR: PATCH HABILITADO es permitido', async () => {
+      const { service } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        hijosActivosCount: 0,
+        periodoEstado: estado_periodo.POR_ABRIR,
+      });
+
+      const resultado = await service.update(
+        ENTREGABLE_ID,
+        { estado: estado_entregable.HABILITADO },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      );
+      expect(resultado).toBeDefined();
     });
 
     it('3b. Hoja BORRADOR con año escolar no activo: PATCH HABILITADO es rechazado con 409 Conflict', async () => {
@@ -849,6 +869,146 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
           [Rol.DOCENTE],
         ),
       ).rejects.toThrow(ConflictException);
+    });
+
+    it('update rechaza modificar competencia si entregable ya tiene evidencias', async () => {
+      const { service } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        hijosActivosCount: 0,
+        evidenciasCount: 2,
+      });
+
+      await expect(
+        service.update(
+          ENTREGABLE_ID,
+          { competenciaId: COMPETENCIA_ID },
+          CUENTA_DOCENTE_ID,
+          [Rol.DOCENTE],
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('validarCompetencia con CompetenciasExigiblesService rechaza si estadoConfiguracion es NO_EVALUABLE', async () => {
+      const mockCompetenciasExigibles = {
+        consultar: vi.fn().mockResolvedValue({
+          estadoConfiguracion: 'NO_EVALUABLE',
+          competencias: [],
+        }),
+      };
+      const { service } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        mockCompetenciasExigibles,
+      });
+
+      await expect(
+        service.create(
+          {
+            asignacionCursoId: ASIGNACION_ID,
+            periodoAcademicoId: PERIODO_ID,
+            titulo: 'Entregable',
+            descripcion: 'Descripcion',
+            pesoComponente: 20,
+            competenciaId: COMPETENCIA_ID,
+          },
+          CUENTA_DOCENTE_ID,
+          [Rol.DOCENTE],
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('validarCompetencia con CompetenciasExigiblesService rechaza si estadoConfiguracion es INCOMPLETA', async () => {
+      const mockCompetenciasExigibles = {
+        consultar: vi.fn().mockResolvedValue({
+          estadoConfiguracion: 'INCOMPLETA',
+          competencias: [],
+        }),
+      };
+      const { service } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        mockCompetenciasExigibles,
+      });
+
+      await expect(
+        service.create(
+          {
+            asignacionCursoId: ASIGNACION_ID,
+            periodoAcademicoId: PERIODO_ID,
+            titulo: 'Entregable',
+            descripcion: 'Descripcion',
+            pesoComponente: 20,
+            competenciaId: COMPETENCIA_ID,
+          },
+          CUENTA_DOCENTE_ID,
+          [Rol.DOCENTE],
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('validarCompetencia rechaza competencia no exigible para el grado configurado', async () => {
+      const mockCompetenciasExigibles = {
+        consultar: vi.fn().mockResolvedValue({
+          estadoConfiguracion: 'CONFIGURADA',
+          competencias: [{ id: 'otra-competencia-grado', nombre: 'Comp Grado' }],
+        }),
+      };
+      const { service } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        mockCompetenciasExigibles,
+      });
+
+      await expect(
+        service.create(
+          {
+            asignacionCursoId: ASIGNACION_ID,
+            periodoAcademicoId: PERIODO_ID,
+            titulo: 'Entregable',
+            descripcion: 'Descripcion',
+            pesoComponente: 20,
+            competenciaId: COMPETENCIA_ID,
+          },
+          CUENTA_DOCENTE_ID,
+          [Rol.DOCENTE],
+        ),
+      ).rejects.toThrow('La competencia seleccionada no es exigible para el curso y grado asignado');
+    });
+
+    it('listarCompetenciasPorAsignacion retorna vacio cuando estadoConfiguracion es NO_EVALUABLE o INCOMPLETA', async () => {
+      const mockCompetenciasExigibles = {
+        consultar: vi.fn().mockResolvedValue({
+          estadoConfiguracion: 'INCOMPLETA',
+          competencias: [],
+        }),
+      };
+      const { service } = crearServicioConMocks({
+        mockCompetenciasExigibles,
+      });
+
+      const res = await service.listarCompetenciasPorAsignacion(ASIGNACION_ID);
+      expect(res).toEqual([]);
+    });
+
+    it('listarCompetenciasPorAsignacion retorna solo competencias exigibles del grado configurado', async () => {
+      const mockCompetenciasExigibles = {
+        consultar: vi.fn().mockResolvedValue({
+          estadoConfiguracion: 'CONFIGURADA',
+          competencias: [
+            {
+              id: COMPETENCIA_ID,
+              nombre: 'Competencia Exigible Grado',
+              descripcion: 'Desc',
+              areaCurricularId: AREA_ID,
+              ciclo: 'VI',
+            },
+          ],
+        }),
+      };
+      const { service } = crearServicioConMocks({
+        mockCompetenciasExigibles,
+      });
+
+      const res = await service.listarCompetenciasPorAsignacion(ASIGNACION_ID);
+      expect(res).toHaveLength(1);
+      expect(res[0]?.id).toBe(COMPETENCIA_ID);
     });
   });
 });
