@@ -305,7 +305,7 @@ describe('CoberturaEntregablesService', () => {
         {
           id: 'hoja-sin-fecha',
           titulo: 'Tarea sin fecha límite configurada',
-          estado: estado_entregable.BORRADOR,
+          estado: estado_entregable.HABILITADO,
           peso_componente: 10,
           fecha_limite: null,
           entregable_padre_id: null,
@@ -322,6 +322,31 @@ describe('CoberturaEntregablesService', () => {
       expect(resultado.hojas).toHaveLength(1);
       expect(resultado.hojas[0].fechaEvaluacion).toBeNull();
       expect(resultado.hojas[0].tieneFechaVerificable).toBe(false);
+    });
+
+    it('ignora entregables en estado BORRADOR y no los cuenta para cubrir competencias', async () => {
+      mockPrisma.entregable.findMany.mockResolvedValue([
+        {
+          id: 'hoja-borrador',
+          titulo: 'Tarea en borrador',
+          estado: estado_entregable.BORRADOR,
+          peso_componente: 10,
+          fecha_limite: new Date('2026-04-10T00:00:00Z'),
+          entregable_padre_id: null,
+          competencia_id: COMP_1_ID,
+          competencia: { id: COMP_1_ID, nombre: 'Resuelve problemas de cantidad' },
+        },
+      ]);
+
+      const resultado = await servicio.consultarCobertura({
+        asignacionCursoId: ASIGNACION_ID,
+        periodoAcademicoId: PERIODO_ID,
+      });
+
+      expect(resultado.hojas).toHaveLength(0);
+      expect(resultado.totalCubiertas).toBe(0);
+      expect(resultado.totalFaltantes).toBe(2);
+      expect(resultado.todasLasCompetenciasCubiertas).toBe(false);
     });
   });
 

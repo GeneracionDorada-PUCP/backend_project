@@ -302,6 +302,11 @@ export class CoberturaEntregablesService {
         continue;
       }
 
+      // Solo contar entregables que están publicados (no en borrador ni creados sin publicar)
+      if (nodo.estado === 'BORRADOR') {
+        continue;
+      }
+
       // Resolver competencia (propia o heredada del padre más cercano)
       const { competenciaId, competenciaNombre } = this.resolverCompetencia(nodo, mapaNodos);
 

@@ -58,6 +58,10 @@ export class ValidadorCoberturaHojasPrisma implements ValidadorCoberturaHojas {
       if (conHijos.has(nodo.id)) {
         continue;
       }
+      // Solo contar entregables publicados (no en borrador)
+      if (nodo.estado === 'BORRADOR') {
+        continue;
+      }
       const competenciaId = competenciaHeredada(nodo, porId);
       const competencia = competenciaId ? exigibles.get(competenciaId) : undefined;
       if (!competencia) {
