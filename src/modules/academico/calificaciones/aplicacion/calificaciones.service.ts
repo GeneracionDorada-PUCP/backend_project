@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { estado_entregable, estado_evidencia, tipo_registro } from '@prisma/client';
+import { estado_entregable, estado_evidencia, estado_periodo, tipo_registro } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { GuardarCalificacionesDto } from '../api/dto/guardar-calificaciones.dto.js';
 import {
@@ -12,6 +12,12 @@ import {
   bloquearAsignacionPeriodo,
 } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 import { normalizarNotaCuantitativa } from '../../consolidacion-notas/dominio/consolidacion-notas.js';
+import { resolverLinaje } from '../../entregables/dominio/linaje-entregable.js';
+import {
+  ExoneracionesService,
+  claveCobertura,
+} from '../../exoneraciones/aplicacion/exoneraciones.service.js';
+import type { ResultadoCoberturaExoneracion } from '../../exoneraciones/dominio/exoneracion.types.js';
 
 interface CacheEntry<T> {
   data: T;
@@ -41,6 +47,9 @@ export interface EstudianteCalificacionDetalle {
   nota: number | null;
   nivel: string | null;
   estado: estado_evidencia;
+  /** Cobertura de PV-05 para esta hoja; NO_VERIFICABLE no cuenta como exoneración válida. */
+  coberturaExoneracion: ResultadoCoberturaExoneracion;
+  motivoExoneracion: string | null;
 }
 
 export interface ConfiguracionEvaluacionDetalle {
@@ -58,7 +67,11 @@ export interface DetalleCalificacionesRespuesta {
     titulo: string;
     fechaLimite: Date | null;
     peso: number;
+    /** Competencia propia o heredada del entregable padre. */
     competencia: string | null;
+    /** Título del entregable padre que contiene a la hoja, si existe. */
+    unidad: string | null;
+    estado: estado_entregable;
   };
   curso: string;
   seccion: string;
@@ -86,7 +99,10 @@ export class CalificacionesService {
   >();
   private readonly CACHE_TTL_MS = 60_000; // 60 segundos de caché en memoria
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly exoneraciones: ExoneracionesService,
+  ) {}
 
   /**
    * Invalida la memoria caché del detalle de calificaciones
@@ -143,33 +159,53 @@ export class CalificacionesService {
       },
     });
     return Promise.all(
-      cursos.flatMap((curso) =>
-        curso.entregable
+      cursos.flatMap((curso) => {
+        const areaId = curso.docente_componente.componente_curricular.area_curricular_id;
+        return curso.entregable
           .filter((item) => item.other_entregable.length === 0)
-          .map(async (item) => ({
-            id: item.id,
-            titulo: item.titulo,
-            descripcion: item.descripcion,
-            fechaLimite: item.fecha_limite,
-            peso: Number(item.peso_componente),
-            asignacionCursoId: curso.id,
-            componente: curso.docente_componente.componente_curricular.nombre,
-            seccionId: curso.horario.seccion_grado_anio.id,
-            seccion:
-              `${curso.horario.seccion_grado_anio.grado.nombre} ` +
-              `${curso.horario.seccion_grado_anio.nombre}`,
-            anioEscolarId: curso.horario.seccion_grado_anio.anio_escolar_id,
-            anio: curso.horario.seccion_grado_anio.anio_escolar.anio,
-            total: await this.prisma.matricula.count({
+          .map(async (item) => {
+            const matriculas = await this.prisma.matricula.findMany({
               where: {
                 seccion_grado_anio_id: curso.horario.seccion_grado_anio.id,
                 estado: 'CONFIRMADA',
               },
-            }),
-            registrados: item.evidencia.filter((e) => e.estado === estado_evidencia.CALIFICADA)
-              .length,
-          })),
-      ),
+              select: {
+                id: true,
+                exoneracion: {
+                  where: { estado: 'AUTORIZADA' },
+                  select: { area_curricular_id: true, entregable_id: true, competencia_id: true },
+                },
+              },
+            });
+            const evaluables = matriculas.filter(
+              (m) =>
+                !m.exoneracion?.some(
+                  (exo) =>
+                    (areaId && exo.area_curricular_id === areaId) ||
+                    exo.entregable_id === item.id ||
+                    (item.competencia_id && exo.competencia_id === item.competencia_id),
+                ),
+            );
+            return {
+              id: item.id,
+              titulo: item.titulo,
+              descripcion: item.descripcion,
+              fechaLimite: item.fecha_limite,
+              peso: Number(item.peso_componente),
+              asignacionCursoId: curso.id,
+              componente: curso.docente_componente.componente_curricular.nombre,
+              seccionId: curso.horario.seccion_grado_anio.id,
+              seccion:
+                `${curso.horario.seccion_grado_anio.grado.nombre} ` +
+                `${curso.horario.seccion_grado_anio.nombre}`,
+              anioEscolarId: curso.horario.seccion_grado_anio.anio_escolar_id,
+              anio: curso.horario.seccion_grado_anio.anio_escolar.anio,
+              total: evaluables.length,
+              registrados: item.evidencia.filter((e) => e.estado === estado_evidencia.CALIFICADA)
+                .length,
+            };
+          });
+      }),
     );
   }
 
@@ -231,6 +267,7 @@ export class CalificacionesService {
           },
         },
         competencia: true,
+        periodo_academico: true,
         other_entregable: { where: { fecha_eliminacion: null } },
       },
     });
@@ -256,6 +293,11 @@ export class CalificacionesService {
     if (entregable.other_entregable.length > 0) {
       throw new BadRequestException('Solo se pueden calificar entregables hoja');
     }
+    if (operacion === 'registro' && entregable.periodo_academico?.estado !== estado_periodo.ABIERTO) {
+      throw new BadRequestException(
+        'Solo se pueden registrar calificaciones en un periodo académico ABIERTO',
+      );
+    }
     const seccion = entregable.asignacion_curso.horario.seccion_grado_anio;
     const matriculas = await this.prisma.matricula.findMany({
       where: { seccion_grado_anio_id: seccion.id, estado: 'CONFIRMADA' },
@@ -264,6 +306,38 @@ export class CalificacionesService {
         evidencia: { where: { entregable_id: entregableId }, include: { nivel_logro: true } },
       },
       orderBy: { estudiante: { persona: { apellido_paterno: 'asc' } } },
+    });
+    const nodos = await this.prisma.entregable.findMany({
+      where: {
+        asignacion_curso_id: entregable.asignacion_curso_id,
+        periodo_academico_id: entregable.periodo_academico_id,
+        fecha_eliminacion: null,
+      },
+      select: {
+        id: true,
+        titulo: true,
+        entregable_padre_id: true,
+        competencia_id: true,
+        competencia: { select: { id: true, nombre: true } },
+      },
+    });
+    const nodoHoja = nodos.find((nodo) => nodo.id === entregableId);
+    const linaje = nodoHoja
+      ? resolverLinaje(nodoHoja, new Map(nodos.map((nodo) => [nodo.id, nodo])))
+      : { competencia: null, ancestros: [] };
+    const coberturas = await this.exoneraciones.verificarCoberturasPorLote(this.prisma, {
+      areaCurricularId:
+        entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id,
+      fechaInicio: entregable.periodo_academico.fecha_inicio,
+      fechaFin: entregable.periodo_academico.fecha_fin,
+      matriculaIds: matriculas.map((matricula) => matricula.id),
+      hojas: [
+        {
+          id: entregableId,
+          competenciaId: linaje.competencia?.id ?? null,
+          ancestroIds: linaje.ancestros.map((ancestro) => ancestro.id),
+        },
+      ],
     });
     const configuracion = seccion.anio_escolar.configuracion_evaluacion;
     const nivelesLogro =
@@ -283,7 +357,9 @@ export class CalificacionesService {
         titulo: entregable.titulo,
         fechaLimite: entregable.fecha_limite,
         peso: Number(entregable.peso_componente),
-        competencia: entregable.competencia?.nombre ?? null,
+        competencia: linaje.competencia?.nombre ?? null,
+        unidad: linaje.ancestros[0]?.titulo ?? null,
+        estado: entregable.estado,
       },
       curso: entregable.asignacion_curso.docente_componente.componente_curricular.nombre,
       seccion: `${seccion.grado.nombre} ${seccion.nombre}`,
@@ -299,6 +375,9 @@ export class CalificacionesService {
       estudiantes: matriculas.map((matricula) => {
         const evidencia = matricula.evidencia[0];
         const nivel = evidencia?.nivel_logro?.nombre ?? null;
+        const cobertura = coberturas.get(claveCobertura(matricula.id, entregableId));
+        const tieneExoneracion =
+          evidencia?.estado === estado_evidencia.EXONERADO || cobertura?.resultado === 'APLICA';
         return {
           matriculaId: matricula.id,
           codigo: matricula.estudiante.codigo_estudiante,
@@ -307,7 +386,11 @@ export class CalificacionesService {
             `${matricula.estudiante.persona.nombres}`,
           nota: evidencia?.nota_original == null ? null : Number(evidencia.nota_original),
           nivel,
-          estado: evidencia?.estado ?? estado_evidencia.PENDIENTE,
+          estado: tieneExoneracion
+            ? estado_evidencia.EXONERADO
+            : (evidencia?.estado ?? estado_evidencia.PENDIENTE),
+          coberturaExoneracion: cobertura?.resultado ?? 'NO_APLICA',
+          motivoExoneracion: cobertura?.resultado === 'NO_APLICA' ? null : (cobertura?.motivo ?? null),
         };
       }),
     };
@@ -367,6 +450,10 @@ export class CalificacionesService {
       const estudiante = estudiantes.get(resultado.matriculaId);
       if (!estudiante) {
         errores.push(`Matrícula ${resultado.matriculaId}: no pertenece a esta sección`);
+        continue;
+      }
+      if (estudiante.estado === estado_evidencia.EXONERADO) {
+        errores.push(`${estudiante.nombre}: está exonerado y no requiere nota en este entregable`);
         continue;
       }
       if (configuracion.tipoRegistro === tipo_registro.CUANTITATIVO) {

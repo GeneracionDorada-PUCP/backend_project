@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, estado_evidencia, tipo_registro } from '@prisma/client';
 
 export type DecimalLike = Prisma.Decimal | number | string;
 
@@ -35,14 +35,52 @@ export function consolidarPromedioCualitativo(
     return valor;
   });
   const promedioExacto = calcularPromedioNumerico(valores)!;
-  // Decimal#round usa half-up; restar una fracción mínima conserva los valores no empatados
-  // y transforma exactamente n.5 en n, como exige la regla institucional.
-  const ordinal = promedioExacto.plus('0.499999999').floor().toNumber();
-  const nombre = Object.entries(ORDINAL_CUALITATIVO).find(([, valor]) => valor === ordinal)?.[0];
+  const { ordinal, nombre } = resolverNivelCualitativo(promedioExacto);
   const nivel = niveles.find((item) => item.nombre.toUpperCase() === nombre);
-  if (!nivel || !nombre)
-    throw new Error('No existe nivel institucional para el promedio cualitativo');
+  if (!nivel) throw new Error('No existe nivel institucional para el promedio cualitativo');
   return { promedioExacto, nivel, valorOrdinal: ordinal };
+}
+
+/** Valor ordinal institucional de un nivel de logro (C=0, B=1, A=2, AD=3). */
+export function ordinalDeNivel(nombre: string): number | null {
+  return ORDINAL_CUALITATIVO[nombre.toUpperCase()] ?? null;
+}
+
+/**
+ * Traduce un promedio ordinal al nivel institucional. Decimal#round usa half-up; restar una
+ * fracción mínima conserva los valores no empatados y transforma exactamente n.5 en n, como
+ * exige la regla institucional.
+ */
+export function resolverNivelCualitativo(promedio: DecimalLike): {
+  ordinal: number;
+  nombre: string;
+} {
+  const ordinal = new Prisma.Decimal(promedio).plus('0.499999999').floor().toNumber();
+  const nombre = Object.entries(ORDINAL_CUALITATIVO).find(([, valor]) => valor === ordinal)?.[0];
+  if (!nombre) {
+    throw new Error('No existe nivel institucional para el promedio cualitativo');
+  }
+  return { ordinal, nombre };
+}
+
+/** Evidencia mínima para decidir si guarda el valor que exige el régimen del año. */
+export interface EvidenciaEvaluable {
+  estado: estado_evidencia;
+  nota_original: DecimalLike | null;
+  nivel_logro_id: string | null;
+}
+
+/** Una evidencia cuenta solo si guarda el valor del régimen del año; nunca se inventa. */
+export function evidenciaCalificada(
+  evidencia: EvidenciaEvaluable,
+  tipoRegistro: tipo_registro,
+): boolean {
+  return (
+    evidencia.estado === estado_evidencia.CALIFICADA &&
+    (tipoRegistro === tipo_registro.CUANTITATIVO
+      ? evidencia.nota_original !== null
+      : evidencia.nivel_logro_id !== null)
+  );
 }
 
 /**

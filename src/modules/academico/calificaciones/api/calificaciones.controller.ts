@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -22,7 +23,13 @@ import {
   type DetalleCalificacionesRespuesta,
   type GuardarCalificacionesRespuesta,
 } from '../aplicacion/calificaciones.service.js';
+import {
+  AvanceCalificacionesService,
+  type HojaCursoNotas,
+  type ResumenCursoNotas,
+} from '../aplicacion/avance-calificaciones.service.js';
 import { GuardarCalificacionesDto } from './dto/guardar-calificaciones.dto.js';
+import { ResumenCursosQueryDto } from './dto/resumen-cursos-query.dto.js';
 
 /**
  * @fileoverview Controlador REST para la consulta y registro de calificaciones de entregables.
@@ -37,7 +44,29 @@ import { GuardarCalificacionesDto } from './dto/guardar-calificaciones.dto.js';
 @Roles(Rol.DOCENTE)
 @Controller('calificaciones')
 export class CalificacionesController {
-  constructor(private readonly service: CalificacionesService) {}
+  constructor(
+    private readonly service: CalificacionesService,
+    private readonly avance: AvanceCalificacionesService,
+  ) {}
+
+  @Get('docente/resumen-cursos')
+  @ApiOperation({ summary: 'Resumir el avance de notas de los cursos del docente por bimestre' })
+  resumirCursos(
+    @Query() query: ResumenCursosQueryDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ): Promise<ResumenCursoNotas[]> {
+    return this.avance.resumirCursos(usuario.id, query.anioEscolarId, query.periodoAcademicoId);
+  }
+
+  @Get('docente/cursos/:asignacionCursoId/periodos/:periodoAcademicoId/hojas')
+  @ApiOperation({ summary: 'Listar las hojas de un curso y bimestre con su avance de notas' })
+  listarHojas(
+    @Param('asignacionCursoId', ParseUUIDPipe) asignacionCursoId: string,
+    @Param('periodoAcademicoId', ParseUUIDPipe) periodoAcademicoId: string,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ): Promise<HojaCursoNotas[]> {
+    return this.avance.listarHojas(usuario.id, asignacionCursoId, periodoAcademicoId);
+  }
 
   @Get('docente/entregables')
   @ApiOperation({ summary: 'Listar entregables hoja asignados al docente' })
