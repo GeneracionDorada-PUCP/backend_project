@@ -613,12 +613,14 @@ export class ConsolidacionNotasService {
     };
 
     const obligatorias = new Set(exigibles.competencias.map((competencia) => competencia.id));
-    const hojasEvaluables = hojas.flatMap((hoja) => {
-      const { competencia, ancestroIds } = linaje(hoja);
-      return competencia && obligatorias.has(competencia.id)
-        ? [{ hoja, competenciaId: competencia.id, ancestroIds }]
-        : [];
-    });
+    const hojasEvaluables = hojas
+      .filter((hoja) => hoja.estado !== estado_entregable.BORRADOR)
+      .flatMap((hoja) => {
+        const { competencia, ancestroIds } = linaje(hoja);
+        return competencia && obligatorias.has(competencia.id)
+          ? [{ hoja, competenciaId: competencia.id, ancestroIds }]
+          : [];
+      });
     const coberturas = await this.exoneraciones.verificarCoberturasPorLote(prisma, {
       areaCurricularId: contexto.areaCurricularId,
       fechaInicio: contexto.periodoFechaInicio,

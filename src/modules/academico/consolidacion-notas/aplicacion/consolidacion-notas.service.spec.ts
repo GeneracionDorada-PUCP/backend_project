@@ -266,7 +266,7 @@ describe('ConsolidacionNotasService', () => {
       {
         id: 'hoja',
         titulo: 'Práctica 1',
-        estado: 'BORRADOR',
+        estado: 'HABILITADO',
         entregable_padre_id: null,
         competencia_id: 'competencia',
         competencia: { id: 'competencia', nombre: 'Matemática' },
@@ -290,8 +290,27 @@ describe('ConsolidacionNotasService', () => {
       estado: 'PENDIENTE',
       promedioExacto: null,
       nivelLogro: null,
-      hojasPendientes: [{ id: 'hoja', titulo: 'Práctica 1', estado: 'BORRADOR' }],
+      hojasPendientes: [{ id: 'hoja', titulo: 'Práctica 1', estado: 'HABILITADO' }],
     });
+  });
+
+  it('ignora hojas en BORRADOR al consolidar resultados', async () => {
+    const { servicio, base } = crearServicio();
+    base.entregable.findMany.mockResolvedValue([
+      {
+        id: 'hoja-borrador',
+        titulo: 'Borrador sin publicar',
+        estado: 'BORRADOR',
+        entregable_padre_id: null,
+        competencia_id: 'competencia',
+        competencia: { id: 'competencia', nombre: 'Matemática' },
+        other_entregable: [],
+        evidencia: [],
+      },
+    ]);
+    const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+    // Como no hay hojas publicadas con evidencia, no hay hojas evaluables aplicadas
+    expect(respuesta.resultados[0]?.hojasPendientes).toHaveLength(0);
   });
 
   describe('contrato oficial para A4 y A5', () => {
