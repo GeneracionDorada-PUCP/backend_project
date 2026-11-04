@@ -27,8 +27,11 @@ export interface HojaLibreta {
 export interface UnidadLibreta {
   id: string | null;
   titulo: string;
+  descripcion?: string | null;
   pesoComponente: number | null;
+  padreId?: string | null;
   resultado: string | null;
+  subunidades?: UnidadLibreta[];
   hojas: HojaLibreta[];
 }
 

@@ -57,6 +57,34 @@ describe('calcularResultadoBimestre', () => {
     expect(unidad?.hojas.map((item) => item.id)).toEqual(['a', 'b']);
   });
 
+  it('anida correctamente subunidades dentro de unidades padre multinivel', () => {
+    const r = calcularResultadoBimestre(
+      [
+        hoja('padre-raiz', { esHoja: false, pesoComponente: 100, calificada: false, nota: null }),
+        hoja('hoja-directa', { padreId: 'padre-raiz', pesoComponente: 55, nota: new Prisma.Decimal(11) }),
+        hoja('subunidad', { padreId: 'padre-raiz', esHoja: false, pesoComponente: 45, calificada: false, nota: null }),
+        hoja('nieto-1', { padreId: 'subunidad', pesoComponente: 1, nota: new Prisma.Decimal(11) }),
+        hoja('nieto-2', { padreId: 'subunidad', pesoComponente: 1, nota: new Prisma.Decimal(20) }),
+      ],
+      cuantitativo,
+      true,
+    );
+    expect(r.resultado).toBe('13.03');
+    // En el primer nivel solo debe estar padre-raiz (no subunidad)
+    expect(r.unidades).toHaveLength(1);
+    const raiz = r.unidades[0];
+    expect(raiz.id).toBe('padre-raiz');
+    expect(raiz.resultado).toBe('13.03');
+    expect(raiz.hojas.map((h) => h.id)).toEqual(['hoja-directa']);
+    expect(raiz.subunidades).toHaveLength(1);
+
+    const sub = raiz.subunidades![0];
+    expect(sub.id).toBe('subunidad');
+    expect(sub.resultado).toBe('15.50');
+    expect(sub.pesoComponente).toBe(45);
+    expect(sub.hojas.map((h) => h.id)).toEqual(['nieto-1', 'nieto-2']);
+  });
+
   it('en el bimestre en curso una nota faltante es Pendiente y el curso no tiene resultado', () => {
     const r = calcularResultadoBimestre(
       [hoja('a'), hoja('b', { calificada: false, nota: null })],

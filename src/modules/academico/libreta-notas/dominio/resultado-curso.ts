@@ -213,22 +213,56 @@ function agruparPorUnidad(
   celdas: (HojaLibreta & { padreId: string | null })[],
   resultadoDe: (id: string) => string | null,
 ): UnidadLibreta[] {
-  const porPadre = new Map<string | null, (HojaLibreta & { padreId: string | null })[]>();
-  for (const celda of celdas) {
-    const padre = visibles.some((nodo) => nodo.id === celda.padreId) ? celda.padreId : null;
-    porPadre.set(padre, [...(porPadre.get(padre) ?? []), celda]);
+  const celdasMap = new Map<string, HojaLibreta>();
+  for (const c of celdas) {
+    const { padreId: _p, ...hoja } = c;
+    celdasMap.set(c.id, hoja);
   }
-  return [...porPadre.entries()].map(([padreId, hojas]) => {
-    const padre = visibles.find((nodo) => nodo.id === padreId);
+
+  const idsVisibles = new Set(visibles.map((v) => v.id));
+
+  function construirUnidad(padreId: string | null): UnidadLibreta {
+    const padre = padreId ? visibles.find((n) => n.id === padreId) : null;
+    const hijos = visibles.filter((n) => {
+      const p = n.padreId && idsVisibles.has(n.padreId) ? n.padreId : null;
+      return p === padreId;
+    });
+
+    const hojas: HojaLibreta[] = hijos
+      .filter((h) => h.esHoja && celdasMap.has(h.id))
+      .map((h) => ({
+        ...celdasMap.get(h.id)!,
+        unidad: padre?.titulo ?? null,
+      }));
+
+    const subunidades: UnidadLibreta[] =
+      padreId !== null
+        ? hijos.filter((h) => !h.esHoja).map((sub) => construirUnidad(sub.id))
+        : [];
+
     return {
       id: padreId,
       titulo: padre?.titulo ?? 'Entregables sin unidad',
+      descripcion: padre?.descripcion ?? null,
       pesoComponente: padre?.pesoComponente ?? null,
+      padreId: padre?.padreId ?? null,
       resultado: padreId ? resultadoDe(padreId) : null,
-      hojas: hojas.map(({ padreId: _padre, ...hoja }) => ({
-        ...hoja,
-        unidad: padre?.titulo ?? null,
-      })),
+      subunidades,
+      hojas,
     };
+  }
+
+  const raicesAgrupadores = visibles.filter((n) => {
+    const padreValido = n.padreId && idsVisibles.has(n.padreId);
+    return !n.esHoja && !padreValido;
   });
+
+  const unidades: UnidadLibreta[] = raicesAgrupadores.map((r) => construirUnidad(r.id));
+
+  const sinUnidad = construirUnidad(null);
+  if (sinUnidad.hojas.length > 0) {
+    unidades.push(sinUnidad);
+  }
+
+  return unidades;
 }
