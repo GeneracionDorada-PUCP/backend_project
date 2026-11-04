@@ -517,6 +517,53 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       expect(creado).toBeDefined();
     });
 
+    it('3a-3. Crear hijo bajo padre en BORRADOR con competencia: desvincula la competencia del padre y permite la creación', async () => {
+      const { service, mockPrisma } = crearServicioConMocks({
+        estadoPadre: estado_entregable.BORRADOR,
+      });
+      mockPrisma.entregable.findFirst.mockImplementation(async ({ where }: any) => {
+        if (where?.id === PADRE_ID) {
+          return {
+            id: PADRE_ID,
+            titulo: 'Padre Entregable',
+            descripcion: 'Descripción del padre',
+            fecha_limite: null,
+            peso_componente: 30,
+            estado: estado_entregable.BORRADOR,
+            asignacion_curso_id: ASIGNACION_ID,
+            periodo_academico_id: PERIODO_ID,
+            competencia_id: COMPETENCIA_ID,
+            entregable_padre_id: null,
+            fecha_creacion: new Date('2026-10-01T10:00:00.000Z'),
+            fecha_modificacion: new Date('2026-10-01T10:00:00.000Z'),
+            fecha_eliminacion: null,
+          };
+        }
+        return null;
+      });
+
+      const hijo = await service.create(
+        {
+          asignacionCursoId: ASIGNACION_ID,
+          periodoAcademicoId: PERIODO_ID,
+          titulo: 'Subentregable hijo',
+          descripcion: 'Descripción hijo',
+          pesoComponente: 50,
+          entregablePadreId: PADRE_ID,
+        },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      );
+
+      expect(hijo).toBeDefined();
+      expect(mockPrisma.entregable.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: PADRE_ID },
+          data: { competencia_id: null },
+        }),
+      );
+    });
+
     it('3b. Hoja BORRADOR con año escolar no activo: PATCH HABILITADO es rechazado con 409 Conflict', async () => {
       const { service } = crearServicioConMocks({
         estado: estado_entregable.BORRADOR,

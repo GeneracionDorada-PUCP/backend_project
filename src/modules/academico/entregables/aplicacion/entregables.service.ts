@@ -233,9 +233,13 @@ export class EntregablesService {
     }
     const padre = await this.ramaBorrador(tx, id, contexto, nodoQueSeMueve);
     if (padre.competencia_id !== null) {
-      throw new ConflictException(
-        'No se pueden agregar hijos a un padre con competencia asociada; las competencias corresponden a hojas',
-      );
+      // Al recibir un hijo, el entregable en borrador pasa de ser hoja evaluable a nodo padre.
+      // Las competencias corresponden únicamente a hojas, por lo que se desvincula del padre.
+      await tx.entregable.update({
+        where: { id: padre.id },
+        data: { competencia_id: null },
+      });
+      padre.competencia_id = null;
     }
   }
 
