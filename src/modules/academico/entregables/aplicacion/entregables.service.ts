@@ -176,7 +176,7 @@ export class EntregablesService {
       contexto.asignacionCursoId,
       contexto.periodoAcademicoId,
     );
-    if (periodo.estado !== estado_periodo.ABIERTO) {
+    if (periodo.estado === estado_periodo.CERRADO) {
       throw new ConflictException('El periodo académico está cerrado y no admite modificaciones');
     }
     if (!periodo.anio_escolar || periodo.anio_escolar.activo !== estado_anio_escolar.ACTIVO) {
@@ -676,6 +676,14 @@ export class EntregablesService {
         if (campos.some((campo) => campo !== 'estado')) {
           throw new ConflictException(
             'La publicación solo admite el estado; no puede combinarse con cambios pedagógicos o de estructura',
+          );
+        }
+        const periodo = await tx.periodo_academico.findUnique({
+          where: { id: origen.periodoAcademicoId },
+        });
+        if (periodo?.estado !== estado_periodo.ABIERTO) {
+          throw new ConflictException(
+            'Solo se pueden publicar entregables cuando el periodo académico esté ABIERTO',
           );
         }
         await this.ramaBorrador(tx, id, origen);

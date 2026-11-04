@@ -473,6 +473,50 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       ).rejects.toThrow(ConflictException);
     });
 
+    it('3a. Hoja BORRADOR con periodo POR_ABRIR: PATCH HABILITADO es rechazado con 409 Conflict', async () => {
+      const { service } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        hijosActivosCount: 0,
+        periodoEstado: estado_periodo.POR_ABRIR,
+      });
+
+      await expect(
+        service.update(ENTREGABLE_ID, { estado: estado_entregable.HABILITADO }, CUENTA_DOCENTE_ID, [
+          Rol.DOCENTE,
+        ]),
+      ).rejects.toThrow('Solo se pueden publicar entregables cuando el periodo académico esté ABIERTO');
+    });
+
+    it('3a-2. Hoja BORRADOR con periodo POR_ABRIR: crear y editar borrador es permitido', async () => {
+      const { service } = crearServicioConMocks({
+        estado: estado_entregable.BORRADOR,
+        hijosActivosCount: 0,
+        periodoEstado: estado_periodo.POR_ABRIR,
+      });
+
+      const editado = await service.update(
+        ENTREGABLE_ID,
+        { titulo: 'Título actualizado en borrador' },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      );
+      expect(editado).toBeDefined();
+
+      const creado = await service.create(
+        {
+          asignacionCursoId: ASIGNACION_ID,
+          periodoAcademicoId: PERIODO_ID,
+          titulo: 'Nuevo borrador',
+          descripcion: 'Descripción del borrador',
+          pesoComponente: 20,
+          competenciaId: COMPETENCIA_ID,
+        },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      );
+      expect(creado).toBeDefined();
+    });
+
     it('3b. Hoja BORRADOR con año escolar no activo: PATCH HABILITADO es rechazado con 409 Conflict', async () => {
       const { service } = crearServicioConMocks({
         estado: estado_entregable.BORRADOR,
