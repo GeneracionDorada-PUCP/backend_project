@@ -22,6 +22,7 @@ import {
 import {
   consolidarPromedioNumerico,
   consolidarPromedioCualitativo,
+  evidenciaCalificada,
 } from '../dominio/consolidacion-notas.js';
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
 import {
@@ -109,6 +110,15 @@ export interface ConsolidacionNotasRespuesta {
   origen: OrigenConsolidacion;
 }
 
+/** Resultado oficial guardado de una competencia en un periodo. */
+export interface ResultadoOficialPeriodo {
+  competenciaId: string;
+  periodoAcademicoId: string;
+  estado: EstadoConsolidacion;
+  promedioMostrado: string | null;
+  nivelLogro: string | null;
+}
+
 interface MatriculaConfirmada {
   id: string;
   estudiante: string;
@@ -183,6 +193,35 @@ export class ConsolidacionNotasService {
       return this.leerPersistidos(cliente, contexto);
     }
     return this.calcular(cliente, contexto);
+  }
+
+  /**
+   * Resultados oficiales guardados de una matrícula en varios periodos (lectura para A5). Solo
+   * devuelve lo persistido: no calcula ni completa valores que A3 todavía no consolidó.
+   */
+  async listarOficialesDeMatricula(
+    cliente: Cliente,
+    matriculaId: string,
+    periodoAcademicoIds: string[],
+  ): Promise<ResultadoOficialPeriodo[]> {
+    const filas = await cliente.nota_competencia_periodo.findMany({
+      where: { matricula_id: matriculaId, periodo_academico_id: { in: periodoAcademicoIds } },
+      select: {
+        competencia_id: true,
+        periodo_academico_id: true,
+        estado: true,
+        valor_numerico: true,
+        promedio_ordinal: true,
+        nivel_logro: { select: { nombre: true } },
+      },
+    });
+    return filas.map((fila) => ({
+      competenciaId: fila.competencia_id,
+      periodoAcademicoId: fila.periodo_academico_id,
+      estado: this.estadoRespuesta(fila.estado),
+      promedioMostrado: fila.valor_numerico?.toFixed(2) ?? null,
+      nivelLogro: fila.nivel_logro?.nombre ?? null,
+    }));
   }
 
   /**
@@ -513,16 +552,6 @@ export class ConsolidacionNotasService {
       .sort((a, b) => a.estudiante.localeCompare(b.estudiante));
   }
 
-  /** Una evidencia cuenta solo si guarda el valor del régimen del año; nunca se inventa. */
-  private estaCalificada(evidencia: EvidenciaCalculable, tipoRegistro: tipo_registro): boolean {
-    return (
-      evidencia.estado === estado_evidencia.CALIFICADA &&
-      (tipoRegistro === tipo_registro.CUANTITATIVO
-        ? evidencia.nota_original !== null
-        : evidencia.nivel_logro !== null)
-    );
-  }
-
   private async calcular(
     prisma: Cliente,
     contexto: ContextoConsolidacion,
@@ -622,12 +651,12 @@ export class ConsolidacionNotasService {
         const exigidas = aplicables.filter((item) => item.cobertura.resultado === 'NO_APLICA');
         const calificadas = exigidas
           .flatMap((item) => item.evidencias)
-          .filter((item) => this.estaCalificada(item, contexto.tipoRegistro));
+          .filter((item) => evidenciaCalificada(item, contexto.tipoRegistro));
         const hojasPendientes = exigidas
           .filter(
             (item) =>
               !item.evidencias.some((evidencia) =>
-                this.estaCalificada(evidencia, contexto.tipoRegistro),
+                evidenciaCalificada(evidencia, contexto.tipoRegistro),
               ),
           )
           .map(({ hoja }) => ({ id: hoja.id, titulo: hoja.titulo, estado: hoja.estado }));

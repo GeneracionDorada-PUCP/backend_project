@@ -107,6 +107,7 @@ function crearServicio(escenario: Escenario = {}) {
     docente: { findFirst: vi.fn().mockResolvedValue({ id: DOCENTE_ID }) },
     entregable: {
       findFirst: vi.fn().mockResolvedValue(escenario.existe === false ? null : entregable),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     matricula: {
       findMany: vi.fn().mockResolvedValue([matricula]),
@@ -116,8 +117,12 @@ function crearServicio(escenario: Escenario = {}) {
     nivel_logro: { findMany: vi.fn().mockResolvedValue([{ nombre: 'A' }]) },
     $transaction: vi.fn(async (callback: (cliente: typeof tx) => Promise<unknown>) => callback(tx)),
   };
-  const servicio = new CalificacionesService(prisma as unknown as PrismaService);
-  return { servicio, prisma, tx, entregable, matricula };
+  const exoneraciones = { verificarCoberturasPorLote: vi.fn().mockResolvedValue(new Map()) };
+  const servicio = new CalificacionesService(
+    prisma as unknown as PrismaService,
+    exoneraciones as never,
+  );
+  return { servicio, prisma, tx, entregable, matricula, exoneraciones };
 }
 
 const operaciones: { nombre: string; dto: GuardarCalificacionesDto; calificada: boolean }[] = [

@@ -12,6 +12,12 @@ import {
   bloquearAsignacionPeriodo,
 } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 import { normalizarNotaCuantitativa } from '../../consolidacion-notas/dominio/consolidacion-notas.js';
+import { resolverLinaje } from '../../entregables/dominio/linaje-entregable.js';
+import {
+  ExoneracionesService,
+  claveCobertura,
+} from '../../exoneraciones/aplicacion/exoneraciones.service.js';
+import type { ResultadoCoberturaExoneracion } from '../../exoneraciones/dominio/exoneracion.types.js';
 
 interface CacheEntry<T> {
   data: T;
@@ -41,6 +47,9 @@ export interface EstudianteCalificacionDetalle {
   nota: number | null;
   nivel: string | null;
   estado: estado_evidencia;
+  /** Cobertura de PV-05 para esta hoja; NO_VERIFICABLE no cuenta como exoneración válida. */
+  coberturaExoneracion: ResultadoCoberturaExoneracion;
+  motivoExoneracion: string | null;
 }
 
 export interface ConfiguracionEvaluacionDetalle {
@@ -58,7 +67,11 @@ export interface DetalleCalificacionesRespuesta {
     titulo: string;
     fechaLimite: Date | null;
     peso: number;
+    /** Competencia propia o heredada del entregable padre. */
     competencia: string | null;
+    /** Título del entregable padre que contiene a la hoja, si existe. */
+    unidad: string | null;
+    estado: estado_entregable;
   };
   curso: string;
   seccion: string;
@@ -86,7 +99,10 @@ export class CalificacionesService {
   >();
   private readonly CACHE_TTL_MS = 60_000; // 60 segundos de caché en memoria
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly exoneraciones: ExoneracionesService,
+  ) {}
 
   /**
    * Invalida la memoria caché del detalle de calificaciones
@@ -288,9 +304,40 @@ export class CalificacionesService {
       include: {
         estudiante: { include: { persona: true } },
         evidencia: { where: { entregable_id: entregableId }, include: { nivel_logro: true } },
-        exoneracion: { where: { estado: 'AUTORIZADA' } },
       },
       orderBy: { estudiante: { persona: { apellido_paterno: 'asc' } } },
+    });
+    const nodos = await this.prisma.entregable.findMany({
+      where: {
+        asignacion_curso_id: entregable.asignacion_curso_id,
+        periodo_academico_id: entregable.periodo_academico_id,
+        fecha_eliminacion: null,
+      },
+      select: {
+        id: true,
+        titulo: true,
+        entregable_padre_id: true,
+        competencia_id: true,
+        competencia: { select: { id: true, nombre: true } },
+      },
+    });
+    const nodoHoja = nodos.find((nodo) => nodo.id === entregableId);
+    const linaje = nodoHoja
+      ? resolverLinaje(nodoHoja, new Map(nodos.map((nodo) => [nodo.id, nodo])))
+      : { competencia: null, ancestros: [] };
+    const coberturas = await this.exoneraciones.verificarCoberturasPorLote(this.prisma, {
+      areaCurricularId:
+        entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id,
+      fechaInicio: entregable.periodo_academico.fecha_inicio,
+      fechaFin: entregable.periodo_academico.fecha_fin,
+      matriculaIds: matriculas.map((matricula) => matricula.id),
+      hojas: [
+        {
+          id: entregableId,
+          competenciaId: linaje.competencia?.id ?? null,
+          ancestroIds: linaje.ancestros.map((ancestro) => ancestro.id),
+        },
+      ],
     });
     const configuracion = seccion.anio_escolar.configuracion_evaluacion;
     const nivelesLogro =
@@ -310,7 +357,9 @@ export class CalificacionesService {
         titulo: entregable.titulo,
         fechaLimite: entregable.fecha_limite,
         peso: Number(entregable.peso_componente),
-        competencia: entregable.competencia?.nombre ?? null,
+        competencia: linaje.competencia?.nombre ?? null,
+        unidad: linaje.ancestros[0]?.titulo ?? null,
+        estado: entregable.estado,
       },
       curso: entregable.asignacion_curso.docente_componente.componente_curricular.nombre,
       seccion: `${seccion.grado.nombre} ${seccion.nombre}`,
@@ -326,18 +375,9 @@ export class CalificacionesService {
       estudiantes: matriculas.map((matricula) => {
         const evidencia = matricula.evidencia[0];
         const nivel = evidencia?.nivel_logro?.nombre ?? null;
-        const areaId =
-          entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id;
+        const cobertura = coberturas.get(claveCobertura(matricula.id, entregableId));
         const tieneExoneracion =
-          evidencia?.estado === estado_evidencia.EXONERADO ||
-          Boolean(
-            matricula.exoneracion?.some(
-              (exo) =>
-                (areaId && exo.area_curricular_id === areaId) ||
-                exo.entregable_id === entregable.id ||
-                (entregable.competencia_id && exo.competencia_id === entregable.competencia_id),
-            ),
-          );
+          evidencia?.estado === estado_evidencia.EXONERADO || cobertura?.resultado === 'APLICA';
         return {
           matriculaId: matricula.id,
           codigo: matricula.estudiante.codigo_estudiante,
@@ -349,6 +389,8 @@ export class CalificacionesService {
           estado: tieneExoneracion
             ? estado_evidencia.EXONERADO
             : (evidencia?.estado ?? estado_evidencia.PENDIENTE),
+          coberturaExoneracion: cobertura?.resultado ?? 'NO_APLICA',
+          motivoExoneracion: cobertura?.resultado === 'NO_APLICA' ? null : (cobertura?.motivo ?? null),
         };
       }),
     };
@@ -408,6 +450,10 @@ export class CalificacionesService {
       const estudiante = estudiantes.get(resultado.matriculaId);
       if (!estudiante) {
         errores.push(`Matrícula ${resultado.matriculaId}: no pertenece a esta sección`);
+        continue;
+      }
+      if (estudiante.estado === estado_evidencia.EXONERADO) {
+        errores.push(`${estudiante.nombre}: está exonerado y no requiere nota en este entregable`);
         continue;
       }
       if (configuracion.tipoRegistro === tipo_registro.CUANTITATIVO) {
