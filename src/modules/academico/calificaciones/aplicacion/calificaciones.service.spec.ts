@@ -3,6 +3,7 @@ import {
   estado_asignacion_periodo_enum,
   estado_entregable,
   estado_evidencia,
+  estado_periodo,
   tipo_registro,
 } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
@@ -32,6 +33,12 @@ function crearServicio(escenario: Escenario = {}) {
     id: ENTREGABLE_ID,
     asignacion_curso_id: 'curso',
     periodo_academico_id: 'periodo',
+    periodo_academico: {
+      id: 'periodo',
+      estado: estado_periodo.ABIERTO,
+      fecha_inicio: new Date('2026-03-01'),
+      fecha_fin: new Date('2026-05-15'),
+    },
     titulo: 'Evaluación de matemática',
     descripcion: 'Resolver los ejercicios',
     estado: escenario.estado ?? estado_entregable.HABILITADO,
@@ -43,7 +50,12 @@ function crearServicio(escenario: Escenario = {}) {
     asignacion_curso: {
       id: 'curso',
       docente_id: escenario.propio === false ? 'otro-docente' : DOCENTE_ID,
-      docente_componente: { componente_curricular: { nombre: 'Matemática' } },
+      docente_componente: {
+        componente_curricular: {
+          nombre: 'Matemática',
+          area_curricular_id: 'area-matematica',
+        },
+      },
       horario: {
         seccion_grado_anio: {
           id: 'seccion',
