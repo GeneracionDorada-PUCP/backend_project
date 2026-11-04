@@ -147,7 +147,7 @@ describe('AC09: publicación e integridad de toda la jerarquía', () => {
       ),
     ).rejects.toThrow(/contradictorios/);
   });
-  it('impide competencia en padres y crear hijos bajo hoja con competencia', async () => {
+  it('impide competencia en padres y desvincula competencia al crear hijos bajo hoja con competencia', async () => {
     const e = escenario();
     e.registros.push(e.base('hijo', 'nodo'));
     await expect(
@@ -155,7 +155,9 @@ describe('AC09: publicación e integridad de toda la jerarquía', () => {
     ).rejects.toThrow(/hojas/);
     const otro = escenario();
     otro.registros[0].competencia_id = 'competencia';
-    await expect(otro.crearHijo()).rejects.toThrow(/competencia/);
+    const hijoCreado = await otro.crearHijo();
+    expect(hijoCreado).toBeDefined();
+    expect(otro.registros[0].competencia_id).toBeNull();
   });
 });
 

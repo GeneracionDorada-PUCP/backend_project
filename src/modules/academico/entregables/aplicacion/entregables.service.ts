@@ -898,22 +898,35 @@ export class EntregablesService {
         periodo_academico_id: periodoAcademicoId,
         entregable_padre_id: null,
         fecha_eliminacion: null,
+        estado: { in: [estado_entregable.HABILITADO, estado_entregable.CERRADO] },
       },
       include: {
         other_entregable: {
-          where: { fecha_eliminacion: null },
+          where: {
+            fecha_eliminacion: null,
+            estado: { in: [estado_entregable.HABILITADO, estado_entregable.CERRADO] },
+          },
           orderBy: { fecha_creacion: 'asc' },
           include: {
             other_entregable: {
-              where: { fecha_eliminacion: null },
+              where: {
+                fecha_eliminacion: null,
+                estado: { in: [estado_entregable.HABILITADO, estado_entregable.CERRADO] },
+              },
               orderBy: { fecha_creacion: 'asc' },
               include: {
                 other_entregable: {
-                  where: { fecha_eliminacion: null },
+                  where: {
+                    fecha_eliminacion: null,
+                    estado: { in: [estado_entregable.HABILITADO, estado_entregable.CERRADO] },
+                  },
                   orderBy: { fecha_creacion: 'asc' },
                   include: {
                     other_entregable: {
-                      where: { fecha_eliminacion: null },
+                      where: {
+                        fecha_eliminacion: null,
+                        estado: { in: [estado_entregable.HABILITADO, estado_entregable.CERRADO] },
+                      },
                       orderBy: { fecha_creacion: 'asc' },
                     },
                   },
@@ -960,7 +973,7 @@ export class EntregablesService {
       },
     );
 
-    let formulaTexto = 'Sin entregables registrados para este periodo';
+    let formulaTexto = 'Sin entregables publicados para este periodo';
     if (entregablesPadre.length > 0) {
       if (totalPesoPadres > 0) {
         formulaTexto = `Nota Final = (${terminosFormula.join(' + ')}) / ${totalPesoPadres}`;

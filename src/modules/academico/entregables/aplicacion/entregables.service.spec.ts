@@ -985,3 +985,54 @@ describe('EntregablesService - bloqueo por asignacion FINALIZADA', () => {
     expect(mockPrisma.entregable.update).not.toHaveBeenCalled();
   });
 });
+
+describe('EntregablesService - getResumenPonderacion', () => {
+  it('filtra entregables en BORRADOR y solo incluye HABILITADO y CERRADO en la formula', async () => {
+    const { service, mockPrisma } = crearServicioConMocks();
+
+    mockPrisma.entregable.findMany.mockImplementation(async ({ where }: any) => {
+      // Verificar que el filtro incluya estado HABILITADO o CERRADO
+      expect(where.estado).toEqual({
+        in: [estado_entregable.HABILITADO, estado_entregable.CERRADO],
+      });
+
+      return [
+        {
+          id: 'entregable-1',
+          titulo: 'Examen Parcial',
+          peso_componente: 40,
+          estado: estado_entregable.HABILITADO,
+          other_entregable: [],
+        },
+        {
+          id: 'entregable-2',
+          titulo: 'Proyecto Final',
+          peso_componente: 60,
+          estado: estado_entregable.CERRADO,
+          other_entregable: [],
+        },
+      ];
+    });
+
+    const resumen = await service.getResumenPonderacion(ASIGNACION_ID, PERIODO_ID);
+
+    expect(resumen.cantidadEntregables).toBe(2);
+    expect(resumen.totalPesoPadres).toBe(100);
+    expect(resumen.formulaTexto).toBe('Nota Final = (40*E1 + 60*E2) / 100');
+    expect(resumen.entregables).toHaveLength(2);
+  });
+
+  it('retorna texto de sin entregables publicados cuando no hay entregables habilitados o cerrados', async () => {
+    const { service, mockPrisma } = crearServicioConMocks();
+
+    mockPrisma.entregable.findMany.mockResolvedValue([]);
+
+    const resumen = await service.getResumenPonderacion(ASIGNACION_ID, PERIODO_ID);
+
+    expect(resumen.cantidadEntregables).toBe(0);
+    expect(resumen.totalPesoPadres).toBe(0);
+    expect(resumen.formulaTexto).toBe('Sin entregables publicados para este periodo');
+    expect(resumen.entregables).toHaveLength(0);
+  });
+});
+
