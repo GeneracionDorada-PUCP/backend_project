@@ -10,6 +10,22 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    # Levantamos un PostgreSQL temporal para los tests
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: testuser
+          POSTGRES_PASSWORD: testpass
+          POSTGRES_DB: testdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout del código
         uses: actions/checkout@v4
@@ -25,9 +41,13 @@ jobs:
 
       - name: Generar Prisma Client
         run: npx prisma generate
+        env:
+          DATABASE_URL: 'postgresql://testuser:testpass@localhost:5432/testdb'
 
       - name: Correr Linter
         run: npm run lint
 
       - name: Correr Tests
         run: npm run test
+        env:
+          DATABASE_URL: 'postgresql://testuser:testpass@localhost:5432/testdb'
