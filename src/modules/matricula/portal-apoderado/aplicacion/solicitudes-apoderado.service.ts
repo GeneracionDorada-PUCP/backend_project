@@ -372,15 +372,27 @@ async obtenerFormulario(
     anio: anio_escolar,
     representados: VinculoRepresentado[],
     tarifasListas: boolean,
+    origenesMapExterno?: Map<string, any>,
   ): Promise<RepresentadoMatriculaEntity[]> {
     if (representados.length === 0) {
       return [];
     }
     const ids = representados.map((r) => r.estudianteId);
     const filas = await this.proceso.listar(anio, ids);
-    const origenes = new Map(
-      (await this.reglas.buscarOrigenesContinuidad(anio, ids)).map((o) => [o.estudianteId, o]),
-    );
+    const origenes =
+      origenesMapExterno ??
+      new Map(
+        (await this.reglas.buscarOrigenesContinuidad(anio, ids)).map((o) => [o.estudianteId, o]),
+      );
+
+    // Consulta en lote (batch) de las solicitudes para evitar el problema N+1 dentro del bucle
+    const matriculaIds = filas
+      .map((f) => f.matriculaId)
+      .filter((id): id is string => Boolean(id));
+    const solicitudesMap =
+      matriculaIds.length > 0
+        ? await this.solicitudes.obtenerUltimasSolicitudes(matriculaIds)
+        : new Map<string, SolicitudMatricula>();
 
     const situaciones: RepresentadoMatriculaEntity[] = [];
     for (const representado of representados) {
@@ -397,35 +409,29 @@ async obtenerFormulario(
         });
         continue;
       }
-const base = fila ?? this.filaVacia(representado, TipoSolicitudMatricula.ADMISION);
+      const base = fila ?? this.filaVacia(representado, TipoSolicitudMatricula.ADMISION);
 
-      // 1. Obtener el último envío de la familia y la última decisión del colegio
-      const ultimoEnvio = base.matriculaId
-        ? await this.solicitudes.obtenerUltimaSolicitud(base.matriculaId)
-        : null;
+      // Usar los datos de la solicitud y decisión precargados en lote
+      const solicitud = base.matriculaId ? solicitudesMap.get(base.matriculaId) ?? null : null;
+      const ultimoEnvio = solicitud;
+      const ultimaDecision =
+        (solicitud as { decision?: { tipo?: string; fecha?: Date | string; observacion?: string } })
+          ?.decision ?? null;
 
-      const ultimaDecision = base.matriculaId
-        ? await this.solicitudes.obtenerUltimaDecision(base.matriculaId)
-        : null;
-
-      // 2. Determinar si la observación sigue VIGENTE o si la familia YA REENVIÓ la ficha
-      // Si la fecha del último envío es posterior a la última decisión de observación,
-      // la ficha pasa a 'PENDIENTE_VALIDACION'
+      // Determinar si la observación sigue VIGENTE o si la familia YA REENVIÓ la ficha
       let estadoProceso = base.estado;
       let observacion: string | null = null;
 
       if (ultimaDecision?.tipo === 'OBSERVADA') {
-        const fechaDecision = new Date(ultimaDecision.fecha).getTime();
+        const fechaDecision = ultimaDecision.fecha ? new Date(ultimaDecision.fecha).getTime() : 0;
         const fechaEnvio = ultimoEnvio?.fechaEnvio
           ? new Date(ultimoEnvio.fechaEnvio).getTime()
           : 0;
 
         if (fechaEnvio > fechaDecision) {
-          // La familia ya corrigió y revió la ficha
           estadoProceso = EstadoProcesoMatricula.PENDIENTE_VALIDACION;
           observacion = null;
         } else {
-          // La ficha sigue esperando corrección de la familia
           estadoProceso = EstadoProcesoMatricula.OBSERVADA;
           observacion = ultimaDecision.observacion ?? null;
         }
@@ -450,14 +456,15 @@ const base = fila ?? this.filaVacia(representado, TipoSolicitudMatricula.ADMISIO
 
       situaciones.push({
         ...base,
-        estado: estadoProceso, // <-- Refleja dinámicamente PENDIENTE_VALIDACION o OBSERVADA
+        estado: estadoProceso,
         fechaEnvio: ultimoEnvio?.fechaEnvio ?? base.fechaEnvio,
         parentesco: representado.parentesco,
         puedeIniciar: editable && motivo === null,
         motivoNoDisponible: motivo,
         impedimentos,
         observacion,
-      });    }
+      });
+    }
     return situaciones;
   }
 
@@ -465,14 +472,18 @@ const base = fila ?? this.filaVacia(representado, TipoSolicitudMatricula.ADMISIO
     anio: anio_escolar,
     representado: VinculoRepresentado,
   ): Promise<RepresentadoMatriculaEntity & { matriculaOrigenId: string | null }> {
+    const origenesLista = await this.reglas.buscarOrigenesContinuidad(anio, [
+      representado.estudianteId,
+    ]);
+    const origen = origenesLista[0] ?? null;
+    const origenesMap = new Map(origenesLista.map((o) => [o.estudianteId, o]));
+
     const [situacion] = await this.armarSituaciones(
       anio,
       [representado],
       await this.tieneTarifas(anio),
+      origenesMap,
     );
-    const origen = (
-      await this.reglas.buscarOrigenesContinuidad(anio, [representado.estudianteId])
-    )[0];
     return {
       ...situacion,
       matriculaOrigenId:
@@ -609,10 +620,16 @@ const base = fila ?? this.filaVacia(representado, TipoSolicitudMatricula.ADMISIO
   }
 
   private async gradosConSecciones(anio: anio_escolar): Promise<GradoOrdenado[]> {
-    const secciones = await this.reglas.listarSeccionesConVacantes(anio.id);
+    const secciones = await this.prisma.seccion_grado_anio.findMany({
+      where: { anio_escolar_id: anio.id },
+      select: { grado: { select: { id: true, nombre: true, edad_inferior: true } } },
+      orderBy: { grado: { edad_inferior: 'asc' } },
+    });
     const grados = new Map<string, GradoOrdenado>();
     for (const seccion of secciones) {
-      grados.set(seccion.gradoId, { id: seccion.gradoId, nombre: seccion.gradoNombre });
+      if (!grados.has(seccion.grado.id)) {
+        grados.set(seccion.grado.id, { id: seccion.grado.id, nombre: seccion.grado.nombre });
+      }
     }
     return [...grados.values()];
   }

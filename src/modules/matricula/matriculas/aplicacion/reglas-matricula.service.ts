@@ -152,21 +152,18 @@ export class ReglasMatriculaService {
           select: { matricula: { where: { estado: { not: estado_matricula.ANULADA } } } },
         },
       },
+      orderBy: [{ grado: { edad_inferior: 'asc' } }, { nombre: 'asc' }],
     });
 
-    return secciones
-      .sort(
-        (a, b) => a.grado.edad_inferior - b.grado.edad_inferior || a.nombre.localeCompare(b.nombre),
-      )
-      .map((s) => ({
-        id: s.id,
-        nombre: s.nombre,
-        gradoId: s.grado.id,
-        gradoNombre: s.grado.nombre,
-        aforo: s.aforo,
-        matriculados: s._count.matricula,
-        vacantes: Math.max(s.aforo - s._count.matricula, 0),
-      }));
+    return secciones.map((s) => ({
+      id: s.id,
+      nombre: s.nombre,
+      gradoId: s.grado.id,
+      gradoNombre: s.grado.nombre,
+      aforo: s.aforo,
+      matriculados: s._count.matricula,
+      vacantes: Math.max(s.aforo - s._count.matricula, 0),
+    }));
   }
 
   /**

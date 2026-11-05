@@ -16,6 +16,7 @@ import {
 } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { Rol } from '../../../../common/constants/roles.constants.js';
+import { MailService } from '../../../../common/mail/mail.service.js';
 import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { AlmacenDocumentos } from '../dominio/almacen-documentos.js';
@@ -75,32 +76,86 @@ export class GestionMatriculasService {
     private readonly proceso: ProcesoMatriculaService,
     private readonly solicitudes: RepositorioSolicitudes,
     private readonly almacen: AlmacenDocumentos,
+    private readonly mailService: MailService,
   ) {}
 
   /**
-   * Indicadores del proceso de matrícula del año
+   * Indicadores del proceso de matrícula del año calculados mediante agregaciones directas
    *
    * @param anioEscolarId año del proceso; si no se envía, el próximo año por abrir
    */
   async obtenerResumen(anioEscolarId?: string): Promise<ResumenProcesoEntity> {
     const anio = await this.reglas.obtenerAnioProceso(anioEscolarId);
-    const filas = (await this.proceso.listar(anio)).filter(
-      (f) => f.estado !== EstadoProcesoMatricula.ANULADA,
-    );
-    const contar = (...estados: EstadoProcesoMatricula[]) =>
-      filas.filter((f) => estados.includes(f.estado)).length;
+
+    // Conteo optimizado en paralelo con índices directos en PostgreSQL sin cargar relaciones en memoria
+    const [
+      matriculados,
+      pendientePago,
+      pendienteValidacion,
+      observadas,
+      matriculasActuales,
+      origenes,
+    ] = await Promise.all([
+      this.prisma.matricula.count({
+        where: {
+          anio_escolar_id: anio.id,
+          estado: estado_matricula.CONFIRMADA,
+          estudiante: { fecha_eliminacion: null },
+        },
+      }),
+      this.prisma.matricula.count({
+        where: {
+          anio_escolar_id: anio.id,
+          estado: estado_matricula.PENDIENTE,
+          obligacion_pago: { some: {} },
+          estudiante: { fecha_eliminacion: null },
+        },
+      }),
+      this.prisma.matricula.count({
+        where: {
+          anio_escolar_id: anio.id,
+          estado: estado_matricula.PENDIENTE,
+          fecha_conformidad: { not: null },
+          obligacion_pago: { none: {} },
+          estudiante: { fecha_eliminacion: null },
+        },
+      }),
+      this.prisma.matricula.count({
+        where: {
+          anio_escolar_id: anio.id,
+          estado: estado_matricula.PENDIENTE,
+          fecha_conformidad: null,
+          obligacion_pago: { none: {} },
+          estudiante: { fecha_eliminacion: null },
+        },
+      }),
+      this.prisma.matricula.findMany({
+        where: {
+          anio_escolar_id: anio.id,
+          estudiante: { fecha_eliminacion: null },
+        },
+        select: { estudiante_id: true },
+      }),
+      this.reglas.buscarOrigenesContinuidad(anio),
+    ]);
+
+    const idsConMatricula = new Set(matriculasActuales.map((m) => m.estudiante_id));
+    const sinIniciar = origenes.filter(
+      (o) => !idsConMatricula.has(o.estudianteId) && o.gradoDestino !== null,
+    ).length;
+
+    const pendienteActualizacion = sinIniciar + observadas;
+    const totalEstudiantes =
+      matriculados + pendientePago + pendienteValidacion + pendienteActualizacion;
 
     return {
       anioEscolarId: anio.id,
       anio: anio.anio,
-      totalEstudiantes: filas.length,
-      pendienteValidacion: contar(EstadoProcesoMatricula.PENDIENTE_VALIDACION),
-      pendienteActualizacion: contar(
-        EstadoProcesoMatricula.SIN_INICIAR,
-        EstadoProcesoMatricula.OBSERVADA,
-      ),
-      pendientePago: contar(EstadoProcesoMatricula.PENDIENTE_PAGO),
-      matriculados: contar(EstadoProcesoMatricula.MATRICULADO),
+      totalEstudiantes,
+      pendienteValidacion,
+      pendienteActualizacion,
+      pendientePago,
+      matriculados,
     };
   }
 
@@ -115,7 +170,7 @@ export class GestionMatriculasService {
     gradoId?: string,
   ): Promise<FilaProcesoMatriculaEntity[]> {
     const anio = await this.reglas.obtenerAnioProceso(anioEscolarId);
-    return (await this.proceso.listar(anio))
+    return (await this.proceso.listar(anio, undefined, { soloPendientesValidacion: true }))
       .filter(
         (f) =>
           f.estado === EstadoProcesoMatricula.PENDIENTE_VALIDACION &&
@@ -129,30 +184,24 @@ export class GestionMatriculasService {
    */
   async listar(filtro: FiltroProcesoMatricula): Promise<ListadoProcesoEntity> {
     const anio = await this.reglas.obtenerAnioProceso(filtro.anioEscolarId);
-    const texto = filtro.buscar?.trim().toLocaleLowerCase('es') ?? '';
+    const soloConMatricula = Boolean(
+      filtro.seccionGradoAnioId ||
+        (filtro.estado && filtro.estado !== EstadoProcesoMatricula.SIN_INICIAR),
+    );
 
-    const filas = (await this.proceso.listar(anio)).filter((f) => {
+    const filas = (
+      await this.proceso.listar(anio, undefined, {
+        soloPendientesValidacion: filtro.estado === EstadoProcesoMatricula.PENDIENTE_VALIDACION,
+        soloConMatricula,
+        seccionGradoAnioId: filtro.seccionGradoAnioId,
+        textoBusqueda: filtro.buscar,
+      })
+    ).filter((f) => {
       if (filtro.estado && f.estado !== filtro.estado) {
         return false;
       }
       if (filtro.gradoId && f.gradoDestino?.id !== filtro.gradoId) {
         return false;
-      }
-      if (filtro.seccionGradoAnioId && f.seccion?.id !== filtro.seccionGradoAnioId) {
-        return false;
-      }
-      if (texto) {
-        const contenido = [
-          f.nombres,
-          f.apellidoPaterno,
-          f.apellidoMaterno,
-          f.dni,
-          f.codigoEstudiante,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLocaleLowerCase('es');
-        return contenido.includes(texto);
       }
       return true;
     });
@@ -564,7 +613,7 @@ export class GestionMatriculasService {
   async registrarEstudianteAdmin(datos: DatosRegistroEstudianteAdmin): Promise<{
     mensaje: string;
     estudianteId: string;
-    credenciales?: { correo: string; contrasenaTemporal: string };
+    credenciales?: { correo: string };
   }> {
     const anio = await this.prisma.anio_escolar.findUnique({ where: { id: datos.anioEscolarId } });
     if (!anio) {
@@ -590,7 +639,7 @@ export class GestionMatriculasService {
       : undefined;
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const resultado = await this.prisma.$transaction(async (tx) => {
         const personaEstudiante = await tx.persona.create({
           data: {
             dni: datos.dniEstudiante,
@@ -610,7 +659,7 @@ export class GestionMatriculasService {
         });
 
         let apoderadoId: string;
-        let credenciales: { correo: string; contrasenaTemporal: string } | undefined;
+        let credenciales: { correo: string } | undefined;
 
         if (datos.modoApoderado === 'EXISTENTE') {
           const existente = await tx.apoderado.findFirst({
@@ -652,7 +701,7 @@ export class GestionMatriculasService {
             data: { cuenta_usuario_id: cuenta.id, rol_id: rolApoderado.id },
           });
 
-          credenciales = { correo: correoAcceso, contrasenaTemporal: contrasenaTemporal as string };
+          credenciales = { correo: correoAcceso };
         }
 
         await tx.estudiante_apoderado.create({
@@ -683,11 +732,36 @@ export class GestionMatriculasService {
         });
 
         return {
-          mensaje: 'Estudiante registrado e iniciado en matrícula correctamente.',
+          mensaje:
+            datos.modoApoderado === 'CREAR'
+              ? 'Estudiante registrado correctamente. Las credenciales de acceso fueron enviadas al correo del apoderado.'
+              : 'Estudiante registrado e iniciado en matrícula correctamente.',
           estudianteId: estudiante.id,
           credenciales,
         };
       }, OPCIONES_TRANSACCION);
+
+      // Envío asíncrono de correo con las credenciales al apoderado nuevo sin bloquear la respuesta
+      if (datos.modoApoderado === 'CREAR' && contrasenaTemporal && datos.correoApoderado) {
+        const correo = datos.correoApoderado.trim();
+        const nombreCompleto = `${datos.nombresApoderado} ${datos.apellidoPaternoApoderado}`;
+        void this.mailService
+          .enviarCredencialesIniciales({
+            destinatario: correo,
+            nombrePersona: nombreCompleto,
+            correoAcceso: correo,
+            contrasenaTemporal,
+            rol: Rol.APODERADO,
+          })
+          .catch((err: unknown) => {
+            const errorMsg = err instanceof Error ? err.message : String(err);
+            this.logger.error(
+              `[GestionMatriculasService] Error enviando credenciales a '${correo}': ${errorMsg}`,
+            );
+          });
+      }
+
+      return resultado;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException(

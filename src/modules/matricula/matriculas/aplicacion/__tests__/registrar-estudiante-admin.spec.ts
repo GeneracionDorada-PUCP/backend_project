@@ -67,29 +67,40 @@ function crearServicio(opciones: { anio?: unknown; apoderadoExistente?: unknown 
     rol: { findFirst: vi.fn().mockResolvedValue({ id: 'rol-apoderado' }) },
     $transaction: vi.fn((operacion: (cliente: typeof tx) => Promise<unknown>) => operacion(tx)),
   };
+  const mailService = {
+    enviarCredencialesIniciales: vi.fn().mockResolvedValue({ exito: true }),
+  };
   const servicio = new GestionMatriculasService(
     prisma as unknown as PrismaService,
     {} as ReglasMatriculaService,
     {} as ProcesoMatriculaService,
     {} as RepositorioSolicitudes,
     {} as AlmacenDocumentos,
+    mailService as unknown as any,
   );
-  return { servicio, prisma, tx };
+  return { servicio, prisma, tx, mailService };
 }
 
 describe('GestionMatriculasService.registrarEstudianteAdmin', () => {
-  it('crea la cuenta del apoderado con la contraseña inicial acordada y la devuelve', async () => {
-    const { servicio, tx } = crearServicio();
+  it('crea la cuenta del apoderado con la contraseña acordada y envía las credenciales por correo', async () => {
+    const { servicio, tx, mailService } = crearServicio();
 
     const resultado = await servicio.registrarEstudianteAdmin(datosCrear());
 
     // Se quitan los espacios pero se conservan las mayúsculas, como las compara el login
     expect(resultado.credenciales?.correo).toBe('Rosa.Prueba@Correo.com');
-    const contrasena = resultado.credenciales?.contrasenaTemporal ?? '';
-    expect(contrasena).toBe(`Colegio${new Date().getFullYear()}!`);
+    expect(resultado.credenciales).not.toHaveProperty('contrasenaTemporal');
+
+    const contrasenaEsperada = `Colegio${new Date().getFullYear()}!`;
+    expect(mailService.enviarCredencialesIniciales).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destinatario: 'Rosa.Prueba@Correo.com',
+        contrasenaTemporal: contrasenaEsperada,
+      }),
+    );
 
     const hash = tx.cuenta_usuario.create.mock.calls[0][0].data.contrasena_hash as string;
-    expect(await bcrypt.compare(contrasena, hash)).toBe(true);
+    expect(await bcrypt.compare(contrasenaEsperada, hash)).toBe(true);
   });
 
   it('no inventa el género ni las fechas: guarda lo recibido o lo deja vacío', async () => {

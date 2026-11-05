@@ -375,6 +375,7 @@ model log_auditoria {
   cuenta_usuario    cuenta_usuario? @relation(fields: [cuenta_usuario_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_log_auditoria_cuenta_usuario")
 
   @@index([cuenta_usuario_id], map: "ix_log_auditoria_cuenta_usuario_id")
+  @@index([entidad_id, accion], map: "ix_log_auditoria_entidad_id_accion")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -402,7 +403,9 @@ model matricula {
 
   @@unique([estudiante_id, anio_escolar_id], map: "uq_matricula_estudiante_id_anio_escolar_id")
   @@index([anio_escolar_id], map: "ix_matricula_anio_escolar_id")
+  @@index([anio_escolar_id, estado], map: "ix_matricula_anio_escolar_estado")
   @@index([seccion_grado_anio_id], map: "ix_matricula_seccion_grado_anio_id")
+  @@index([seccion_grado_anio_id, estado], map: "ix_matricula_seccion_estado")
 }
 
 model exoneracion {
