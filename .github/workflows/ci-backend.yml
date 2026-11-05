@@ -10,7 +10,10 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
-    # Levantamos un PostgreSQL temporal para los tests
+    # 1. Movemos la variable aquí para que TODO el Job la tenga desde el inicio
+    env:
+      DATABASE_URL: 'postgresql://testuser:testpass@localhost:5432/testdb'
+
     services:
       postgres:
         image: postgres:16
@@ -41,13 +44,9 @@ jobs:
 
       - name: Generar Prisma Client
         run: npx prisma generate
-        env:
-          DATABASE_URL: 'postgresql://testuser:testpass@localhost:5432/testdb'
 
       - name: Correr Linter
         run: npm run lint
 
       - name: Correr Tests
         run: npm run test
-        env:
-          DATABASE_URL: 'postgresql://testuser:testpass@localhost:5432/testdb'
