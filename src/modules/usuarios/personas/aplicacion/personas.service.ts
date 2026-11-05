@@ -301,7 +301,9 @@ export class PersonasService {
       },
     });
 
-    if (!registro) return null;
+    if (!registro) {
+      return null;
+    }
     return this.mapearEntidad(registro);
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { estado_entregable } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { CoberturaEntregablesService } from './cobertura-entregables.service.js';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';

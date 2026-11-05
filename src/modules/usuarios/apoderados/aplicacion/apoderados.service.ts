@@ -93,9 +93,9 @@ export class ApoderadosService {
       if (personaExistente) {
         personaId = personaExistente.id;
         const personaUpdateData: Prisma.personaUpdateInput = {};
-        if (dto.direccion) personaUpdateData.direccion = dto.direccion.trim();
-        if (dto.telefono) personaUpdateData.telefono = dto.telefono.trim();
-        if (dto.correo) personaUpdateData.correo = dto.correo.trim().toLowerCase();
+        if (dto.direccion) {personaUpdateData.direccion = dto.direccion.trim();}
+        if (dto.telefono) {personaUpdateData.telefono = dto.telefono.trim();}
+        if (dto.correo) {personaUpdateData.correo = dto.correo.trim().toLowerCase();}
 
         if (Object.keys(personaUpdateData).length > 0) {
           await tx.persona.update({

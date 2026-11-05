@@ -174,7 +174,9 @@ export class ComponentesCurricularesService {
     const anio = await this.prisma.anio_escolar.findUnique({
       where: { id: anioEscolarId }, select: { id: true, anio: true, activo: true },
     });
-    if (!anio) throw new NotFoundException(`Año escolar '${anioEscolarId}' no encontrado`);
+    if (!anio) {
+      throw new NotFoundException(`Año escolar '${anioEscolarId}' no encontrado`);
+    }
     return anio;
   }
 
@@ -222,7 +224,9 @@ export class ComponentesCurricularesService {
     id: string,
     datos: DatosActualizacionComponenteCurricular,
   ): Promise<ComponenteCurricularEntity> {
-    if (!datos.anioEscolarId) throw new BadRequestException('El año escolar es obligatorio');
+    if (!datos.anioEscolarId) {
+      throw new BadRequestException('El año escolar es obligatorio');
+    }
     const anioEscolar = await this.obtenerAnioEditable(datos.anioEscolarId);
     const existing = await this.prisma.componente_curricular.findFirst({
       where: { id, fecha_eliminacion: null, anio_inicio: { lte: anioEscolar.anio }, anio_fin: null },
@@ -237,7 +241,7 @@ export class ComponentesCurricularesService {
 
     const codigo =
       datos.codigo !== undefined ? this.normalizarCodigo(datos.codigo) : undefined;
-    if (codigo !== undefined) await this.ensureCodigoDisponible(codigo, id);
+    if (codigo !== undefined) {await this.ensureCodigoDisponible(codigo, id);}
 
     if (datos.areaCurricularId) {
       await this.ensureAreaExists(datos.areaCurricularId);
@@ -280,7 +284,9 @@ export class ComponentesCurricularesService {
       where: { id, fecha_eliminacion: null, anio_inicio: { lte: anio.anio }, anio_fin: null },
       include: INCLUDE_COMPONENTE,
     });
-    if (!existing) throw new NotFoundException(`Componente curricular con id '${id}' no encontrado`);
+    if (!existing) {
+      throw new NotFoundException(`Componente curricular con id '${id}' no encontrado`);
+    }
     await this.prisma.componente_curricular.update({
       where: { id }, data: { anio_fin: anio.anio, fecha_eliminacion: new Date(), fecha_modificacion: new Date() },
     });
