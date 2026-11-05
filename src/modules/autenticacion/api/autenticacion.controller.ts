@@ -142,21 +142,21 @@ export class AutenticacionController {
   @ApiOperation({
     summary: 'Generar credenciales de acceso para un apoderado',
     description:
-      'Crea una cuenta de acceso (usuario + contraseña temporal) para un apoderado existente y asigna el rol Apoderado. Retorna la contraseña en texto plano por única vez.',
+      'Crea una cuenta de acceso para un apoderado existente, asigna el rol Apoderado y envía las credenciales por correo electrónico.',
   })
   @ApiResponse({
     status: 201,
-    description: 'Credenciales generadas exitosamente',
+    description: 'Credenciales generadas exitosamente y enviadas por correo',
     schema: {
       type: 'object',
       properties: {
+        mensaje: {
+          type: 'string',
+          example: 'Credenciales generadas y enviadas exitosamente al correo apoderado.perez@correo.com',
+        },
         correoAcceso: {
           type: 'string',
           example: 'apoderado.perez@correo.com',
-        },
-        contrasenaTemporal: {
-          type: 'string',
-          example: 'aB3!k9#Pq1$Z',
         },
         cuentaUsuarioId: {
           type: 'string',

@@ -43,6 +43,16 @@ const MATRICULA_PROCESO_INCLUDE = {
 type MatriculaProceso = Prisma.matriculaGetPayload<{ include: typeof MATRICULA_PROCESO_INCLUDE }>;
 
 /**
+ * Opciones para filtrar las matrículas directo en la base de datos
+ */
+export interface OpcionesListarProceso {
+  soloPendientesValidacion?: boolean;
+  soloConMatricula?: boolean;
+  seccionGradoAnioId?: string;
+  textoBusqueda?: string;
+}
+
+/**
  * @description Arma la situación de cada estudiante en el proceso de matrícula de un año:
  * quiénes pueden continuar y aún no inician, cuyas fichas esperan validación, quiénes deben
  * pagar y quiénes ya están matriculados. La usan el panel del administrador y el portal del
@@ -61,25 +71,59 @@ export class ProcesoMatriculaService {
    *
    * @param anio año escolar del proceso
    * @param estudianteIds limita la consulta a estos estudiantes (portal del apoderado)
+   * @param opciones filtros aplicables en base de datos para optimizar rendimiento
    * @returns una fila por estudiante, ordenada por apellidos
    */
   async listar(
     anio: anio_escolar,
     estudianteIds?: string[],
+    opciones?: OpcionesListarProceso,
   ): Promise<FilaProcesoMatriculaEntity[]> {
+    const whereMatricula: Prisma.matriculaWhereInput = {
+      anio_escolar_id: anio.id,
+      estudiante: { fecha_eliminacion: null },
+      ...(estudianteIds ? { estudiante_id: { in: estudianteIds } } : {}),
+      ...(opciones?.seccionGradoAnioId ? { seccion_grado_anio_id: opciones.seccionGradoAnioId } : {}),
+    };
+
+    if (opciones?.soloPendientesValidacion) {
+      whereMatricula.estado = 'PENDIENTE';
+      whereMatricula.fecha_conformidad = { not: null };
+      whereMatricula.obligacion_pago = { none: {} };
+    }
+
+    if (opciones?.textoBusqueda && opciones.textoBusqueda.trim().length > 0) {
+      const termino = opciones.textoBusqueda.trim();
+      whereMatricula.estudiante = {
+        fecha_eliminacion: null,
+        OR: [
+          { codigo_estudiante: { contains: termino, mode: 'insensitive' } },
+          { persona: { dni: { contains: termino, mode: 'insensitive' } } },
+          { persona: { nombres: { contains: termino, mode: 'insensitive' } } },
+          { persona: { apellido_paterno: { contains: termino, mode: 'insensitive' } } },
+          { persona: { apellido_materno: { contains: termino, mode: 'insensitive' } } },
+        ],
+      };
+    }
+
     const matriculas = await this.prisma.matricula.findMany({
-      where: {
-        anio_escolar_id: anio.id,
-        estudiante: { fecha_eliminacion: null },
-        ...(estudianteIds ? { estudiante_id: { in: estudianteIds } } : {}),
-      },
+      where: whereMatricula,
       include: MATRICULA_PROCESO_INCLUDE,
     });
-    const origenes = await this.reglas.buscarOrigenesContinuidad(anio, estudianteIds);
+
+    // Si solo nos interesan las matrículas existentes o pendientes, acotamos la búsqueda de continuidad a esos IDs
+    const idsParaOrigen =
+      estudianteIds ??
+      (opciones?.soloPendientesValidacion || opciones?.soloConMatricula
+        ? matriculas.map((m) => m.estudiante_id)
+        : undefined);
+
+    const [origenes, solicitudes] = await Promise.all([
+      this.reglas.buscarOrigenesContinuidad(anio, idsParaOrigen),
+      this.solicitudes.obtenerUltimasSolicitudes(matriculas.map((m) => m.id)),
+    ]);
+
     const origenPorEstudiante = new Map(origenes.map((o) => [o.estudianteId, o]));
-    const solicitudes = await this.solicitudes.obtenerUltimasSolicitudes(
-      matriculas.map((m) => m.id),
-    );
     const filas = matriculas.map((m) => {
     const solicitud = solicitudes.get(m.id);
     const origen = origenPorEstudiante.get(m.estudiante_id) ?? null;
@@ -92,8 +136,18 @@ export class ProcesoMatriculaService {
         ? { id: solicitud.gradoDestinoId, nombre: solicitud.gradoDestinoNombre }
         : (origen?.gradoDestino ?? null));
 
-    return this.aFila(m, tipo, gradoDestino, origen, solicitud); // <-- PASAR solicitud AQUÍ
+    return this.aFila(m, tipo, gradoDestino, origen, solicitud);
   });
+
+    // Si solo nos interesan los que tienen matrícula o pendientes de validación, no consultamos los sin iniciar
+    if (opciones?.soloPendientesValidacion || opciones?.soloConMatricula) {
+      return filas.sort(
+        (a, b) =>
+          a.apellidoPaterno.localeCompare(b.apellidoPaterno, 'es') ||
+          (a.apellidoMaterno ?? '').localeCompare(b.apellidoMaterno ?? '', 'es') ||
+          a.nombres.localeCompare(b.nombres, 'es'),
+      );
+    }
 
 
     // Estudiantes que pueden continuar y todavía no inician la matrícula del año

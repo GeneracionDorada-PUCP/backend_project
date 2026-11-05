@@ -91,9 +91,6 @@ export class MailService {
    * @returns Código HTML con estilos embebidos
    */
   generarPlantillaCredenciales(datos: DatosCorreoCredenciales): string {
-    const urlPortal =
-      this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:5173';
-
     return (
       '<!DOCTYPE html>' +
       '<html lang="es">' +
@@ -109,10 +106,6 @@ export class MailService {
       '.box { background: #f1f5f9; border-radius: 6px; padding: 14px; margin: 16px 0; }' +
       '.row { display: flex; justify-content: space-between; margin-bottom: 6px; }' +
       '.val { font-family: monospace; font-weight: bold; }' +
-      '.alert { background: #fffbeb; border-left: 4px solid #f59e0b; padding: 10px; ' +
-      'font-size: 13px; color: #92400e; margin: 16px 0; }' +
-      '.btn { display: inline-block; background-color: #1e3a8a; color: #ffffff !important; ' +
-      'padding: 12px 26px; border-radius: 6px; text-decoration: none !important; font-weight: bold; }' +
       '</style>' +
       '</head>' +
       '<body>' +
@@ -121,28 +114,20 @@ export class MailService {
       '<h1>Sistema de Gestión Escolar - La Generación Dorada</h1>' +
       '</div>' +
       `<p>Estimado(a) <strong>${datos.nombrePersona}</strong>,</p>` +
-      '<p>Se ha creado su cuenta institucional con el rol de ' +
+      '<p>Le damos una cordial bienvenida a nuestra comunidad educativa. Se ha creado satisfactoriamente su cuenta institucional con el rol de ' +
       `<strong>${datos.rol}</strong>.</p>` +
+      '<p>A continuación, compartimos sus credenciales de acceso al sistema:</p>' +
       '<div class="box">' +
       '<div class="row"><span>Usuario:</span> ' +
       `<span class="val">${datos.correoAcceso}</span></div>` +
       '<div class="row"><span>Contraseña temporal:</span> ' +
       `<span class="val">${datos.contrasenaTemporal}</span></div>` +
       '</div>' +
-      '<div class="alert">' +
-      '<strong>Importante:</strong> Esta contraseña es temporal. Al iniciar sesión por primera ' +
-      'vez se le solicitará cambiarla obligatoriamente por su clave definitiva.' +
-      '</div>' +
-      '<div style="text-align: center; margin-top: 24px; margin-bottom: 8px;">' +
-      `<a href="${urlPortal}/login" target="_blank" class="btn" ` +
-      'style="display: inline-block; background-color: #1e3a8a; color: #ffffff !important; ' +
-      'padding: 12px 26px; border-radius: 6px; text-decoration: none !important; ' +
-      'font-weight: bold; font-family: sans-serif; font-size: 15px;">' +
-      '<span style="color: #ffffff !important; text-decoration: none !important; font-weight: bold;">' +
-      'Ingresar al Sistema' +
-      '</span>' +
-      '</a>' +
-      '</div>' +
+      '<p style="margin-top: 20px; font-size: 13px; color: #64748b;">' +
+      'Atentamente,<br>' +
+      '<strong>Dirección Académica y Administrativa</strong><br>' +
+      'Colegio La Generación Dorada' +
+      '</p>' +
       '</div>' +
       '</body>' +
       '</html>'

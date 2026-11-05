@@ -78,22 +78,22 @@ export class RepositorioSolicitudesAuditoria extends RepositorioSolicitudes {
       return resultado;
     }
 
-    // 1. Obtener los envíos de las familias desde la auditoría
-    const registros = await this.prisma.log_auditoria.findMany({
-      where: { accion: ACCION_SOLICITUD_ENVIADA, entidad_id: { in: matriculaIds } },
-      orderBy: { fecha_hora: 'desc' },
-      select: { entidad_id: true, datos_despues: true, fecha_hora: true },
-    });
-
-    // 2. Obtener las decisiones de los administradores (ej. OBSERVADA) desde la auditoría
-    const decisiones = await this.prisma.log_auditoria.findMany({
-      where: {
-        entidad_id: { in: matriculaIds },
-        accion: { in: ['ACCION_DECISION_REGISTRADA', 'DECISION_REGISTRADA', 'FICHA_OBSERVADA'] }, // O la constante que uses para decisiones
-      },
-      orderBy: { fecha_hora: 'desc' },
-      select: { entidad_id: true, datos_despues: true, fecha_hora: true },
-    });
+    // 1. Obtener envíos y decisiones en paralelo utilizando el índice compuesto
+    const [registros, decisiones] = await Promise.all([
+      this.prisma.log_auditoria.findMany({
+        where: { accion: ACCION_SOLICITUD_ENVIADA, entidad_id: { in: matriculaIds } },
+        orderBy: { fecha_hora: 'desc' },
+        select: { entidad_id: true, datos_despues: true, fecha_hora: true },
+      }),
+      this.prisma.log_auditoria.findMany({
+        where: {
+          entidad_id: { in: matriculaIds },
+          accion: { in: [ACCION_SOLICITUD_APROBADA, ACCION_SOLICITUD_OBSERVADA] },
+        },
+        orderBy: { fecha_hora: 'desc' },
+        select: { entidad_id: true, datos_despues: true, fecha_hora: true },
+      }),
+    ]);
 
     const mapaDecisiones = new Map();
     for (const d of decisiones) {

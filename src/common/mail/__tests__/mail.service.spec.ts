@@ -40,7 +40,7 @@ describe('MailService: Envío de correos y plantillas', () => {
     expect(html).toContain('docente@colegio.edu.pe');
     expect(html).toContain('Tmp#12345678');
     expect(html).toContain('Docente');
-    expect(html).toContain('https://colegio.edu.pe/login');
+    expect(html).toContain('Le damos una cordial bienvenida');
   });
 
   it('opera en modo sandbox cuando no hay SMTP configurado y registra el correo', async () => {

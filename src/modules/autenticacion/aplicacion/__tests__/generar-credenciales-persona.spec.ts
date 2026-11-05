@@ -80,7 +80,9 @@ describe('AutenticacionService: generarCredencialesPersona', () => {
 
     expect(resultado.cuentaUsuarioId).toBe('cta-1');
     expect(resultado.correoAcceso).toBe('maria.garcia@colegio.edu.pe');
-    expect(resultado.contrasenaTemporal).toHaveLength(12);
+    expect(resultado.mensaje).toContain('Credenciales generadas y enviadas exitosamente');
+    expect(resultado).not.toHaveProperty('contrasenaTemporal');
+    expect(mailService.enviarCredencialesIniciales).toHaveBeenCalled();
 
     // Validar que se creó la cuenta en estado PENDIENTE
     expect(prisma.cuenta_usuario.create).toHaveBeenCalledWith(
@@ -110,7 +112,7 @@ describe('AutenticacionService: generarCredencialesPersona', () => {
         destinatario: 'maria.garcia@colegio.edu.pe',
         nombrePersona: 'María García',
         correoAcceso: 'maria.garcia@colegio.edu.pe',
-        contrasenaTemporal: resultado.contrasenaTemporal,
+        contrasenaTemporal: expect.any(String),
         rol: Rol.DOCENTE,
       }),
     );

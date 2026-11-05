@@ -4,6 +4,7 @@ import {
   ConflictException,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -51,6 +52,8 @@ type CuentaConRelaciones = PrismaCuentaUsuarioWithRelations & {
  */
 @Injectable()
 export class AutenticacionService {
+  private readonly logger = new Logger(AutenticacionService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -479,22 +482,30 @@ export class AutenticacionService {
       ? await ejecutarEscritura(txClient)
       : await this.prisma.$transaction(ejecutarEscritura);
 
-    // 8. Enviar correo de bienvenida con credenciales de acceso inicial
+    // 8. Enviar correo de bienvenida con credenciales de acceso inicial de forma asíncrona
     const nombreCompleto =
       datos.nombresPersona ??
       `${persona.nombres} ${persona.apellido_paterno}`;
 
-    await this.mailService.enviarCredencialesIniciales({
-      destinatario: correoNormalizado,
-      nombrePersona: nombreCompleto,
-      correoAcceso: correoNormalizado,
-      contrasenaTemporal,
-      rol: datos.rolNombre,
-    });
+    // Disparo asíncrono en segundo plano (no bloquea el response HTTP)
+    void this.mailService
+      .enviarCredencialesIniciales({
+        destinatario: correoNormalizado,
+        nombrePersona: nombreCompleto,
+        correoAcceso: correoNormalizado,
+        contrasenaTemporal,
+        rol: datos.rolNombre,
+      })
+      .catch((err: unknown) => {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        this.logger.error(
+          `[AutenticacionService] Error enviando correo a '${correoNormalizado}': ${errorMsg}`,
+        );
+      });
 
     return {
+      mensaje: `Credenciales generadas y enviadas exitosamente al correo ${correoNormalizado}.`,
       correoAcceso: correoNormalizado,
-      contrasenaTemporal,
       cuentaUsuarioId: cuentaCreada.id,
     };
   }
