@@ -8,18 +8,29 @@ jobs:
   deploy:
     runs-on: self-hosted
 
+    defaults:
+      run:
+        working-directory: C:\Users\Administrator\Desktop\backend
+
     steps:
-      - name: Checkout del código
-        uses: actions/checkout@v4
+      - name: Actualizar código desde GitHub
+        run: |
+          git fetch origin
+          git reset --hard origin/main
+        shell: powershell
 
       - name: Instalar dependencias
         run: npm ci
+        shell: powershell
 
       - name: Generar Prisma Client
         run: npx prisma generate
+        shell: powershell
 
       - name: Compilar el proyecto
         run: npm run build
+        shell: powershell
 
       - name: Reiniciar el servicio de Node
         run: C:\nssm\nssm.exe restart NodeBackend
+        shell: powershell
