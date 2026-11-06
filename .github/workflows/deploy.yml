@@ -28,6 +28,10 @@ jobs:
         run: npm run build
         shell: powershell
 
+      - name: Detener el servicio de Node
+        run: C:\nssm\nssm.exe stop NodeBackend
+        shell: powershell
+
       - name: Desplegar en la carpeta de producción
         run: |
           Copy-Item -Path "dist\*" -Destination "C:\apps\backend\dist" -Recurse -Force
@@ -36,6 +40,6 @@ jobs:
           Copy-Item -Path "package.json" -Destination "C:\apps\backend\package.json" -Force
         shell: powershell
 
-      - name: Reiniciar el servicio de Node
-        run: C:\nssm\nssm.exe restart NodeBackend
+      - name: Iniciar el servicio de Node
+        run: C:\nssm\nssm.exe start NodeBackend
         shell: powershell
