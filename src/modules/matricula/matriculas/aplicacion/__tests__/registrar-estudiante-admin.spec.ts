@@ -2,6 +2,7 @@ import { ConflictException, UnprocessableEntityException } from '@nestjs/common'
 import { Prisma } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { describe, expect, it, vi } from 'vitest';
+import type { MailService } from '../../../../../common/mail/mail.service.js';
 import type { PrismaService } from '../../../../../prisma/prisma.service.js';
 import type { AlmacenDocumentos } from '../../dominio/almacen-documentos.js';
 import type { DatosRegistroEstudianteAdmin } from '../../dominio/matricula.types.js';
@@ -76,7 +77,7 @@ function crearServicio(opciones: { anio?: unknown; apoderadoExistente?: unknown 
     {} as ProcesoMatriculaService,
     {} as RepositorioSolicitudes,
     {} as AlmacenDocumentos,
-    mailService as unknown as any,
+    mailService as unknown as MailService,
   );
   return { servicio, prisma, tx, mailService };
 }

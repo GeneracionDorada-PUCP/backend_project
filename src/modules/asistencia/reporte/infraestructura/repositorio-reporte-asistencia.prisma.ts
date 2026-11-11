@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import type { AlumnoConfirmado, EstadoAsistencia } from '../../compartido/dominio/tipos/asistencia-comun.types.js';
+import type {
+  AlumnoConfirmado,
+  EstadoAsistencia,
+} from '../../compartido/dominio/tipos/asistencia-comun.types.js';
 import { RepositorioReporteAsistencia } from '../dominio/puertos/repositorio-reporte-asistencia.js';
 import type {
   AsistenciaDelPeriodo,

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
+import { JwtModule, JwtModuleOptions, JwtSignOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AutenticacionController } from './api/autenticacion.controller.js';
 import { AutenticacionService } from './aplicacion/autenticacion.service.js';
@@ -25,14 +25,13 @@ import { AuditoriaModule } from '../auditoria/auditoria.module.js';
       useFactory: (config: ConfigService): JwtModuleOptions => {
         const secret = config.get<string>('JWT_SECRET');
         if (!secret) {
-          throw new Error(
-            'JWT_SECRET no está definido en las variables de entorno',
-          );
+          throw new Error('JWT_SECRET no está definido en las variables de entorno');
         }
         return {
           secret,
           signOptions: {
-            expiresIn: (config.get<string>('JWT_EXPIRES_IN') ?? '30m') as any,
+            expiresIn: (config.get<string>('JWT_EXPIRES_IN') ??
+              '30m') as JwtSignOptions['expiresIn'],
           },
         };
       },
@@ -51,13 +50,6 @@ import { AuditoriaModule } from '../auditoria/auditoria.module.js';
     JwtAuthGuard,
     RolesGuard,
   ],
-  exports: [
-    AutenticacionService,
-    JwtModule,
-    PassportModule,
-    JwtStrategy,
-    JwtAuthGuard,
-    RolesGuard,
-  ],
+  exports: [AutenticacionService, JwtModule, PassportModule, JwtStrategy, JwtAuthGuard, RolesGuard],
 })
 export class AutenticacionModule {}

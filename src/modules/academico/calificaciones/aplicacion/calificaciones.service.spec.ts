@@ -100,9 +100,7 @@ function crearServicio(escenario: Escenario = {}) {
       findUnique: vi
         .fn()
         .mockResolvedValue(
-          escenario.finalizado
-            ? { estado: estado_asignacion_periodo_enum.FINALIZADO }
-            : null,
+          escenario.finalizado ? { estado: estado_asignacion_periodo_enum.FINALIZADO } : null,
         ),
     },
     evidencia: {

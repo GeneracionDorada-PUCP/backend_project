@@ -1,19 +1,5 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Ip,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, HttpStatus, Ip, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AutenticacionService } from '../aplicacion/autenticacion.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { GenerarCredencialesApoderadoDto } from './dto/generar-credenciales-apoderado.dto.js';
@@ -123,10 +109,7 @@ export class AutenticacionController {
     status: 401,
     description: 'No autenticado, token ausente o inválido',
   })
-  logout(
-    @CurrentUser() user: UsuarioAutenticado,
-    @Ip() ip: string,
-  ): { message: string } {
+  logout(@CurrentUser() user: UsuarioAutenticado, @Ip() ip: string): { message: string } {
     return this.autenticacionService.cerrarSesion(user.id, ip, user.sesion);
   }
 
@@ -152,7 +135,8 @@ export class AutenticacionController {
       properties: {
         mensaje: {
           type: 'string',
-          example: 'Credenciales generadas y enviadas exitosamente al correo apoderado.perez@correo.com',
+          example:
+            'Credenciales generadas y enviadas exitosamente al correo apoderado.perez@correo.com',
         },
         correoAcceso: {
           type: 'string',
@@ -196,8 +180,7 @@ export class AutenticacionController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Generar credenciales de acceso para una persona',
-    description:
-      'Crea cuenta en estado PENDIENTE, clave temporal y envía correo de bienvenida.',
+    description: 'Crea cuenta en estado PENDIENTE, clave temporal y envía correo de bienvenida.',
   })
   @ApiResponse({
     status: 201,
@@ -246,10 +229,6 @@ export class AutenticacionController {
     @CurrentUser() user: UsuarioAutenticado,
     @Body() dto: CambiarPasswordInicialDto,
   ): Promise<{ mensaje: string }> {
-    return this.autenticacionService.cambiarPasswordInicial(
-      user.id,
-      dto.nuevaContrasena,
-    );
+    return this.autenticacionService.cambiarPasswordInicial(user.id, dto.nuevaContrasena);
   }
 }
-

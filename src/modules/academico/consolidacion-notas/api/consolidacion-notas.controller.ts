@@ -1,6 +1,9 @@
 import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { CurrentUser, type UsuarioAutenticado } from '../../../../common/decorators/current-user.decorator.js';
+import {
+  CurrentUser,
+  type UsuarioAutenticado,
+} from '../../../../common/decorators/current-user.decorator.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
@@ -25,7 +28,11 @@ export class ConsolidacionNotasController {
     @Query() query: ConsolidacionNotasQueryDto,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ConsolidacionNotasRespuesta> {
-    return this.service.previsualizar(query.asignacionCursoId, query.periodoAcademicoId, usuario.id);
+    return this.service.previsualizar(
+      query.asignacionCursoId,
+      query.periodoAcademicoId,
+      usuario.id,
+    );
   }
 
   @Get()

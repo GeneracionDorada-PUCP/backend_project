@@ -42,7 +42,9 @@ describe('ArmadoHorarioService.crearBorrador', () => {
     jornadas.jornadas.clear();
 
     await expect(armado.crearBorrador('s1')).rejects.toThrow(
-      new ConflictException('El año escolar aún no tiene la jornada configurada. Pida al Director que la configure.'),
+      new ConflictException(
+        'El año escolar aún no tiene la jornada configurada. Pida al Director que la configure.',
+      ),
     );
   });
 

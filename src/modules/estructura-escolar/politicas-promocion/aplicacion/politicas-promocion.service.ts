@@ -43,8 +43,8 @@ export class PoliticasPromocionService {
         },
       });
       return PoliticaPromocionEntity.fromPrisma(record);
-    } catch (error: any) {
-      if (error?.code === 'P2002') {
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('Ya existe una política de promoción con estos datos únicos');
       }
       throw error;
@@ -143,8 +143,8 @@ export class PoliticasPromocionService {
         data,
       });
       return PoliticaPromocionEntity.fromPrisma(updated);
-    } catch (error: any) {
-      if (error?.code === 'P2002') {
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('Conflicto de unicidad al actualizar la política de promoción');
       }
       throw error;

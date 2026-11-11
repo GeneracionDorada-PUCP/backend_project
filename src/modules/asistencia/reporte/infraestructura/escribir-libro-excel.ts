@@ -1,5 +1,9 @@
 import writeExcelFile from 'write-excel-file/node';
-import type { CeldaDeLibro, HojaDeLibro, LibroDeReporte } from '../aplicacion/armar-libro-reporte.js';
+import type {
+  CeldaDeLibro,
+  HojaDeLibro,
+  LibroDeReporte,
+} from '../aplicacion/armar-libro-reporte.js';
 
 type CeldaDeExcel = { value: string | number; fontWeight?: 'bold' } | null;
 
@@ -17,7 +21,9 @@ function aCelda(valor: CeldaDeLibro, negrita: boolean): CeldaDeExcel {
 function aHoja(hoja: HojaDeLibro) {
   return {
     sheet: hoja.nombre,
-    data: hoja.filas.map((fila, i) => fila.map((valor) => aCelda(valor, i === hoja.filaEncabezado))),
+    data: hoja.filas.map((fila, i) =>
+      fila.map((valor) => aCelda(valor, i === hoja.filaEncabezado)),
+    ),
     columns: hoja.anchos.map((width) => ({ width })),
   };
 }

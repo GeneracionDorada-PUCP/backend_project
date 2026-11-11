@@ -40,7 +40,10 @@ describe('armarDetalleDiario', () => {
   });
 
   it('un alumno sin registro en un día de la sección queda con estado nulo', () => {
-    const registros = [registro('m1', '2026-03-02', 'PRESENTE'), registro('m1', '2026-03-03', 'PRESENTE')];
+    const registros = [
+      registro('m1', '2026-03-02', 'PRESENTE'),
+      registro('m1', '2026-03-03', 'PRESENTE'),
+    ];
 
     const [, detalleM2] = armarDetalleDiario([alumno('m1'), alumno('m2')], registros, CORTE);
 
@@ -69,7 +72,10 @@ describe('armarDetalleDiario', () => {
   });
 
   it('no incluye días posteriores al corte', () => {
-    const registros = [registro('m1', '2026-10-29', 'PRESENTE'), registro('m1', '2026-10-30', 'PRESENTE')];
+    const registros = [
+      registro('m1', '2026-10-29', 'PRESENTE'),
+      registro('m1', '2026-10-30', 'PRESENTE'),
+    ];
 
     const [detalle] = armarDetalleDiario([alumno('m1')], registros, '2026-10-29');
 

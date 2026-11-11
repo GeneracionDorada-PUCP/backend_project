@@ -30,7 +30,10 @@ export class DocenteTutoriaEntity {
   @ApiProperty({ description: 'Nombre de la sección', example: 'Sección A' })
   seccionNombre: string;
 
-  @ApiProperty({ description: 'Nombre de la sección (alias de seccionNombre)', example: 'Sección A' })
+  @ApiProperty({
+    description: 'Nombre de la sección (alias de seccionNombre)',
+    example: 'Sección A',
+  })
   nombre: string;
 
   @ApiProperty({ description: 'Aforo máximo de estudiantes en la sección', example: 30 })

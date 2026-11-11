@@ -12,7 +12,9 @@ export class ConsultarReporteDto {
     example: 'anio',
   })
   // `anio` es un valor especial que no es UUID; sin valor, se aplica el periodo por defecto.
-  @ValidateIf((dto: ConsultarReporteDto) => dto.periodoId !== undefined && dto.periodoId !== ID_PERIODO_ANIO)
+  @ValidateIf(
+    (dto: ConsultarReporteDto) => dto.periodoId !== undefined && dto.periodoId !== ID_PERIODO_ANIO,
+  )
   @IsUUID(undefined, { message: 'periodoId debe ser un UUID o el valor anio.' })
   periodoId?: string;
 }

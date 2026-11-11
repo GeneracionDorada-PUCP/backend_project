@@ -44,9 +44,7 @@ export class PersonasService {
    * @param termino Texto a buscar en nombres, apellidos, DNI o codigos de rol
    * @returns Condicion de busqueda para Prisma o null si no se envio termino
    */
-  private construirFiltroBusqueda(
-    termino?: string,
-  ): Prisma.personaWhereInput | null {
+  private construirFiltroBusqueda(termino?: string): Prisma.personaWhereInput | null {
     if (!termino || termino.trim().length === 0) {
       return null;
     }
@@ -80,9 +78,7 @@ export class PersonasService {
    * @param activo true para estudiantes vigentes, false para estudiantes eliminados
    * @returns Condicion de Prisma sobre fecha_eliminacion del estudiante
    */
-  private construirFiltroEstudianteActivo(
-    activo: boolean,
-  ): Prisma.estudianteWhereInput {
+  private construirFiltroEstudianteActivo(activo: boolean): Prisma.estudianteWhereInput {
     return {
       fecha_eliminacion: activo ? null : { not: null },
     };
@@ -113,10 +109,7 @@ export class PersonasService {
     if (tipo === TipoPersona.ESTUDIANTE) {
       return {
         estudiante: {
-          some:
-            activo !== undefined
-              ? this.construirFiltroEstudianteActivo(activo)
-              : {},
+          some: activo !== undefined ? this.construirFiltroEstudianteActivo(activo) : {},
         },
       };
     }
@@ -187,19 +180,14 @@ export class PersonasService {
    * @returns Lista de personas con sus datos personales y los roles asociados
    */
   async listarPersonas(filtro: FiltroPersona): Promise<PersonaEntity[]> {
-    const condiciones: Prisma.personaWhereInput[] = [
-      { fecha_eliminacion: null },
-    ];
+    const condiciones: Prisma.personaWhereInput[] = [{ fecha_eliminacion: null }];
 
     const filtroBusqueda = this.construirFiltroBusqueda(filtro.buscar);
     if (filtroBusqueda !== null) {
       condiciones.push(filtroBusqueda);
     }
 
-    const filtroTipoEstado = this.construirFiltroTipoYEstado(
-      filtro.tipo,
-      filtro.activo,
-    );
+    const filtroTipoEstado = this.construirFiltroTipoYEstado(filtro.tipo, filtro.activo);
     if (filtroTipoEstado !== null) {
       condiciones.push(filtroTipoEstado);
     }
@@ -245,11 +233,7 @@ export class PersonasService {
           },
         },
       },
-      orderBy: [
-        { apellido_paterno: 'asc' },
-        { apellido_materno: 'asc' },
-        { nombres: 'asc' },
-      ],
+      orderBy: [{ apellido_paterno: 'asc' }, { apellido_materno: 'asc' }, { nombres: 'asc' }],
     });
 
     return registros.map((registro) => this.mapearEntidad(registro));

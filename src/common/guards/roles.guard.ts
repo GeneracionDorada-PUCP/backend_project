@@ -1,9 +1,4 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  ForbiddenException,
-  Injectable,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator.js';
 import type { UsuarioAutenticado } from '../types/usuario-autenticado.js';
@@ -18,10 +13,10 @@ export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.getAllAndOverride<string[]>(
-      ROLES_KEY,
-      [context.getHandler(), context.getClass()],
-    );
+    const requiredRoles = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
 
     // Si la ruta o controlador no requiere roles específicos, se permite el acceso
     if (!requiredRoles || requiredRoles.length === 0) {
@@ -33,15 +28,11 @@ export class RolesGuard implements CanActivate {
 
     // Si no hay usuario autenticado en la petición o no posee roles asignados
     if (!user || !user.roles || user.roles.length === 0) {
-      throw new ForbiddenException(
-        'No tiene permisos para realizar esta acción',
-      );
+      throw new ForbiddenException('No tiene permisos para realizar esta acción');
     }
 
     if (user.debeCambiarPassword) {
-      throw new ForbiddenException(
-        'Debe cambiar su contraseña temporal antes de continuar',
-      );
+      throw new ForbiddenException('Debe cambiar su contraseña temporal antes de continuar');
     }
 
     // Verifica si el usuario tiene al menos uno de los roles requeridos
@@ -49,9 +40,7 @@ export class RolesGuard implements CanActivate {
 
     if (!tieneRol) {
       // No exponer los roles requeridos ni los roles del usuario en el mensaje de error por seguridad
-      throw new ForbiddenException(
-        'No tiene permisos para realizar esta acción',
-      );
+      throw new ForbiddenException('No tiene permisos para realizar esta acción');
     }
 
     return true;

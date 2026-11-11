@@ -59,18 +59,14 @@ describe('validarTablaEquivalencias', () => {
     const tabla = tablaValida();
     tabla[1] = { nivelLogroId: 'a', valorMinimo: 15, valorMaximo: 17 };
     const errores = validarTablaEquivalencias(tabla, niveles);
-    expect(errores).toEqual([
-      'Hay un vacío entre los niveles B y A: A debe empezar en 14.',
-    ]);
+    expect(errores).toEqual(['Hay un vacío entre los niveles B y A: A debe empezar en 14.']);
   });
 
   it('detecta un solapamiento entre dos niveles', () => {
     const tabla = tablaValida();
     tabla[2] = { nivelLogroId: 'b', valorMinimo: 11, valorMaximo: 14 };
     const errores = validarTablaEquivalencias(tabla, niveles);
-    expect(errores).toEqual([
-      'Los niveles B y A se solapan: A debe empezar en 15.',
-    ]);
+    expect(errores).toEqual(['Los niveles B y A se solapan: A debe empezar en 15.']);
   });
 
   it('exige que la escala empiece en 0', () => {
@@ -120,7 +116,6 @@ describe('validarTablaEquivalencias', () => {
       'El nivel B debe tener nota mínima y nota máxima.',
     ]);
   });
-
 });
 
 describe('calcularNotaMinimaAprobatoria', () => {

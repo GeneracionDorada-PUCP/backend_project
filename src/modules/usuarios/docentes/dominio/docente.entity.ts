@@ -68,13 +68,13 @@ export class DocenteEntity {
    * @returns Instancia de DocenteEntity tipada
    */
   static fromPrisma(record: PrismaDocenteInput): DocenteEntity {
-    const componentes: ComponenteCurricularDocenteEntity[] = (
-      record.docente_componente ?? []
-    ).map((rel) => ({
-      id: rel.componente_curricular.id,
-      nombre: rel.componente_curricular.nombre,
-      codigo: rel.componente_curricular.codigo,
-    }));
+    const componentes: ComponenteCurricularDocenteEntity[] = (record.docente_componente ?? []).map(
+      (rel) => ({
+        id: rel.componente_curricular.id,
+        nombre: rel.componente_curricular.nombre,
+        codigo: rel.componente_curricular.codigo,
+      }),
+    );
 
     return new DocenteEntity({
       id: record.id,

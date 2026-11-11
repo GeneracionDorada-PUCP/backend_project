@@ -1,13 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsInt,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-  Min,
-} from 'class-validator';
+import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 import { DatosRegistroSeccionGradoAnio } from '../../dominio/seccion-grado-anio.types.js';
 
 /**
@@ -50,8 +42,7 @@ export class CreateSeccionGradoAnioDto implements DatosRegistroSeccionGradoAnio 
   anioEscolarId!: string;
 
   @ApiPropertyOptional({
-    description:
-      'Identificador único (UUID) del docente asignado como tutor de la sección',
+    description: 'Identificador único (UUID) del docente asignado como tutor de la sección',
     example: '123e4567-e89b-12d3-a456-426614174000',
     nullable: true,
   })

@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-  Optional,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { Prisma, estado_entregable } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
@@ -283,15 +278,11 @@ export class CoberturaEntregablesService {
       return [];
     }
 
-    const mapaNodos = new Map<string, NodoConsultaEntregable>(
-      nodos.map((nodo) => [nodo.id, nodo]),
-    );
+    const mapaNodos = new Map<string, NodoConsultaEntregable>(nodos.map((nodo) => [nodo.id, nodo]));
 
     // Un entregable tiene hijos si aparece como entregable_padre_id de otro nodo vigente
     const padresConHijos = new Set<string>(
-      nodos
-        .map((nodo) => nodo.entregable_padre_id)
-        .filter((id): id is string => id !== null),
+      nodos.map((nodo) => nodo.entregable_padre_id).filter((id): id is string => id !== null),
     );
 
     const hojas: HojaEvaluableItem[] = [];

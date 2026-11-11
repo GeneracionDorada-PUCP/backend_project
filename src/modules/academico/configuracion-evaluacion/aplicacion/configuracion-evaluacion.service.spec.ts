@@ -1,10 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
-import {
-  condicion_nivel_logro,
-  tipo_registro,
-} from '../dominio/configuracion-evaluacion.types.js';
+import { condicion_nivel_logro, tipo_registro } from '../dominio/configuracion-evaluacion.types.js';
 import { ConfiguracionEvaluacionService } from './configuracion-evaluacion.service.js';
 
 const ANIO_ID = '11111111-1111-4111-8111-111111111111';
@@ -13,8 +10,20 @@ const CONFIG_ID = '22222222-2222-4222-8222-222222222222';
 const nivelesBd = [
   { id: 'ad', nombre: 'AD', valor_ordinal: 4, orden: 1, condicion: condicion_nivel_logro.APROBADO },
   { id: 'a', nombre: 'A', valor_ordinal: 3, orden: 2, condicion: condicion_nivel_logro.APROBADO },
-  { id: 'b', nombre: 'B', valor_ordinal: 2, orden: 3, condicion: condicion_nivel_logro.APROBADO_REGULAR },
-  { id: 'c', nombre: 'C', valor_ordinal: 1, orden: 4, condicion: condicion_nivel_logro.DESAPROBADO },
+  {
+    id: 'b',
+    nombre: 'B',
+    valor_ordinal: 2,
+    orden: 3,
+    condicion: condicion_nivel_logro.APROBADO_REGULAR,
+  },
+  {
+    id: 'c',
+    nombre: 'C',
+    valor_ordinal: 1,
+    orden: 4,
+    condicion: condicion_nivel_logro.DESAPROBADO,
+  },
 ];
 
 const rangosValidos = [
@@ -180,7 +189,11 @@ describe('ConfiguracionEvaluacionService.guardar', () => {
 
     expect(tx.configuracion_evaluacion.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        create: expect.objectContaining({ tipo_registro: 'CUANTITATIVO', valor_minimo: 0, valor_maximo: 20 }),
+        create: expect.objectContaining({
+          tipo_registro: 'CUANTITATIVO',
+          valor_minimo: 0,
+          valor_maximo: 20,
+        }),
       }),
     );
     expect(tx.equivalencia_nivel_logro.deleteMany).toHaveBeenCalled();

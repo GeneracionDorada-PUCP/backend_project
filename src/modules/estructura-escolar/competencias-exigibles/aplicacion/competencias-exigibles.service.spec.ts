@@ -10,7 +10,11 @@ const COMPONENTE = '33333333-3333-4333-8333-333333333333';
 const AREA = '44444444-4444-4444-8444-444444444444';
 const AREA_OTRA = '55555555-5555-4555-8555-555555555555';
 
-function crearPrisma({ gradoId = GRADO_UNO, areaId = AREA as string | null, oferta = [] as unknown[] } = {}) {
+function crearPrisma({
+  gradoId = GRADO_UNO,
+  areaId = AREA as string | null,
+  oferta = [] as unknown[],
+} = {}) {
   return {
     asignacion_curso: {
       findUnique: vi.fn().mockResolvedValue({
@@ -53,7 +57,14 @@ describe('CompetenciasExigiblesService', () => {
     expect(respuesta.esEvaluable).toBe(true);
     expect(respuesta.competencias.map((item) => item.id)).toEqual(['c-1', 'c-2']);
     expect(prisma.componente_grado.findUnique).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { componente_curricular_id_grado_id: { componente_curricular_id: COMPONENTE, grado_id: GRADO_UNO } } }),
+      expect.objectContaining({
+        where: {
+          componente_curricular_id_grado_id: {
+            componente_curricular_id: COMPONENTE,
+            grado_id: GRADO_UNO,
+          },
+        },
+      }),
     );
   });
 
@@ -61,7 +72,11 @@ describe('CompetenciasExigiblesService', () => {
     const prisma = crearPrisma({ areaId: null });
     const respuesta = await new CompetenciasExigiblesService(prisma as never).consultar(ASIGNACION);
 
-    expect(respuesta).toMatchObject({ esEvaluable: false, estadoConfiguracion: 'NO_EVALUABLE', competencias: [] });
+    expect(respuesta).toMatchObject({
+      esEvaluable: false,
+      estadoConfiguracion: 'NO_EVALUABLE',
+      competencias: [],
+    });
     expect(prisma.componente_grado.findUnique).not.toHaveBeenCalled();
   });
 
@@ -69,7 +84,11 @@ describe('CompetenciasExigiblesService', () => {
     const prisma = crearPrisma({ oferta: [] });
     const respuesta = await new CompetenciasExigiblesService(prisma as never).consultar(ASIGNACION);
 
-    expect(respuesta).toMatchObject({ esEvaluable: true, estadoConfiguracion: 'INCOMPLETA', competencias: [] });
+    expect(respuesta).toMatchObject({
+      esEvaluable: true,
+      estadoConfiguracion: 'INCOMPLETA',
+      competencias: [],
+    });
   });
 
   it('no comparte el conjunto de competencias entre dos grados', async () => {
@@ -78,13 +97,20 @@ describe('CompetenciasExigiblesService', () => {
     const servicioUno = new CompetenciasExigiblesService(primero as never);
     const servicioDos = new CompetenciasExigiblesService(segundo as never);
 
-    await expect(servicioUno.consultar(ASIGNACION)).resolves.toMatchObject({ competencias: [{ id: 'c-grado-1' }] });
-    await expect(servicioDos.consultar(ASIGNACION)).resolves.toMatchObject({ competencias: [{ id: 'c-grado-2' }] });
+    await expect(servicioUno.consultar(ASIGNACION)).resolves.toMatchObject({
+      competencias: [{ id: 'c-grado-1' }],
+    });
+    await expect(servicioDos.consultar(ASIGNACION)).resolves.toMatchObject({
+      competencias: [{ id: 'c-grado-2' }],
+    });
   });
 
   it('omite asociaciones de otra área o ciclo y marca la configuración incompleta si no queda ninguna válida', async () => {
     const prisma = crearPrisma({
-      oferta: [competencia('c-area', AREA_OTRA), { ...competencia('c-ciclo'), ciclo_aplicable: 'VII' }],
+      oferta: [
+        competencia('c-area', AREA_OTRA),
+        { ...competencia('c-ciclo'), ciclo_aplicable: 'VII' },
+      ],
     });
     const respuesta = await new CompetenciasExigiblesService(prisma as never).consultar(ASIGNACION);
 
@@ -97,8 +123,9 @@ describe('CompetenciasExigiblesService', () => {
     const prisma = crearPrisma();
     prisma.asignacion_curso.findUnique.mockResolvedValue(null);
 
-    await expect(new CompetenciasExigiblesService(prisma as never).consultar(ASIGNACION))
-      .rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      new CompetenciasExigiblesService(prisma as never).consultar(ASIGNACION),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('valida área y ciclo al asociar una competencia y no inventa asignaciones', async () => {
@@ -113,34 +140,75 @@ describe('CompetenciasExigiblesService', () => {
     prisma.componente_grado_competencia.create.mockResolvedValue({});
     const servicio = new CompetenciasExigiblesService(prisma as never);
 
-    await expect(servicio.asociar({ componenteCurricularId: COMPONENTE, gradoId: GRADO_UNO, competenciaId: 'c-1', cicloAplicable: 'VI' }))
-      .resolves.toEqual({});
+    await expect(
+      servicio.asociar({
+        componenteCurricularId: COMPONENTE,
+        gradoId: GRADO_UNO,
+        competenciaId: 'c-1',
+        cicloAplicable: 'VI',
+      }),
+    ).resolves.toEqual({});
     expect(prisma.componente_grado_competencia.create).toHaveBeenCalledTimes(1);
-    expect(prisma.componente_grado_competencia.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ competencia_id: 'c-1' }) }));
+    expect(prisma.componente_grado_competencia.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ competencia_id: 'c-1' }) }),
+    );
   });
 
   it('rechaza una competencia de otra área o ciclo incorrecto', async () => {
     const prisma = crearPrisma();
-    prisma.competencia.findFirst.mockResolvedValue({ id: 'c-1', area_curricular_id: AREA_OTRA, ciclo: 'VI' });
+    prisma.competencia.findFirst.mockResolvedValue({
+      id: 'c-1',
+      area_curricular_id: AREA_OTRA,
+      ciclo: 'VI',
+    });
     const servicio = new CompetenciasExigiblesService(prisma as never);
 
-    await expect(servicio.asociar({ componenteCurricularId: COMPONENTE, gradoId: GRADO_UNO, competenciaId: 'c-1', cicloAplicable: 'VI' }))
-      .rejects.toBeInstanceOf(Error);
+    await expect(
+      servicio.asociar({
+        componenteCurricularId: COMPONENTE,
+        gradoId: GRADO_UNO,
+        competenciaId: 'c-1',
+        cicloAplicable: 'VI',
+      }),
+    ).rejects.toBeInstanceOf(Error);
     expect(prisma.componente_grado_competencia.create).not.toHaveBeenCalled();
 
-    prisma.competencia.findFirst.mockResolvedValue({ id: 'c-1', area_curricular_id: AREA, ciclo: 'VI' });
-    await expect(servicio.asociar({ componenteCurricularId: COMPONENTE, gradoId: GRADO_UNO, competenciaId: 'c-1', cicloAplicable: 'VII' }))
-      .rejects.toBeInstanceOf(Error);
+    prisma.competencia.findFirst.mockResolvedValue({
+      id: 'c-1',
+      area_curricular_id: AREA,
+      ciclo: 'VI',
+    });
+    await expect(
+      servicio.asociar({
+        componenteCurricularId: COMPONENTE,
+        gradoId: GRADO_UNO,
+        competenciaId: 'c-1',
+        cicloAplicable: 'VII',
+      }),
+    ).rejects.toBeInstanceOf(Error);
   });
 
   it('traduce una duplicidad de la clave compuesta a conflicto', async () => {
     const prisma = crearPrisma();
-    prisma.competencia.findFirst.mockResolvedValue({ id: 'c-1', area_curricular_id: AREA, ciclo: 'VI' });
+    prisma.competencia.findFirst.mockResolvedValue({
+      id: 'c-1',
+      area_curricular_id: AREA,
+      ciclo: 'VI',
+    });
     prisma.componente_grado_competencia.create.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('duplicado', { code: 'P2002', clientVersion: '6.19.3' }),
+      new Prisma.PrismaClientKnownRequestError('duplicado', {
+        code: 'P2002',
+        clientVersion: '6.19.3',
+      }),
     );
 
-    await expect(new CompetenciasExigiblesService(prisma as never).asociar({ componenteCurricularId: COMPONENTE, gradoId: GRADO_UNO, competenciaId: 'c-1', cicloAplicable: 'VI' }))
-      .rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      new CompetenciasExigiblesService(prisma as never).asociar({
+        componenteCurricularId: COMPONENTE,
+        gradoId: GRADO_UNO,
+        competenciaId: 'c-1',
+        cicloAplicable: 'VI',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

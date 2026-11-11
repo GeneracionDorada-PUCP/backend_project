@@ -35,9 +35,7 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('periodo-academico')
 export class PeriodosAcademicosController {
-  constructor(
-    private readonly periodoAcademicoService: PeriodosAcademicosService,
-  ) {}
+  constructor(private readonly periodoAcademicoService: PeriodosAcademicosService) {}
 
   @Post()
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
@@ -55,9 +53,7 @@ export class PeriodosAcademicosController {
     status: 409,
     description: 'Conflicto por orden duplicado o más de un periodo abierto',
   })
-  create(
-    @Body() createDto: CreatePeriodoAcademicoDto,
-  ): Promise<PeriodoAcademicoEntity> {
+  create(@Body() createDto: CreatePeriodoAcademicoDto): Promise<PeriodoAcademicoEntity> {
     return this.periodoAcademicoService.create(createDto);
   }
 
@@ -93,7 +89,11 @@ export class PeriodosAcademicosController {
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Guardar en conjunto las fechas de los periodos académicos del año' })
   @ApiParam({ name: 'anioEscolarId', description: 'ID del año escolar (UUID)' })
-  @ApiResponse({ status: 200, description: 'Periodos académicos configurados', type: [PeriodoAcademicoEntity] })
+  @ApiResponse({
+    status: 200,
+    description: 'Periodos académicos configurados',
+    type: [PeriodoAcademicoEntity],
+  })
   configurar(
     @Param('anioEscolarId', ParseUUIDPipe) anioEscolarId: string,
     @Body() dto: ConfigurarPeriodosAcademicosDto,
@@ -113,9 +113,7 @@ export class PeriodosAcademicosController {
     status: 404,
     description: 'Periodo académico no encontrado',
   })
-  findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PeriodoAcademicoEntity> {
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<PeriodoAcademicoEntity> {
     return this.periodoAcademicoService.findOne(id);
   }
 
@@ -162,12 +160,9 @@ export class PeriodosAcademicosController {
   })
   @ApiResponse({
     status: 409,
-    description:
-      'No se puede eliminar porque tiene entregables o notas asociadas',
+    description: 'No se puede eliminar porque tiene entregables o notas asociadas',
   })
-  remove(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PeriodoAcademicoEntity> {
+  remove(@Param('id', ParseUUIDPipe) id: string): Promise<PeriodoAcademicoEntity> {
     return this.periodoAcademicoService.remove(id);
   }
 }

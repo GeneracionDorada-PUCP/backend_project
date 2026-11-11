@@ -47,12 +47,14 @@ export interface DatosEstadoMatricula {
  * @param matricula matrícula del año del proceso, o null si aún no existe
  * @returns la etapa del proceso de matrícula
  */
-export function determinarEstadoProceso(params: {
-  estado: estado_matricula;
-  fechaConformidad: Date | null;
-  cantidadObligaciones: number;
-  ultimaDecisionTipo?: string | null;
-} | null): EstadoProcesoMatricula {
+export function determinarEstadoProceso(
+  params: {
+    estado: estado_matricula;
+    fechaConformidad: Date | null;
+    cantidadObligaciones: number;
+    ultimaDecisionTipo?: string | null;
+  } | null,
+): EstadoProcesoMatricula {
   if (!params) {
     return EstadoProcesoMatricula.SIN_INICIAR;
   }

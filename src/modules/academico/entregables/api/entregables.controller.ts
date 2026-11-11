@@ -79,11 +79,7 @@ export class EntregablesController {
     @Body() dto: CreateEntregableDto,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<EntregableEntity> {
-    return await this.entregableService.create(
-      dto,
-      usuario?.id,
-      usuario?.roles,
-    );
+    return await this.entregableService.create(dto, usuario?.id, usuario?.roles);
   }
 
   @Get()
@@ -290,11 +286,7 @@ export class EntregablesController {
     @Body() dto: ReponderarEntregablesDto,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ResumenPonderacionEntity> {
-    return await this.entregableService.reponderar(
-      dto,
-      usuario?.id,
-      usuario?.roles,
-    );
+    return await this.entregableService.reponderar(dto, usuario?.id, usuario?.roles);
   }
 
   @Patch(':id')
@@ -320,19 +312,15 @@ export class EntregablesController {
   })
   @ApiResponse({
     status: 409,
-    description: 'Conflicto por estado publicado/cerrado, periodo cerrado o condiciones de publicación no cumplidas',
+    description:
+      'Conflicto por estado publicado/cerrado, periodo cerrado o condiciones de publicación no cumplidas',
   })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEntregableDto,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<EntregableEntity> {
-    return await this.entregableService.update(
-      id,
-      dto,
-      usuario?.id,
-      usuario?.roles,
-    );
+    return await this.entregableService.update(id, dto, usuario?.id, usuario?.roles);
   }
 
   @Delete(':id')
@@ -354,16 +342,13 @@ export class EntregablesController {
   })
   @ApiResponse({
     status: 409,
-    description: 'No se puede eliminar: el entregable no está en BORRADOR o existen evidencias o sub-entregables vinculados',
+    description:
+      'No se puede eliminar: el entregable no está en BORRADOR o existen evidencias o sub-entregables vinculados',
   })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<EntregableEntity> {
-    return await this.entregableService.remove(
-      id,
-      usuario?.id,
-      usuario?.roles,
-    );
+    return await this.entregableService.remove(id, usuario?.id, usuario?.roles);
   }
 }

@@ -32,9 +32,7 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('componente-grado')
 export class ComponentesGradoController {
-  constructor(
-    private readonly componenteGradoService: ComponentesGradoService,
-  ) {}
+  constructor(private readonly componenteGradoService: ComponentesGradoService) {}
 
   @Post()
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
@@ -58,9 +56,7 @@ export class ComponentesGradoController {
     status: 409,
     description: 'La asociación componente curricular ↔ grado ya existe',
   })
-  create(
-    @Body() dto: CreateComponenteGradoDto,
-  ): Promise<ComponenteGradoEntity> {
+  create(@Body() dto: CreateComponenteGradoDto): Promise<ComponenteGradoEntity> {
     return this.componenteGradoService.create(dto);
   }
 
@@ -104,9 +100,7 @@ export class ComponentesGradoController {
     description: 'Lista de componentes curriculares asociados al grado',
     type: [ComponenteGradoEntity],
   })
-  findByGrado(
-    @Param('gradoId', ParseUUIDPipe) gradoId: string,
-  ): Promise<ComponenteGradoEntity[]> {
+  findByGrado(@Param('gradoId', ParseUUIDPipe) gradoId: string): Promise<ComponenteGradoEntity[]> {
     return this.componenteGradoService.findByGrado(gradoId);
   }
 
@@ -131,8 +125,7 @@ export class ComponentesGradoController {
 
   @Get(':componenteCurricularId/:gradoId')
   @ApiOperation({
-    summary:
-      'Obtener detalle de una asociación componente-grado por clave compuesta',
+    summary: 'Obtener detalle de una asociación componente-grado por clave compuesta',
   })
   @ApiParam({
     name: 'componenteCurricularId',
@@ -156,17 +149,13 @@ export class ComponentesGradoController {
     componenteCurricularId: string,
     @Param('gradoId', ParseUUIDPipe) gradoId: string,
   ): Promise<ComponenteGradoEntity> {
-    return this.componenteGradoService.findOne(
-      componenteCurricularId,
-      gradoId,
-    );
+    return this.componenteGradoService.findOne(componenteCurricularId, gradoId);
   }
 
   @Patch(':componenteCurricularId/:gradoId')
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
-    summary:
-      'Actualizar/reasociar una relación componente curricular ↔ grado escolar',
+    summary: 'Actualizar/reasociar una relación componente curricular ↔ grado escolar',
   })
   @ApiParam({
     name: 'componenteCurricularId',
@@ -195,18 +184,13 @@ export class ComponentesGradoController {
     @Param('gradoId', ParseUUIDPipe) gradoId: string,
     @Body() dto: UpdateComponenteGradoDto,
   ): Promise<ComponenteGradoEntity> {
-    return this.componenteGradoService.update(
-      componenteCurricularId,
-      gradoId,
-      dto,
-    );
+    return this.componenteGradoService.update(componenteCurricularId, gradoId, dto);
   }
 
   @Delete(':componenteCurricularId/:gradoId')
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
-    summary:
-      'Desasociar/eliminar una relación componente curricular ↔ grado escolar',
+    summary: 'Desasociar/eliminar una relación componente curricular ↔ grado escolar',
   })
   @ApiParam({
     name: 'componenteCurricularId',
@@ -230,9 +214,6 @@ export class ComponentesGradoController {
     componenteCurricularId: string,
     @Param('gradoId', ParseUUIDPipe) gradoId: string,
   ): Promise<ComponenteGradoEntity> {
-    return this.componenteGradoService.remove(
-      componenteCurricularId,
-      gradoId,
-    );
+    return this.componenteGradoService.remove(componenteCurricularId, gradoId);
   }
 }

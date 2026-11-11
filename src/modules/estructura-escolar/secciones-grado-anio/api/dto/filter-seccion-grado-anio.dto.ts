@@ -15,7 +15,8 @@ export class FilterSeccionGradoAnioDto implements FiltroSeccionGradoAnio {
   anioEscolarId!: string;
 
   @ApiPropertyOptional({
-    description: 'Identificador único (UUID) del grado escolar para filtrar las secciones de dicho grado',
+    description:
+      'Identificador único (UUID) del grado escolar para filtrar las secciones de dicho grado',
     example: '123e4567-e89b-12d3-a456-426614174000',
   })
   @IsOptional()

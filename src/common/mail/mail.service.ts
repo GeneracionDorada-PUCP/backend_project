@@ -139,9 +139,7 @@ export class MailService {
    * @param datos Información del usuario y sus credenciales
    * @returns Objeto con el resultado del envío
    */
-  async enviarCredencialesIniciales(
-    datos: DatosCorreoCredenciales,
-  ): Promise<ResultadoEnvioCorreo> {
+  async enviarCredencialesIniciales(datos: DatosCorreoCredenciales): Promise<ResultadoEnvioCorreo> {
     this.ultimoCorreoEnviado = { ...datos };
 
     const transporter = this.obtenerTransporter();

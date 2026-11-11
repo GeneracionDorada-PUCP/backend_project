@@ -50,7 +50,8 @@ export function planificarCorreccion(
       continue;
     }
 
-    const cambiaEstado = cambio.estado != null && cambio.estado !== guardado.estado;
+    const cambiaEstado =
+      cambio.estado !== null && cambio.estado !== undefined && cambio.estado !== guardado.estado;
     const cambiaObservacion = observacion !== undefined && observacion !== guardado.observacion;
 
     if (cambiaEstado || cambiaObservacion) {

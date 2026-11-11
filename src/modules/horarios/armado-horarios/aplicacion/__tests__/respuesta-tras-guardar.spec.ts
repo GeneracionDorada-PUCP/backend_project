@@ -64,26 +64,32 @@ const OPERACIONES: ReadonlyArray<[string, (e: Escenario) => Promise<ContextoHora
 ];
 
 describe('La respuesta tras guardar se arma con lo que ya se leyó', () => {
-  it.each(OPERACIONES)('tras %s la vista es la misma que daría una lectura nueva', async (_n, operar) => {
-    const escenario = await escenarioConHorarioCompleto();
-    const contexto = await operar(escenario);
+  it.each(OPERACIONES)(
+    'tras %s la vista es la misma que daría una lectura nueva',
+    async (_n, operar) => {
+      const escenario = await escenarioConHorarioCompleto();
+      const contexto = await operar(escenario);
 
-    const vista = await escenario.consulta.vistaDe(contexto);
+      const vista = await escenario.consulta.vistaDe(contexto);
 
-    expect(vista).toEqual(await escenario.consulta.obtenerMatriz('s1'));
-  });
+      expect(vista).toEqual(await escenario.consulta.obtenerMatriz('s1'));
+    },
+  );
 
-  it.each(OPERACIONES)('tras %s no vuelve a leer sección, jornada, horario ni cursos', async (_n, operar) => {
-    const escenario = await escenarioConHorarioCompleto();
-    const contexto = await operar(escenario);
-    const lecturas = vigilarLecturasDelContexto(escenario);
+  it.each(OPERACIONES)(
+    'tras %s no vuelve a leer sección, jornada, horario ni cursos',
+    async (_n, operar) => {
+      const escenario = await escenarioConHorarioCompleto();
+      const contexto = await operar(escenario);
+      const lecturas = vigilarLecturasDelContexto(escenario);
 
-    await escenario.consulta.vistaDe(contexto);
+      await escenario.consulta.vistaDe(contexto);
 
-    for (const lectura of lecturas) {
-      expect(lectura).not.toHaveBeenCalled();
-    }
-  });
+      for (const lectura of lecturas) {
+        expect(lectura).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it('tras aprobar, la vista trae el estado, quién aprobó y cuándo', async () => {
     const escenario = await escenarioConHorarioCompleto();

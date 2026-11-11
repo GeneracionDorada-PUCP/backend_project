@@ -1,13 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  docente_componente as PrismaDocenteComponente,
-} from '@prisma/client';
+import { docente_componente as PrismaDocenteComponente } from '@prisma/client';
 import { DocenteEntity } from '../../../usuarios/docentes/dominio/docente.entity.js';
-import { ComponenteCurricularEntity } from '../../componentes-curriculares/dominio/componente-curricular.entity.js';
+import {
+  ComponenteCurricularEntity,
+  type PrismaComponenteCurricularWithRelations,
+} from '../../componentes-curriculares/dominio/componente-curricular.entity.js';
 
 export type PrismaDocenteComponenteWithRelations = PrismaDocenteComponente & {
-  docente?: any;
-  componente_curricular?: any;
+  docente?: Parameters<typeof DocenteEntity.fromPrisma>[0];
+  componente_curricular?: PrismaComponenteCurricularWithRelations;
 };
 
 /**
@@ -47,15 +48,11 @@ export class DocenteComponenteEntity {
   /**
    * Mapea un registro Prisma a DocenteComponenteEntity
    */
-  static fromPrisma(
-    record: PrismaDocenteComponenteWithRelations,
-  ): DocenteComponenteEntity {
+  static fromPrisma(record: PrismaDocenteComponenteWithRelations): DocenteComponenteEntity {
     return new DocenteComponenteEntity({
       docenteId: record.docente_id,
       componenteCurricularId: record.componente_curricular_id,
-      docente: record.docente
-        ? DocenteEntity.fromPrisma(record.docente)
-        : undefined,
+      docente: record.docente ? DocenteEntity.fromPrisma(record.docente) : undefined,
       componenteCurricular: record.componente_curricular
         ? ComponenteCurricularEntity.fromPrisma(record.componente_curricular)
         : undefined,

@@ -94,7 +94,10 @@ class ReporteEnMemoria extends RepositorioReporteAsistencia {
     return this.periodos;
   }
 
-  async leerAsistenciaDelPeriodo(_seccionId: string, periodoId: string): Promise<AsistenciaDelPeriodo> {
+  async leerAsistenciaDelPeriodo(
+    _seccionId: string,
+    periodoId: string,
+  ): Promise<AsistenciaDelPeriodo> {
     this.llamadas.periodo++;
     this.periodosPedidos.push(periodoId);
     this.pedidos.push('periodo');
@@ -131,7 +134,9 @@ describe('ReporteAsistenciaService', () => {
     it('una cuenta sin sección de tutor recibe SIN_SECCION_TUTOR y no se lee nada más', async () => {
       seccionTutor.seccion = null;
 
-      const error = (await servicio.consultar('cuenta-1').catch((e: unknown) => e)) as HttpException;
+      const error = (await servicio
+        .consultar('cuenta-1')
+        .catch((e: unknown) => e)) as HttpException;
 
       expect(error).toBeInstanceOf(ForbiddenException);
       expect(error.getResponse()).toMatchObject({ codigo: 'SIN_SECCION_TUTOR' });
@@ -190,7 +195,9 @@ describe('ReporteAsistenciaService', () => {
     });
 
     it('un periodoId que no está en el año da PERIODO_INVALIDO', async () => {
-      const error = (await servicio.consultar('cuenta-1', 'otro').catch((e: unknown) => e)) as HttpException;
+      const error = (await servicio
+        .consultar('cuenta-1', 'otro')
+        .catch((e: unknown) => e)) as HttpException;
 
       expect(error).toBeInstanceOf(BadRequestException);
       expect(error.getResponse()).toMatchObject({ codigo: 'PERIODO_INVALIDO' });
@@ -199,7 +206,9 @@ describe('ReporteAsistenciaService', () => {
     it('un periodo que aún no empezó da PERIODO_SIN_INICIAR', async () => {
       repositorio.periodos = [I, II, IV, FUTURO];
 
-      const error = (await servicio.consultar('cuenta-1', 'p5').catch((e: unknown) => e)) as HttpException;
+      const error = (await servicio
+        .consultar('cuenta-1', 'p5')
+        .catch((e: unknown) => e)) as HttpException;
 
       expect(error).toBeInstanceOf(BadRequestException);
       expect(error.getResponse()).toMatchObject({ codigo: 'PERIODO_SIN_INICIAR' });
@@ -329,7 +338,9 @@ describe('ReporteAsistenciaService', () => {
     it('sin ningún periodo que haya empezado no hay nada que exportar: PERIODO_SIN_INICIAR', async () => {
       repositorio.periodos = [FUTURO];
 
-      const error = (await servicio.prepararExcel('cuenta-1').catch((e: unknown) => e)) as HttpException;
+      const error = (await servicio
+        .prepararExcel('cuenta-1')
+        .catch((e: unknown) => e)) as HttpException;
 
       expect(error).toBeInstanceOf(BadRequestException);
       expect(error.getResponse()).toMatchObject({
@@ -339,7 +350,9 @@ describe('ReporteAsistenciaService', () => {
     });
 
     it('los errores del dominio salen traducidos', async () => {
-      const error = (await servicio.prepararExcel('cuenta-1', 'otro').catch((e: unknown) => e)) as HttpException;
+      const error = (await servicio
+        .prepararExcel('cuenta-1', 'otro')
+        .catch((e: unknown) => e)) as HttpException;
 
       expect(error).toBeInstanceOf(BadRequestException);
     });

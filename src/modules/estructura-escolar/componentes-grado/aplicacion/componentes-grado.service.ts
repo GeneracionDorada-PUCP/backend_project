@@ -20,10 +20,7 @@ export class ComponentesGradoService {
   /**
    * Verifica la existencia del componente curricular y del grado escolar
    */
-  private async ensureExists(
-    componenteId: string,
-    gradoId: string,
-  ): Promise<void> {
+  private async ensureExists(componenteId: string, gradoId: string): Promise<void> {
     const [componente, grado] = await Promise.all([
       this.prisma.componente_curricular.findUnique({
         where: { id: componenteId },
@@ -34,30 +31,22 @@ export class ComponentesGradoService {
     ]);
 
     if (!componente) {
-      throw new NotFoundException(
-        `Componente curricular con id '${componenteId}' no existe`,
-      );
+      throw new NotFoundException(`Componente curricular con id '${componenteId}' no existe`);
     }
     if (!grado) {
-      throw new NotFoundException(
-        `Grado escolar con id '${gradoId}' no existe`,
-      );
+      throw new NotFoundException(`Grado escolar con id '${gradoId}' no existe`);
     }
   }
 
   /**
    * Registra una nueva asociación entre un componente curricular y un grado escolar
    */
-  async create(
-    datos: DatosRegistroComponenteGrado,
-  ): Promise<ComponenteGradoEntity> {
+  async create(datos: DatosRegistroComponenteGrado): Promise<ComponenteGradoEntity> {
     const componenteId = datos.componenteCurricularId;
     const gradoId = datos.gradoId;
 
     if (!componenteId) {
-      throw new BadRequestException(
-        'El ID del componente curricular es obligatorio',
-      );
+      throw new BadRequestException('El ID del componente curricular es obligatorio');
     }
     if (!gradoId) {
       throw new BadRequestException('El ID del grado escolar es obligatorio');
@@ -80,14 +69,9 @@ export class ComponentesGradoService {
       });
 
       return ComponenteGradoEntity.fromPrisma(record);
-    } catch (err: any) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          'La relación componente curricular ↔ grado ya está registrada',
-        );
+    } catch (err: unknown) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException('La relación componente curricular ↔ grado ya está registrada');
       }
       throw err;
     }
@@ -96,9 +80,7 @@ export class ComponentesGradoService {
   /**
    * Obtiene la lista de asociaciones componente-grado con filtros opcionales
    */
-  async findAll(
-    filtro?: FiltroComponenteGrado,
-  ): Promise<ComponenteGradoEntity[]> {
+  async findAll(filtro?: FiltroComponenteGrado): Promise<ComponenteGradoEntity[]> {
     const where: Prisma.componente_gradoWhereInput = {};
 
     if (filtro?.componenteCurricularId) {
@@ -124,10 +106,7 @@ export class ComponentesGradoService {
   /**
    * Obtiene una asociación por su clave primaria compuesta
    */
-  async findOne(
-    componenteId: string,
-    gradoId: string,
-  ): Promise<ComponenteGradoEntity> {
+  async findOne(componenteId: string, gradoId: string): Promise<ComponenteGradoEntity> {
     const record = await this.prisma.componente_grado.findUnique({
       where: {
         componente_curricular_id_grado_id: {
@@ -155,9 +134,7 @@ export class ComponentesGradoService {
   /**
    * Obtiene los grados asociados a un componente curricular
    */
-  async findByComponente(
-    componenteId: string,
-  ): Promise<ComponenteGradoEntity[]> {
+  async findByComponente(componenteId: string): Promise<ComponenteGradoEntity[]> {
     const records = await this.prisma.componente_grado.findMany({
       where: { componente_curricular_id: componenteId },
       include: {
@@ -237,10 +214,7 @@ export class ComponentesGradoService {
   /**
    * Elimina físicamente la asociación usando la clave primaria compuesta
    */
-  async remove(
-    componenteId: string,
-    gradoId: string,
-  ): Promise<ComponenteGradoEntity> {
+  async remove(componenteId: string, gradoId: string): Promise<ComponenteGradoEntity> {
     const existing = await this.findOne(componenteId, gradoId);
 
     await this.prisma.componente_grado.delete({

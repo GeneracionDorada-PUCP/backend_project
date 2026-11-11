@@ -9,7 +9,13 @@ import {
 import { armarLibroReporte } from '../armar-libro-reporte.js';
 
 function alumno(matriculaId: string, apellidoPaterno: string, nombres: string): AlumnoConfirmado {
-  return { matriculaId, nombres, apellidoPaterno, apellidoMaterno: null, dni: `dni-${matriculaId}` };
+  return {
+    matriculaId,
+    nombres,
+    apellidoPaterno,
+    apellidoMaterno: null,
+    dni: `dni-${matriculaId}`,
+  };
 }
 
 function resumen(base: AlumnoConfirmado, parcial: Partial<ResumenAlumno> = {}): ResumenAlumno {
@@ -33,7 +39,13 @@ function reporte(
   periodo: Partial<ReporteDeAsistencia['periodo'] & object> = {},
 ): ReporteDeAsistencia {
   return {
-    seccion: { id: 's1', nombre: 'A', grado: '3ro de Secundaria', anioInicio: '2026-03-01', anioFin: '2026-12-20' },
+    seccion: {
+      id: 's1',
+      nombre: 'A',
+      grado: '3ro de Secundaria',
+      anioInicio: '2026-03-01',
+      anioFin: '2026-12-20',
+    },
     periodos: [],
     periodo: {
       id: 'p4',
@@ -57,7 +69,10 @@ function reporte(
   };
 }
 
-function detalleDe(a: AlumnoConfirmado, filas: DetalleDiarioAlumno['filas'] = []): DetalleDiarioAlumno {
+function detalleDe(
+  a: AlumnoConfirmado,
+  filas: DetalleDiarioAlumno['filas'] = [],
+): DetalleDiarioAlumno {
   return { alumno: a, filas };
 }
 
@@ -66,19 +81,28 @@ const UNDA = alumno('m2', 'Unda', 'Leo');
 
 describe('armarLibroReporte', () => {
   it('la primera hoja es «Resumen» y sigue una hoja por alumno en el orden recibido', () => {
-    const libro = armarLibroReporte(
-      reporte([resumen(HUAROTE), resumen(UNDA)]),
-      [detalleDe(HUAROTE), detalleDe(UNDA)],
-    );
+    const libro = armarLibroReporte(reporte([resumen(HUAROTE), resumen(UNDA)]), [
+      detalleDe(HUAROTE),
+      detalleDe(UNDA),
+    ]);
 
-    expect(libro.hojas.map((h) => h.nombre)).toEqual(['Resumen', '01 Huarote Aaron', '02 Unda Leo']);
+    expect(libro.hojas.map((h) => h.nombre)).toEqual([
+      'Resumen',
+      '01 Huarote Aaron',
+      '02 Unda Leo',
+    ]);
   });
 
   it('la hoja de resumen lleva sección, periodo, fecha de corte y una fila por alumno', () => {
     const libro = armarLibroReporte(
       reporte([
         resumen(HUAROTE, { porcentajeAsistencia: 88.9, incidencias: 3, justificadas: 1 }),
-        resumen(UNDA, { porcentajeAsistencia: null, incidencias: 0, justificadas: 0, diasConRegistro: 0 }),
+        resumen(UNDA, {
+          porcentajeAsistencia: null,
+          incidencias: 0,
+          justificadas: 0,
+          diasConRegistro: 0,
+        }),
       ]),
       [detalleDe(HUAROTE), detalleDe(UNDA)],
     );
@@ -104,7 +128,12 @@ describe('armarLibroReporte', () => {
 
   it('para todo el año el periodo se llama «Todo el año» con el año de inicio', () => {
     const libro = armarLibroReporte(
-      reporte([resumen(HUAROTE)], { id: ID_PERIODO_ANIO, orden: 0, inicio: '2026-03-01', fin: '2026-12-18' }),
+      reporte([resumen(HUAROTE)], {
+        id: ID_PERIODO_ANIO,
+        orden: 0,
+        inicio: '2026-03-01',
+        fin: '2026-12-18',
+      }),
       [detalleDe(HUAROTE)],
     );
 
@@ -115,7 +144,12 @@ describe('armarLibroReporte', () => {
     const libro = armarLibroReporte(reporte([resumen(HUAROTE)]), [
       detalleDe(HUAROTE, [
         { fecha: '2026-10-28', estado: 'PRESENTE', observacion: null, motivoJustificacion: null },
-        { fecha: '2026-10-29', estado: 'AUSENTE', observacion: 'Llamó la madre', motivoJustificacion: 'CITA_MEDICA' },
+        {
+          fecha: '2026-10-29',
+          estado: 'AUSENTE',
+          observacion: 'Llamó la madre',
+          motivoJustificacion: 'CITA_MEDICA',
+        },
         { fecha: '2026-10-30', estado: 'TARDANZA', observacion: null, motivoJustificacion: null },
         { fecha: '2026-11-02', estado: null, observacion: null, motivoJustificacion: null },
       ]),
@@ -142,7 +176,12 @@ describe('armarLibroReporte', () => {
   it('una observación que empieza con = se entrega como el texto original', () => {
     const libro = armarLibroReporte(reporte([resumen(HUAROTE)]), [
       detalleDe(HUAROTE, [
-        { fecha: '2026-05-07', estado: 'TARDANZA', observacion: '=1+1 prueba', motivoJustificacion: null },
+        {
+          fecha: '2026-05-07',
+          estado: 'TARDANZA',
+          observacion: '=1+1 prueba',
+          motivoJustificacion: null,
+        },
       ]),
     ]);
 

@@ -11,7 +11,10 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 import type { MailService } from '../../../../common/mail/mail.service.js';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
-import { GRACIA_EXTENSION_SEGUNDOS, MAX_EXTENSIONES_SESION } from '../../autenticacion.constants.js';
+import {
+  GRACIA_EXTENSION_SEGUNDOS,
+  MAX_EXTENSIONES_SESION,
+} from '../../autenticacion.constants.js';
 import { AutenticacionService } from '../autenticacion.service.js';
 import { RevocacionTokens } from '../revocacion-tokens.js';
 
@@ -68,14 +71,21 @@ describe('AutenticacionService: token de sesión', () => {
     servicio.emitirToken(usuario);
 
     expect(token).toBe('token-firmado');
-    const identificadores = sign.mock.calls.map(([, opciones]) => (opciones as { jwtid: string }).jwtid);
+    const identificadores = sign.mock.calls.map(
+      ([, opciones]) => (opciones as { jwtid: string }).jwtid,
+    );
     expect(new Set(identificadores).size).toBe(2);
   });
 
   it('cerrar sesión revoca el token de esa sesión hasta que venza', () => {
     const { servicio, revocacion } = crear();
 
-    servicio.cerrarSesion('cta-1', '10.0.0.5', { jti: 'jti-1', emitidoEn: 1_000, expiraEn: 9_999_999_999, extensiones: 0 });
+    servicio.cerrarSesion('cta-1', '10.0.0.5', {
+      jti: 'jti-1',
+      emitidoEn: 1_000,
+      expiraEn: 9_999_999_999,
+      extensiones: 0,
+    });
 
     expect(revocacion.estaRevocado('jti-1')).toBe(true);
   });

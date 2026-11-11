@@ -84,7 +84,9 @@ describe('RepositorioReporteAsistenciaPrisma.leerAsistenciaDelPeriodo', () => {
     expect(sql).toContain('LEFT JOIN registro_asistencia r ON r.matricula_id = m.id');
     expect(sql).toContain('r.fecha BETWEEN pa.fecha_inicio AND pa.fecha_fin');
     expect(sql).toContain('LEFT JOIN justificacion j ON j.registro_asistencia_id = r.id');
-    expect(sql).toContain('ORDER BY p.apellido_paterno, p.apellido_materno, p.nombres, m.id, r.fecha');
+    expect(sql).toContain(
+      'ORDER BY p.apellido_paterno, p.apellido_materno, p.nombres, m.id, r.fecha',
+    );
   });
 
   it('un alumno sin registros produce al alumno y ningún registro', async () => {

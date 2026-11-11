@@ -61,8 +61,18 @@ describe('calcularResultadoBimestre', () => {
     const r = calcularResultadoBimestre(
       [
         hoja('padre-raiz', { esHoja: false, pesoComponente: 100, calificada: false, nota: null }),
-        hoja('hoja-directa', { padreId: 'padre-raiz', pesoComponente: 55, nota: new Prisma.Decimal(11) }),
-        hoja('subunidad', { padreId: 'padre-raiz', esHoja: false, pesoComponente: 45, calificada: false, nota: null }),
+        hoja('hoja-directa', {
+          padreId: 'padre-raiz',
+          pesoComponente: 55,
+          nota: new Prisma.Decimal(11),
+        }),
+        hoja('subunidad', {
+          padreId: 'padre-raiz',
+          esHoja: false,
+          pesoComponente: 45,
+          calificada: false,
+          nota: null,
+        }),
         hoja('nieto-1', { padreId: 'subunidad', pesoComponente: 1, nota: new Prisma.Decimal(11) }),
         hoja('nieto-2', { padreId: 'subunidad', pesoComponente: 1, nota: new Prisma.Decimal(20) }),
       ],

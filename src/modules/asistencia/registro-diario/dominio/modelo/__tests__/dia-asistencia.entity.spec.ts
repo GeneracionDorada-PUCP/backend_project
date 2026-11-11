@@ -97,9 +97,12 @@ describe('DiaAsistencia: apertura y clasificación del día', () => {
     ['FUTURO', '2026-10-27', false],
     ['SIN_CLASES', '2026-10-24', false],
     ['FUERA_DEL_ANIO', '2027-01-05', false],
-  ])('en %s tieneDatos es %s: solo hoy y los días pasados tienen qué leer', (_tipo, fecha, esperado) => {
-    expect(DiaAsistencia.abrir(SECCION, fecha, HOY).tieneDatos).toBe(esperado);
-  });
+  ])(
+    'en %s tieneDatos es %s: solo hoy y los días pasados tienen qué leer',
+    (_tipo, fecha, esperado) => {
+      expect(DiaAsistencia.abrir(SECCION, fecha, HOY).tieneDatos).toBe(esperado);
+    },
+  );
 });
 
 describe('DiaAsistencia: vista del día', () => {
@@ -266,7 +269,11 @@ describe('DiaAsistencia: registrar el día completo', () => {
     const dia = diaConAlumnos();
 
     const error = errorDe(() =>
-      dia.registrar([...TODOS_PRESENTES, { matriculaId: 'm1', estado: 'AUSENTE' }, { matriculaId: 'x', estado: 'PRESENTE' }]),
+      dia.registrar([
+        ...TODOS_PRESENTES,
+        { matriculaId: 'm1', estado: 'AUSENTE' },
+        { matriculaId: 'x', estado: 'PRESENTE' },
+      ]),
     );
 
     expect(error.codigo).toBe(CodigoErrorAsistencia.ALUMNOS_INCOMPLETOS);

@@ -5,10 +5,7 @@
  * @description Valida el acceso con credenciales temporales y activación a ACTIVA.
  */
 import { describe, expect, it, vi } from 'vitest';
-import {
-  BadRequestException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { estado_cuenta } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import type { JwtService } from '@nestjs/jwt';
@@ -74,10 +71,7 @@ describe('AutenticacionService: Primer Acceso y Cambio de Contraseña', () => {
     const { servicio, cuentaMock } = crearServicioConMocks();
     cuentaMock.estado = estado_cuenta.PENDIENTE;
 
-    const respuesta = await servicio.login(
-      'usuario@colegio.edu.pe',
-      'TempPassword123!',
-    );
+    const respuesta = await servicio.login('usuario@colegio.edu.pe', 'TempPassword123!');
 
     expect(respuesta.access_token).toBe('mock-jwt-token');
     expect(respuesta.debeCambiarPassword).toBe(true);
@@ -89,10 +83,7 @@ describe('AutenticacionService: Primer Acceso y Cambio de Contraseña', () => {
     const { servicio, cuentaMock } = crearServicioConMocks();
     cuentaMock.estado = estado_cuenta.ACTIVA;
 
-    const respuesta = await servicio.login(
-      'usuario@colegio.edu.pe',
-      'TempPassword123!',
-    );
+    const respuesta = await servicio.login('usuario@colegio.edu.pe', 'TempPassword123!');
 
     expect(respuesta.debeCambiarPassword).toBe(false);
     expect(respuesta.usuario.debeCambiarPassword).toBe(false);
@@ -102,10 +93,7 @@ describe('AutenticacionService: Primer Acceso y Cambio de Contraseña', () => {
     const { servicio, prisma, cuentaMock } = crearServicioConMocks();
     cuentaMock.estado = estado_cuenta.PENDIENTE;
 
-    const res = await servicio.cambiarPasswordInicial(
-      'cta-1',
-      'MiNuevaClaveSegura2026!',
-    );
+    const res = await servicio.cambiarPasswordInicial('cta-1', 'MiNuevaClaveSegura2026!');
 
     expect(res.mensaje).toContain('Cuenta activada');
     expect(prisma.cuenta_usuario.update).toHaveBeenCalledWith(
@@ -124,17 +112,17 @@ describe('AutenticacionService: Primer Acceso y Cambio de Contraseña', () => {
     const { servicio, cuentaMock } = crearServicioConMocks();
     cuentaMock.estado = estado_cuenta.PENDIENTE;
 
-    await expect(
-      servicio.cambiarPasswordInicial('cta-1', 'TempPassword123!'),
-    ).rejects.toThrow(BadRequestException);
+    await expect(servicio.cambiarPasswordInicial('cta-1', 'TempPassword123!')).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('lanza UnauthorizedException si la cuenta está BLOQUEADA', async () => {
     const { servicio, cuentaMock } = crearServicioConMocks();
     cuentaMock.estado = estado_cuenta.BLOQUEADA;
 
-    await expect(
-      servicio.cambiarPasswordInicial('cta-1', 'NuevaClaveSegura2026!'),
-    ).rejects.toThrow(UnauthorizedException);
+    await expect(servicio.cambiarPasswordInicial('cta-1', 'NuevaClaveSegura2026!')).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 });

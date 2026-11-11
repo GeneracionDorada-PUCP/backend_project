@@ -27,7 +27,10 @@ describe('ConsultarReporteDto', () => {
     expect(await mensajesDe({ periodoId: 'anio' })).toEqual([]);
   });
 
-  it.each(['abc', 'Anio', 'todo', '', '123'])('rechaza %j con el mensaje en español', async (valor) => {
-    expect(await mensajesDe({ periodoId: valor })).toEqual([MENSAJE]);
-  });
+  it.each(['abc', 'Anio', 'todo', '', '123'])(
+    'rechaza %j con el mensaje en español',
+    async (valor) => {
+      expect(await mensajesDe({ periodoId: valor })).toEqual([MENSAJE]);
+    },
+  );
 });

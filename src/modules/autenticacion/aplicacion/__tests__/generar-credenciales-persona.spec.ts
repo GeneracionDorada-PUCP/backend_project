@@ -6,11 +6,7 @@
  * y el despacho del correo.
  */
 import { describe, expect, it, vi } from 'vitest';
-import {
-  ConflictException,
-  InternalServerErrorException,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { estado_cuenta } from '@prisma/client';
 import type { JwtService } from '@nestjs/jwt';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';

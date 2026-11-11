@@ -27,8 +27,8 @@ export class InstitucionesService {
         },
       });
       return InstitucionEntity.fromPrisma(record);
-    } catch (error: any) {
-      if (error?.code === 'P2002') {
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException(
           `El código modular '${datos.codigoModular}' ya está registrado`,
         );
@@ -101,8 +101,8 @@ export class InstitucionesService {
         data,
       });
       return InstitucionEntity.fromPrisma(updated);
-    } catch (error: any) {
-      if (error?.code === 'P2002') {
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException(
           `El código modular '${datos.codigoModular}' ya está registrado`,
         );
