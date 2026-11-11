@@ -4,10 +4,7 @@ import {
   institucion as PrismaInstitucion,
   politica_promocion as PrismaPoliticaPromocion,
 } from '@prisma/client';
-import {
-  estado_anio_escolar,
-  modalidad_periodo,
-} from './anio-escolar.types.js';
+import { estado_anio_escolar, modalidad_periodo } from './anio-escolar.types.js';
 import { InstitucionEntity } from '../../instituciones/dominio/institucion.entity.js';
 import { PoliticaPromocionEntity } from '../../politicas-promocion/dominio/politica-promocion.entity.js';
 

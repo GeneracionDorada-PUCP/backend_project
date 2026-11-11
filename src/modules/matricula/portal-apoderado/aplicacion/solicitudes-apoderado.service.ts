@@ -119,50 +119,50 @@ export class SolicitudesApoderadoService {
    */
   // En solicitudes-apoderado.service.ts -> obtenerFormulario
 
-async obtenerFormulario(
-  cuentaUsuarioId: string,
-  estudianteId: string,
-): Promise<FormularioFichaEntity> {
-  const representado = await this.portal.obtenerRepresentado(cuentaUsuarioId, estudianteId);
-  const anio = await this.reglas.obtenerAnioProceso();
-  const situacion = await this.situacionDe(anio, representado);
-  this.verificarPuedeEnviar(situacion);
+  async obtenerFormulario(
+    cuentaUsuarioId: string,
+    estudianteId: string,
+  ): Promise<FormularioFichaEntity> {
+    const representado = await this.portal.obtenerRepresentado(cuentaUsuarioId, estudianteId);
+    const anio = await this.reglas.obtenerAnioProceso();
+    const situacion = await this.situacionDe(anio, representado);
+    this.verificarPuedeEnviar(situacion);
 
-  const vigente = await this.proceso.obtenerFichaVigente(estudianteId);
-  const anterior = situacion.matriculaId
-    ? await this.solicitudes.obtenerUltimaSolicitud(situacion.matriculaId)
-    : null;
+    const vigente = await this.proceso.obtenerFichaVigente(estudianteId);
+    const anterior = situacion.matriculaId
+      ? await this.solicitudes.obtenerUltimaSolicitud(situacion.matriculaId)
+      : null;
 
-  const valoresPropuestos = anterior?.propuesta ?? null;
-  const valores = valoresPropuestos ?? vigente ?? null;
+    const valoresPropuestos = anterior?.propuesta ?? null;
+    const valores = valoresPropuestos ?? vigente ?? null;
 
-  // Extraer los nombres de los documentos previamente adjuntados
-  const documentosPrevios = anterior?.documentos ?? [];
+    // Extraer los nombres de los documentos previamente adjuntados
+    const documentosPrevios = anterior?.documentos ?? [];
 
-  return {
-    estudianteId,
-    codigoEstudiante: representado.codigoEstudiante,
-    nombres: representado.nombres,
-    apellidoPaterno: representado.apellidoPaterno,
-    apellidoMaterno: representado.apellidoMaterno,
-    dni: representado.dni,
-    anio: anio.anio,
-    tipo: situacion.tipo,
-    gradoDestino:
-      situacion.gradoDestino ??
-      (anterior ? { id: anterior.gradoDestinoId, nombre: anterior.gradoDestinoNombre } : null),
-    grados:
-      situacion.tipo === TipoSolicitudMatricula.ADMISION
-        ? await this.gradosConSecciones(anio)
-        : [],
-    valores,
-    grupoSanguineoVerificado: Boolean(vigente?.grupoSanguineo),
-    exoneracionEducacionFisicaVigente: vigente?.exoneracionEducacionFisica ?? false,
-    documentosRequeridos: situacion.tipo === TipoSolicitudMatricula.ADMISION,
-    observacion: situacion.observacion,
-    documentosPrevios, // <-- AGREGAR ESTA PROPIEDAD
-  };
-}
+    return {
+      estudianteId,
+      codigoEstudiante: representado.codigoEstudiante,
+      nombres: representado.nombres,
+      apellidoPaterno: representado.apellidoPaterno,
+      apellidoMaterno: representado.apellidoMaterno,
+      dni: representado.dni,
+      anio: anio.anio,
+      tipo: situacion.tipo,
+      gradoDestino:
+        situacion.gradoDestino ??
+        (anterior ? { id: anterior.gradoDestinoId, nombre: anterior.gradoDestinoNombre } : null),
+      grados:
+        situacion.tipo === TipoSolicitudMatricula.ADMISION
+          ? await this.gradosConSecciones(anio)
+          : [],
+      valores,
+      grupoSanguineoVerificado: Boolean(vigente?.grupoSanguineo),
+      exoneracionEducacionFisicaVigente: vigente?.exoneracionEducacionFisica ?? false,
+      documentosRequeridos: situacion.tipo === TipoSolicitudMatricula.ADMISION,
+      observacion: situacion.observacion,
+      documentosPrevios, // <-- AGREGAR ESTA PROPIEDAD
+    };
+  }
 
   /**
    * Envía a revisión la ficha de un hijo ya registrado en el colegio: continuidad, o admisión de
@@ -217,9 +217,7 @@ async obtenerFormulario(
     const montoMatricula = calcularLiquidacion(tarifas.montoMatricula, porcentaje).montoNeto;
 
     const documentosFinales =
-      guardados.documentos.length > 0
-        ? guardados.documentos
-        : documentosPrevios;
+      guardados.documentos.length > 0 ? guardados.documentos : documentosPrevios;
 
     const solicitud: SolicitudMatricula = {
       matriculaId,
@@ -387,9 +385,7 @@ async obtenerFormulario(
       );
 
     // Consulta en lote (batch) de las solicitudes para evitar el problema N+1 dentro del bucle
-    const matriculaIds = filas
-      .map((f) => f.matriculaId)
-      .filter((id): id is string => Boolean(id));
+    const matriculaIds = filas.map((f) => f.matriculaId).filter((id): id is string => Boolean(id));
     const solicitudesMap =
       matriculaIds.length > 0
         ? await this.solicitudes.obtenerUltimasSolicitudes(matriculaIds)
@@ -413,7 +409,7 @@ async obtenerFormulario(
       const base = fila ?? this.filaVacia(representado, TipoSolicitudMatricula.ADMISION);
 
       // Usar los datos de la solicitud y decisión precargados en lote
-      const solicitud = base.matriculaId ? solicitudesMap.get(base.matriculaId) ?? null : null;
+      const solicitud = base.matriculaId ? (solicitudesMap.get(base.matriculaId) ?? null) : null;
       const ultimoEnvio = solicitud;
       const ultimaDecision =
         (solicitud as { decision?: { tipo?: string; fecha?: Date | string; observacion?: string } })
@@ -425,9 +421,7 @@ async obtenerFormulario(
 
       if (ultimaDecision?.tipo === 'OBSERVADA') {
         const fechaDecision = ultimaDecision.fecha ? new Date(ultimaDecision.fecha).getTime() : 0;
-        const fechaEnvio = ultimoEnvio?.fechaEnvio
-          ? new Date(ultimoEnvio.fechaEnvio).getTime()
-          : 0;
+        const fechaEnvio = ultimoEnvio?.fechaEnvio ? new Date(ultimoEnvio.fechaEnvio).getTime() : 0;
 
         if (fechaEnvio > fechaDecision) {
           estadoProceso = EstadoProcesoMatricula.PENDIENTE_VALIDACION;

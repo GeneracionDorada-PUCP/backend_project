@@ -35,7 +35,10 @@ export class RangoEquivalenciaDto implements RangoEquivalencia {
     maximum: NOTA_MAXIMA_ESCALA,
     example: 18,
   })
-  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'La nota mínima debe tener como máximo dos decimales' })
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'La nota mínima debe tener como máximo dos decimales' },
+  )
   @Min(NOTA_MINIMA_ESCALA, { message: `La nota mínima no puede ser menor a ${NOTA_MINIMA_ESCALA}` })
   @Max(NOTA_MAXIMA_ESCALA, { message: `La nota mínima no puede ser mayor a ${NOTA_MAXIMA_ESCALA}` })
   valorMinimo!: number;
@@ -46,15 +49,16 @@ export class RangoEquivalenciaDto implements RangoEquivalencia {
     maximum: NOTA_MAXIMA_ESCALA,
     example: 20,
   })
-  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'La nota máxima debe tener como máximo dos decimales' })
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'La nota máxima debe tener como máximo dos decimales' },
+  )
   @Min(NOTA_MINIMA_ESCALA, { message: `La nota máxima no puede ser menor a ${NOTA_MINIMA_ESCALA}` })
   @Max(NOTA_MAXIMA_ESCALA, { message: `La nota máxima no puede ser mayor a ${NOTA_MAXIMA_ESCALA}` })
   valorMaximo!: number;
 }
 
-export class GuardarConfiguracionEvaluacionDto
-  implements DatosGuardarConfiguracionEvaluacion
-{
+export class GuardarConfiguracionEvaluacionDto implements DatosGuardarConfiguracionEvaluacion {
   @ApiProperty({
     description: 'Régimen de calificación para todos los grados del año escolar',
     enum: tipo_registro,
@@ -70,7 +74,9 @@ export class GuardarConfiguracionEvaluacionDto
       'Tabla de equivalencias entre la nota vigesimal y los niveles de logro; obligatoria si el régimen es CUANTITATIVO e ignorada si es CUALITATIVO',
     type: () => [RangoEquivalenciaDto],
   })
-  @ValidateIf((o: GuardarConfiguracionEvaluacionDto) => o.tipoRegistro === tipo_registro.CUANTITATIVO)
+  @ValidateIf(
+    (o: GuardarConfiguracionEvaluacionDto) => o.tipoRegistro === tipo_registro.CUANTITATIVO,
+  )
   @IsArray({ message: 'Debe enviar la tabla de equivalencias del régimen cuantitativo' })
   @ValidateNested({ each: true })
   @Type(() => RangoEquivalenciaDto)

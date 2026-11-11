@@ -39,8 +39,7 @@ export class PeriodoAcademicoEntity {
   fechaFin: Date;
 
   @ApiProperty({
-    description:
-      'Número correlativo de orden del periodo académico (ej. 1, 2, 3, 4)',
+    description: 'Número correlativo de orden del periodo académico (ej. 1, 2, 3, 4)',
     example: 1,
   })
   orden: number;
@@ -73,9 +72,7 @@ export class PeriodoAcademicoEntity {
   /**
    * Mapea un registro Prisma a PeriodoAcademicoEntity
    */
-  static fromPrisma(
-    record: PrismaPeriodoAcademicoWithRelations,
-  ): PeriodoAcademicoEntity {
+  static fromPrisma(record: PrismaPeriodoAcademicoWithRelations): PeriodoAcademicoEntity {
     return new PeriodoAcademicoEntity({
       id: record.id,
       anioEscolarId: record.anio_escolar_id,

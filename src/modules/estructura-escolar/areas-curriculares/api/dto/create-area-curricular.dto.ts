@@ -1,11 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsString,
-  IsNotEmpty,
-  IsOptional,
-  MaxLength,
-  IsBoolean,
-} from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, MaxLength, IsBoolean } from 'class-validator';
 import { DatosRegistroAreaCurricular } from '../../dominio/area-curricular.types.js';
 
 export class CreateAreaCurricularDto implements DatosRegistroAreaCurricular {

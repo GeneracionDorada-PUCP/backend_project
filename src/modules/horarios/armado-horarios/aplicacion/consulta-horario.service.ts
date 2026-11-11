@@ -84,9 +84,7 @@ export class ConsultaHorarioService {
     const completitud = horario.evaluarCompletitud(cursos);
     // Solo cuentan los docentes con alguna clase: un curso sin clases no queda asignado a nadie.
     const docenteIds = [
-      ...new Set(
-        horario.asignaciones.filter((a) => a.cantidadBloques > 0).map((a) => a.docenteId),
-      ),
+      ...new Set(horario.asignaciones.filter((a) => a.cantidadBloques > 0).map((a) => a.docenteId)),
     ];
     const docentes = await this.docentes.resumenes(docenteIds);
 

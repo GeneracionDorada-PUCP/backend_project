@@ -13,10 +13,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import {
-  DatosRegistroEntregable,
-  estado_entregable,
-} from '../../dominio/entregable.types.js';
+import { DatosRegistroEntregable, estado_entregable } from '../../dominio/entregable.types.js';
 
 export class CreateEntregableDto implements DatosRegistroEntregable {
   @ApiPropertyOptional({
@@ -72,7 +69,8 @@ export class CreateEntregableDto implements DatosRegistroEntregable {
   competencia_id?: string | null;
 
   @ApiPropertyOptional({
-    description: 'Identificador único (UUID) del entregable padre si es un sub-entregable (opcional, camelCase)',
+    description:
+      'Identificador único (UUID) del entregable padre si es un sub-entregable (opcional, camelCase)',
     example: '123e4567-e89b-12d3-a456-426614174000',
   })
   @IsOptional()

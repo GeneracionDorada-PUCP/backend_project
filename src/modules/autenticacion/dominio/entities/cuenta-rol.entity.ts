@@ -1,8 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  cuenta_rol as PrismaCuentaRol,
-  rol as PrismaRol,
-} from '@prisma/client';
+import { cuenta_rol as PrismaCuentaRol, rol as PrismaRol } from '@prisma/client';
 import { RolEntity } from './rol.entity.js';
 
 export type PrismaCuentaRolWithRelations = PrismaCuentaRol & {

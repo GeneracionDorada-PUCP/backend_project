@@ -40,39 +40,52 @@ export class PeriodosAcademicosService {
     const cantidadPorModalidad = { BIMESTRE: 4, TRIMESTRE: 3, SEMESTRE: 2 } as const;
     const cantidadEsperada = cantidadPorModalidad[anio.num_periodos];
     if (periodos.length !== cantidadEsperada) {
-      throw new BadRequestException(`La modalidad ${anio.num_periodos} requiere ${cantidadEsperada} periodos`);
+      throw new BadRequestException(
+        `La modalidad ${anio.num_periodos} requiere ${cantidadEsperada} periodos`,
+      );
     }
 
     const fechaIso = (fecha: Date | string) =>
       fecha instanceof Date ? fecha.toISOString().slice(0, 10) : fecha.slice(0, 10);
     const fechaLimiteInicio = new Date(`${fechaIso(anio.fecha_inicio)}T00:00:00.000Z`);
     const fechaLimiteFin = new Date(`${fechaIso(anio.fecha_fin)}T00:00:00.000Z`);
-    const normalizados = [...periodos].sort((a, b) => a.orden - b.orden).map((periodo, indice) => {
-      if (periodo.orden !== indice + 1) {
-        throw new BadRequestException('El orden de los periodos debe ser correlativo');
-      }
-      const inicio = new Date(`${periodo.fechaInicio}T00:00:00.000Z`);
-      const fin = new Date(`${periodo.fechaFin}T00:00:00.000Z`);
-      if (inicio >= fin) {
-        throw new BadRequestException(`La fecha de fin del periodo ${periodo.orden} debe ser posterior al inicio`);
-      }
-      if (inicio < fechaLimiteInicio || fin > fechaLimiteFin) {
-        throw new BadRequestException(`Las fechas del periodo ${periodo.orden} deben estar dentro del año escolar`);
-      }
-      return { orden: periodo.orden, inicio, fin };
-    });
+    const normalizados = [...periodos]
+      .sort((a, b) => a.orden - b.orden)
+      .map((periodo, indice) => {
+        if (periodo.orden !== indice + 1) {
+          throw new BadRequestException('El orden de los periodos debe ser correlativo');
+        }
+        const inicio = new Date(`${periodo.fechaInicio}T00:00:00.000Z`);
+        const fin = new Date(`${periodo.fechaFin}T00:00:00.000Z`);
+        if (inicio >= fin) {
+          throw new BadRequestException(
+            `La fecha de fin del periodo ${periodo.orden} debe ser posterior al inicio`,
+          );
+        }
+        if (inicio < fechaLimiteInicio || fin > fechaLimiteFin) {
+          throw new BadRequestException(
+            `Las fechas del periodo ${periodo.orden} deben estar dentro del año escolar`,
+          );
+        }
+        return { orden: periodo.orden, inicio, fin };
+      });
     for (let i = 1; i < normalizados.length; i += 1) {
       if (normalizados[i].inicio <= normalizados[i - 1].fin) {
-        throw new BadRequestException('Los periodos no pueden superponerse y deben respetar su orden cronológico');
+        throw new BadRequestException(
+          'Los periodos no pueden superponerse y deben respetar su orden cronológico',
+        );
       }
     }
 
     return this.prisma.$transaction(async (tx) => {
       const existentes = await tx.periodo_academico.findMany({
-        where: { anio_escolar_id: anioEscolarId }, orderBy: { orden: 'asc' },
+        where: { anio_escolar_id: anioEscolarId },
+        orderBy: { orden: 'asc' },
       });
       if (existentes.length > cantidadEsperada) {
-        throw new ConflictException('El año tiene más periodos que los permitidos por su modalidad; revise los datos existentes');
+        throw new ConflictException(
+          'El año tiene más periodos que los permitidos por su modalidad; revise los datos existentes',
+        );
       }
       // Se cierra primero cualquier periodo abierto para respetar el índice único parcial.
       await tx.periodo_academico.updateMany({
@@ -84,7 +97,10 @@ export class PeriodosAcademicosService {
       const configurados = [];
       for (const periodo of normalizados) {
         const actual = existentes.find((item) => item.orden === periodo.orden);
-        const estado = hoy >= periodo.inicio && hoy <= periodo.fin ? estado_periodo.ABIERTO : estado_periodo.CERRADO;
+        const estado =
+          hoy >= periodo.inicio && hoy <= periodo.fin
+            ? estado_periodo.ABIERTO
+            : estado_periodo.CERRADO;
         const data = {
           fecha_inicio: periodo.inicio,
           fecha_fin: periodo.fin,
@@ -92,7 +108,11 @@ export class PeriodosAcademicosService {
           fecha_cierre: this.fechaCierreAlFinalDelDia(periodo.fin),
         };
         const record = actual
-          ? await tx.periodo_academico.update({ where: { id: actual.id }, data, include: { anio_escolar: true } })
+          ? await tx.periodo_academico.update({
+              where: { id: actual.id },
+              data,
+              include: { anio_escolar: true },
+            })
           : await tx.periodo_academico.create({
               data: { anio_escolar_id: anioEscolarId, orden: periodo.orden, ...data },
               include: { anio_escolar: true },
@@ -120,9 +140,7 @@ export class PeriodosAcademicosService {
    */
   private validateFechas(inicio: Date, fin: Date): void {
     if (inicio >= fin) {
-      throw new BadRequestException(
-        'La fecha de fin debe ser posterior a la fecha de inicio',
-      );
+      throw new BadRequestException('La fecha de fin debe ser posterior a la fecha de inicio');
     }
   }
 
@@ -131,23 +149,17 @@ export class PeriodosAcademicosService {
    */
   private validateOrden(orden: number): void {
     if (orden <= 0) {
-      throw new BadRequestException(
-        'El orden del periodo académico debe ser mayor a 0',
-      );
+      throw new BadRequestException('El orden del periodo académico debe ser mayor a 0');
     }
   }
 
   /**
    * Registra un nuevo periodo académico
    */
-  async create(
-    datos: DatosRegistroPeriodoAcademico,
-  ): Promise<PeriodoAcademicoEntity> {
+  async create(datos: DatosRegistroPeriodoAcademico): Promise<PeriodoAcademicoEntity> {
     const anioId = datos.anioEscolarId ?? datos.anio_escolar_id;
     if (!anioId) {
-      throw new BadRequestException(
-        'El identificador del año escolar es obligatorio',
-      );
+      throw new BadRequestException('El identificador del año escolar es obligatorio');
     }
 
     await this.ensureAnioExists(anioId);
@@ -155,9 +167,7 @@ export class PeriodosAcademicosService {
     const inicioStr = datos.fechaInicio ?? datos.fecha_inicio;
     const finStr = datos.fechaFin ?? datos.fecha_fin;
     if (!inicioStr || !finStr) {
-      throw new BadRequestException(
-        'Las fechas de inicio y fin son obligatorias',
-      );
+      throw new BadRequestException('Las fechas de inicio y fin son obligatorias');
     }
 
     const inicio = new Date(inicioStr);
@@ -214,13 +224,8 @@ export class PeriodosAcademicosService {
 
       return PeriodoAcademicoEntity.fromPrisma(record);
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          'Restricción de unicidad violada en periodo académico',
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Restricción de unicidad violada en periodo académico');
       }
       throw error;
     }
@@ -229,9 +234,7 @@ export class PeriodosAcademicosService {
   /**
    * Obtiene la lista de periodos académicos según filtros opcionales
    */
-  async findAll(
-    filtro?: FiltroPeriodoAcademico,
-  ): Promise<PeriodoAcademicoEntity[]> {
+  async findAll(filtro?: FiltroPeriodoAcademico): Promise<PeriodoAcademicoEntity[]> {
     const where: Prisma.periodo_academicoWhereInput = {};
 
     if (filtro?.anioEscolarId) {
@@ -264,9 +267,7 @@ export class PeriodosAcademicosService {
     });
 
     if (!record) {
-      throw new NotFoundException(
-        `Periodo académico con id '${id}' no encontrado`,
-      );
+      throw new NotFoundException(`Periodo académico con id '${id}' no encontrado`);
     }
 
     return PeriodoAcademicoEntity.fromPrisma(record);
@@ -284,20 +285,16 @@ export class PeriodosAcademicosService {
     });
 
     if (!existing) {
-      throw new NotFoundException(
-        `Periodo académico con id '${id}' no encontrado`,
-      );
+      throw new NotFoundException(`Periodo académico con id '${id}' no encontrado`);
     }
 
-    const targetAnioId =
-      datos.anioEscolarId ?? datos.anio_escolar_id ?? existing.anio_escolar_id;
+    const targetAnioId = datos.anioEscolarId ?? datos.anio_escolar_id ?? existing.anio_escolar_id;
 
     if (datos.anioEscolarId || datos.anio_escolar_id) {
       await this.ensureAnioExists(targetAnioId);
     }
 
-    const inicioStr =
-      datos.fechaInicio ?? datos.fecha_inicio ?? existing.fecha_inicio;
+    const inicioStr = datos.fechaInicio ?? datos.fecha_inicio ?? existing.fecha_inicio;
     const finStr = datos.fechaFin ?? datos.fecha_fin ?? existing.fecha_fin;
     const inicio = new Date(inicioStr);
     const fin = new Date(finStr);
@@ -369,9 +366,20 @@ export class PeriodosAcademicosService {
     const cierreStr = datos.fechaCierre ?? datos.fecha_cierre;
     if (cierreStr !== undefined && datos.fechaFin === undefined && datos.fecha_fin === undefined) {
       data.fecha_cierre = cierreStr ? new Date(cierreStr) : null;
-    } else if (cierreStr === undefined && datos.fechaFin === undefined && datos.fecha_fin === undefined && datos.estado === estado_periodo.CERRADO && !existing.fecha_cierre) {
+    } else if (
+      cierreStr === undefined &&
+      datos.fechaFin === undefined &&
+      datos.fecha_fin === undefined &&
+      datos.estado === estado_periodo.CERRADO &&
+      !existing.fecha_cierre
+    ) {
       data.fecha_cierre = new Date();
-    } else if (cierreStr === undefined && datos.fechaFin === undefined && datos.fecha_fin === undefined && datos.estado === estado_periodo.ABIERTO) {
+    } else if (
+      cierreStr === undefined &&
+      datos.fechaFin === undefined &&
+      datos.fecha_fin === undefined &&
+      datos.estado === estado_periodo.ABIERTO
+    ) {
       data.fecha_cierre = null;
     }
 
@@ -386,13 +394,8 @@ export class PeriodosAcademicosService {
 
       return PeriodoAcademicoEntity.fromPrisma(updated);
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          'Restricción de unicidad violada en periodo académico',
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Restricción de unicidad violada en periodo académico');
       }
       throw error;
     }
@@ -410,9 +413,7 @@ export class PeriodosAcademicosService {
     });
 
     if (!existing) {
-      throw new NotFoundException(
-        `Periodo académico con id '${id}' no encontrado`,
-      );
+      throw new NotFoundException(`Periodo académico con id '${id}' no encontrado`);
     }
 
     const entregableCount = await this.prisma.entregable.count({

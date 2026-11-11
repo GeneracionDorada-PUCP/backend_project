@@ -4,12 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  estado_anio_escolar,
-  estado_evidencia,
-  estado_periodo,
-  Prisma,
-} from '@prisma/client';
+import { estado_anio_escolar, estado_evidencia, estado_periodo, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
   ConfiguracionEvaluacionEntity,
@@ -58,9 +53,7 @@ export class ConfiguracionEvaluacionService {
    * Obtiene el régimen de calificación de un año escolar. Si todavía no se configuró, devuelve
    * una configuración vacía (`configurada: false`) para que la pantalla parta de cero.
    */
-  async obtenerPorAnioEscolar(
-    anioEscolarId: string,
-  ): Promise<ConfiguracionEvaluacionEntity> {
+  async obtenerPorAnioEscolar(anioEscolarId: string): Promise<ConfiguracionEvaluacionEntity> {
     const anio = await this.buscarAnioEscolar(anioEscolarId);
     const registro = await this.buscarConfiguracion(anioEscolarId);
     const motivosBloqueo = await this.detectarBloqueo(anio);
@@ -95,8 +88,7 @@ export class ConfiguracionEvaluacionService {
     }
 
     const existente = await this.buscarConfiguracion(anioEscolarId);
-    const hayCambios =
-      existente !== null && this.hayCambios(existente, datos.tipoRegistro, rangos);
+    const hayCambios = existente !== null && this.hayCambios(existente, datos.tipoRegistro, rangos);
 
     if (hayCambios) {
       const motivos = await this.detectarBloqueo(anio);
@@ -208,8 +200,7 @@ export class ConfiguracionEvaluacionService {
     return (
       guardados.size !== rangos.length ||
       rangos.some(
-        (rango) =>
-          !guardados.has(clave(rango.nivelLogroId, rango.valorMinimo, rango.valorMaximo)),
+        (rango) => !guardados.has(clave(rango.nivelLogroId, rango.valorMinimo, rango.valorMaximo)),
       )
     );
   }
@@ -330,7 +321,8 @@ export class ConfiguracionEvaluacionService {
     anioEscolarId: string,
   ): Promise<void> {
     const anioEscolar = await tx.anio_escolar.findUniqueOrThrow({
-      where: { id: anioEscolarId }, select: { anio: true },
+      where: { id: anioEscolarId },
+      select: { anio: true },
     });
     const componentes = await tx.componente_curricular.findMany({
       where: {

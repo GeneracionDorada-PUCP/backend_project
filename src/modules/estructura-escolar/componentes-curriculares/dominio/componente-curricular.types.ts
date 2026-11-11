@@ -19,8 +19,7 @@ export interface DatosRegistroComponenteCurricular {
 /**
  * @description Datos parciales para actualizar un componente curricular
  */
-export type DatosActualizacionComponenteCurricular =
-  Partial<DatosRegistroComponenteCurricular>;
+export type DatosActualizacionComponenteCurricular = Partial<DatosRegistroComponenteCurricular>;
 
 /**
  * @description Filtros de consulta para el listado de componentes curriculares

@@ -97,7 +97,11 @@ describe('JwtStrategy: datos de la cuenta con una sola consulta', () => {
   });
 
   it('arma el usuario con el nombre, el correo y todos los roles de la cuenta', async () => {
-    const { estrategia } = crear({ ...FILA, apellido_materno: 'Ruiz', roles: ['Tutor', 'Docente'] });
+    const { estrategia } = crear({
+      ...FILA,
+      apellido_materno: 'Ruiz',
+      roles: ['Tutor', 'Docente'],
+    });
 
     const usuario = await estrategia.validate(PAYLOAD);
 

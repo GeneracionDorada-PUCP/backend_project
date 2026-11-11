@@ -16,12 +16,8 @@ export class CambiarPasswordInicialDto {
   @Length(8, 72, {
     message: 'La contraseña debe tener entre 8 y 72 caracteres',
   })
-  @Matches(
-    /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=[\]{}|;:,.<>?])/,
-    {
-      message:
-        'La contraseña debe contener mayúscula, minúscula, número y símbolo',
-    },
-  )
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=[\]{}|;:,.<>?])/, {
+    message: 'La contraseña debe contener mayúscula, minúscula, número y símbolo',
+  })
   nuevaContrasena: string;
 }

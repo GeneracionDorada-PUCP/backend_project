@@ -83,9 +83,7 @@ export class DocentesController {
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
   @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  async create(
-    @Body() createDocenteDto: CreateDocenteDto,
-  ): Promise<DocenteEntity> {
+  async create(@Body() createDocenteDto: CreateDocenteDto): Promise<DocenteEntity> {
     return await this.docentesService.create(createDocenteDto);
   }
 
@@ -104,9 +102,7 @@ export class DocentesController {
     type: [DocenteEntity],
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  async findAll(
-    @Query() filterDto: FilterDocenteDto,
-  ): Promise<DocenteEntity[]> {
+  async findAll(@Query() filterDto: FilterDocenteDto): Promise<DocenteEntity[]> {
     return await this.docentesService.findAll(filterDto);
   }
 
@@ -117,7 +113,8 @@ export class DocentesController {
   @Get(':id')
   @ApiOperation({
     summary: 'Obtener el detalle integral de un docente por su ID',
-    description: 'Retorna el detalle del docente, datos personales y especialidades curriculares asignadas.',
+    description:
+      'Retorna el detalle del docente, datos personales y especialidades curriculares asignadas.',
   })
   @ApiParam({
     name: 'id',
@@ -132,9 +129,7 @@ export class DocentesController {
     description: 'Docente no encontrado',
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  async findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<DocenteEntity> {
+  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<DocenteEntity> {
     return await this.docentesService.findOne(id);
   }
 
@@ -145,7 +140,8 @@ export class DocentesController {
   @Get(':id/tutorias')
   @ApiOperation({
     summary: 'Consultar tutorías asignadas al docente',
-    description: 'Retorna las secciones donde el docente es tutor, con filtro opcional por año escolar.',
+    description:
+      'Retorna las secciones donde el docente es tutor, con filtro opcional por año escolar.',
   })
   @ApiParam({
     name: 'id',
@@ -222,10 +218,7 @@ export class DocentesController {
     @CurrentUser('id') cuentaUsuarioId: string,
     @Param('asignacionId', ParseUUIDPipe) asignacionId: string,
   ): Promise<DocenteAsignacionEntity> {
-    return await this.docentesService.findMiAsignacionPorId(
-      cuentaUsuarioId,
-      asignacionId,
-    );
+    return await this.docentesService.findMiAsignacionPorId(cuentaUsuarioId, asignacionId);
   }
 
   /**
@@ -325,9 +318,7 @@ export class DocentesController {
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
   @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  async remove(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ message: string }> {
+  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<{ message: string }> {
     return await this.docentesService.remove(id);
   }
 }

@@ -49,16 +49,19 @@ describe('PeriodosAcademicosService.configurar', () => {
     const guardados = await service.configurar(ANIO_ID, cuatroBimestres);
     expect(guardados).toHaveLength(4);
     expect(tx.periodo_academico.create).toHaveBeenCalledTimes(4);
-    expect(tx.periodo_academico.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ fecha_cierre: new Date('2027-05-15T04:59:59.000Z') }),
-    }));
+    expect(tx.periodo_academico.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ fecha_cierre: new Date('2027-05-15T04:59:59.000Z') }),
+      }),
+    );
     expect(tx.periodo_academico.updateMany).toHaveBeenCalled();
   });
 
   it('rechaza una cantidad distinta a la modalidad del año', async () => {
     const { service, prisma } = crearServicio();
-    await expect(service.configurar(ANIO_ID, cuatroBimestres.slice(0, 3)))
-      .rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.configurar(ANIO_ID, cuatroBimestres.slice(0, 3))).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
@@ -66,8 +69,9 @@ describe('PeriodosAcademicosService.configurar', () => {
     const { service, prisma } = crearServicio();
     const superpuestos = cuatroBimestres.map((periodo) => ({ ...periodo }));
     superpuestos[1]!.fechaInicio = '2027-05-14';
-    await expect(service.configurar(ANIO_ID, superpuestos))
-      .rejects.toThrow(/no pueden superponerse/);
+    await expect(service.configurar(ANIO_ID, superpuestos)).rejects.toThrow(
+      /no pueden superponerse/,
+    );
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

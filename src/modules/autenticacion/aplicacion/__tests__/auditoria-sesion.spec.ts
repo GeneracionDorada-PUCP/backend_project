@@ -39,7 +39,9 @@ function crearEntorno(cuenta: Record<string, unknown> | null) {
   const prisma = {
     cuenta_usuario: {
       findUnique: vi.fn().mockResolvedValue(cuentaMock),
-      update: vi.fn().mockImplementation((args: { data: object }) => ({ ...cuentaMock, ...args.data })),
+      update: vi
+        .fn()
+        .mockImplementation((args: { data: object }) => ({ ...cuentaMock, ...args.data })),
     },
   };
   const registrar = vi.fn().mockResolvedValue(undefined);

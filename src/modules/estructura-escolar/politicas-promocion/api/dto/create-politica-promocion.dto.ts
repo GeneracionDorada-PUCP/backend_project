@@ -1,20 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsString,
-  IsNotEmpty,
-  IsOptional,
-  MaxLength,
-  IsDateString,
-  IsEnum,
-} from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, MaxLength, IsDateString, IsEnum } from 'class-validator';
 import {
   DatosRegistroPoliticaPromocion,
   estado_politica,
 } from '../../dominio/politica-promocion.types.js';
 
-export class CreatePoliticaPromocionDto
-  implements DatosRegistroPoliticaPromocion
-{
+export class CreatePoliticaPromocionDto implements DatosRegistroPoliticaPromocion {
   @ApiProperty({
     description: 'Nombre de la política de promoción',
     example: 'Norma Técnica de Evaluación 2026',

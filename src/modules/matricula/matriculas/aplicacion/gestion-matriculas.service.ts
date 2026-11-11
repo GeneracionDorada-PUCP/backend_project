@@ -186,7 +186,7 @@ export class GestionMatriculasService {
     const anio = await this.reglas.obtenerAnioProceso(filtro.anioEscolarId);
     const soloConMatricula = Boolean(
       filtro.seccionGradoAnioId ||
-        (filtro.estado && filtro.estado !== EstadoProcesoMatricula.SIN_INICIAR),
+      (filtro.estado && filtro.estado !== EstadoProcesoMatricula.SIN_INICIAR),
     );
 
     const filas = (
@@ -804,9 +804,10 @@ export class GestionMatriculasService {
       apoderadoId: a.id,
       personaId: a.persona.id,
       dni: a.persona.dni,
-      nombreCompleto: `${a.persona.nombres} ${a.persona.apellido_paterno} ${a.persona.apellido_materno || ''}`.trim(),
+      nombreCompleto:
+        `${a.persona.nombres} ${a.persona.apellido_paterno} ${a.persona.apellido_materno || ''}`.trim(),
       correo: a.persona.cuenta_usuario?.correo_acceso || a.persona.correo || 'Sin correo',
       telefono: a.persona.telefono || 'Sin teléfono',
     }));
   }
-  }
+}

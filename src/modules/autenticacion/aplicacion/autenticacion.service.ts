@@ -66,10 +66,7 @@ export class AutenticacionService {
    * Firma un token de sesión con un identificador propio, para poder revocarlo al cerrar sesión, y con la
    * cuenta de veces que se extendió la sesión.
    */
-  emitirToken(
-    usuario: { id: string; correo: string; roles: string[] },
-    extensiones = 0,
-  ): string {
+  emitirToken(usuario: { id: string; correo: string; roles: string[] }, extensiones = 0): string {
     const payload: JwtPayload = {
       sub: usuario.id,
       correo: usuario.correo,
@@ -95,7 +92,11 @@ export class AutenticacionService {
       throw new ConflictException('La sesión llegó a su límite. Inicie sesión de nuevo.');
     }
 
-    this.revocacion.revocar(sesion.jti, sesion.expiraEn, Date.now() + GRACIA_EXTENSION_SEGUNDOS * 1000);
+    this.revocacion.revocar(
+      sesion.jti,
+      sesion.expiraEn,
+      Date.now() + GRACIA_EXTENSION_SEGUNDOS * 1000,
+    );
     void this.auditoria.registrar({
       cuentaUsuarioId: usuario.id,
       ip: this.ipLimpia(ip),
@@ -193,14 +194,9 @@ export class AutenticacionService {
       return null;
     }
 
-    if (
-      cuenta.estado !== estado_cuenta.ACTIVA &&
-      cuenta.estado !== estado_cuenta.PENDIENTE
-    ) {
+    if (cuenta.estado !== estado_cuenta.ACTIVA && cuenta.estado !== estado_cuenta.PENDIENTE) {
       this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_DESHABILITADA', cuenta.id);
-      throw new UnauthorizedException(
-        'La cuenta no se encuentra habilitada para iniciar sesión',
-      );
+      throw new UnauthorizedException('La cuenta no se encuentra habilitada para iniciar sesión');
     }
 
     const ahora = new Date();
@@ -215,10 +211,7 @@ export class AutenticacionService {
       );
     }
 
-    const contrasenaValida = await bcrypt.compare(
-      contrasena,
-      cuenta.contrasena_hash,
-    );
+    const contrasenaValida = await bcrypt.compare(contrasena, cuenta.contrasena_hash);
 
     if (!contrasenaValida) {
       const intentos = cuenta.intentos_fallidos + 1;
@@ -319,11 +312,7 @@ export class AutenticacionService {
    * Cierra la sesión de la cuenta: revoca el token con el que se hizo la petición y deja constancia en la
    * bitácora. El cliente también descarta el token.
    */
-  cerrarSesion(
-    cuentaId: string,
-    ip?: string | null,
-    sesion?: SesionToken,
-  ): { message: string } {
+  cerrarSesion(cuentaId: string, ip?: string | null, sesion?: SesionToken): { message: string } {
     if (sesion) {
       this.revocacion.revocar(sesion.jti, sesion.expiraEn);
     }
@@ -357,19 +346,13 @@ export class AutenticacionService {
       throw new NotFoundException('Cuenta no encontrada');
     }
 
-    if (
-      cuenta.estado !== estado_cuenta.PENDIENTE &&
-      cuenta.estado !== estado_cuenta.ACTIVA
-    ) {
+    if (cuenta.estado !== estado_cuenta.PENDIENTE && cuenta.estado !== estado_cuenta.ACTIVA) {
       throw new UnauthorizedException(
         'La cuenta no se encuentra habilitada para cambiar contraseña',
       );
     }
 
-    const esMisma = await bcrypt.compare(
-      nuevaContrasena,
-      cuenta.contrasena_hash,
-    );
+    const esMisma = await bcrypt.compare(nuevaContrasena, cuenta.contrasena_hash);
     if (esMisma) {
       throw new BadRequestException(
         'La nueva contraseña debe ser diferente a la contraseña temporal asignada',
@@ -425,9 +408,7 @@ export class AutenticacionService {
       where: { persona_id: datos.personaId },
     });
     if (cuentaExistente) {
-      throw new ConflictException(
-        'La persona ya tiene una cuenta de acceso registrada',
-      );
+      throw new ConflictException('La persona ya tiene una cuenta de acceso registrada');
     }
 
     // 3. Verificar que el correoAcceso no esté en uso
@@ -435,9 +416,7 @@ export class AutenticacionService {
       where: { correo_acceso: correoNormalizado },
     });
     if (correoExistente) {
-      throw new ConflictException(
-        'El correo de acceso ya está registrado en el sistema',
-      );
+      throw new ConflictException('El correo de acceso ya está registrado en el sistema');
     }
 
     // 4. Buscar el rol solicitado en la tabla rol
@@ -483,9 +462,7 @@ export class AutenticacionService {
       : await this.prisma.$transaction(ejecutarEscritura);
 
     // 8. Enviar correo de bienvenida con credenciales de acceso inicial de forma asíncrona
-    const nombreCompleto =
-      datos.nombresPersona ??
-      `${persona.nombres} ${persona.apellido_paterno}`;
+    const nombreCompleto = datos.nombresPersona ?? `${persona.nombres} ${persona.apellido_paterno}`;
 
     // Disparo asíncrono en segundo plano (no bloquea el response HTTP)
     void this.mailService
@@ -535,9 +512,7 @@ export class AutenticacionService {
       },
     });
     if (!apoderado) {
-      throw new BadRequestException(
-        'La persona no está registrada como apoderado',
-      );
+      throw new BadRequestException('La persona no está registrada como apoderado');
     }
 
     return this.generarCredencialesPersona({

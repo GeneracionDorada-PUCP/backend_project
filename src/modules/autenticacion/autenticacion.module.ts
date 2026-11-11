@@ -25,14 +25,13 @@ import { AuditoriaModule } from '../auditoria/auditoria.module.js';
       useFactory: (config: ConfigService): JwtModuleOptions => {
         const secret = config.get<string>('JWT_SECRET');
         if (!secret) {
-          throw new Error(
-            'JWT_SECRET no está definido en las variables de entorno',
-          );
+          throw new Error('JWT_SECRET no está definido en las variables de entorno');
         }
         return {
           secret,
           signOptions: {
-            expiresIn: (config.get<string>('JWT_EXPIRES_IN') ?? '30m') as JwtSignOptions['expiresIn'],
+            expiresIn: (config.get<string>('JWT_EXPIRES_IN') ??
+              '30m') as JwtSignOptions['expiresIn'],
           },
         };
       },
@@ -51,13 +50,6 @@ import { AuditoriaModule } from '../auditoria/auditoria.module.js';
     JwtAuthGuard,
     RolesGuard,
   ],
-  exports: [
-    AutenticacionService,
-    JwtModule,
-    PassportModule,
-    JwtStrategy,
-    JwtAuthGuard,
-    RolesGuard,
-  ],
+  exports: [AutenticacionService, JwtModule, PassportModule, JwtStrategy, JwtAuthGuard, RolesGuard],
 })
 export class AutenticacionModule {}

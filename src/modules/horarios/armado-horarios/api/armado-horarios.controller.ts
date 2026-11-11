@@ -293,7 +293,9 @@ export class ArmadoHorariosController {
     @Param('componenteId', ParseUUIDPipe) componenteId: string,
     @Body() dto: ReasignarDocenteDto,
   ): Promise<VistaHorarioRespuesta> {
-    return this.consulta.vistaDe(await this.armado.reasignarDocente(id, componenteId, dto.docenteId));
+    return this.consulta.vistaDe(
+      await this.armado.reasignarDocente(id, componenteId, dto.docenteId),
+    );
   }
 
   @Post(':id/aprobacion')

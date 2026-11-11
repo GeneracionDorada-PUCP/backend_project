@@ -16,7 +16,10 @@ describe('AutenticacionController', () => {
   it('el inicio de sesión pasa al servicio la IP de la solicitud', async () => {
     const { servicio, controlador } = crear();
 
-    await controlador.login({ correoAcceso: 'a@colegio.edu.pe', contrasena: 'Clave123!' }, '::ffff:10.0.0.5');
+    await controlador.login(
+      { correoAcceso: 'a@colegio.edu.pe', contrasena: 'Clave123!' },
+      '::ffff:10.0.0.5',
+    );
 
     expect(servicio.login).toHaveBeenCalledExactlyOnceWith(
       'a@colegio.edu.pe',

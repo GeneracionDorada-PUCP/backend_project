@@ -27,7 +27,8 @@ export class ItemPonderacionSubEntregableEntity {
   pesoComponente: number;
 
   @ApiProperty({
-    description: 'Porcentaje relativo de este hijo dentro de su entregable padre inmediato (0 - 100%)',
+    description:
+      'Porcentaje relativo de este hijo dentro de su entregable padre inmediato (0 - 100%)',
     example: 50.0,
   })
   porcentajeEnPadre: number;
@@ -77,7 +78,8 @@ export class ItemPonderacionEntregableEntity {
   esPadre: boolean;
 
   @ApiPropertyOptional({
-    description: 'Lista de sub-entregables hijos asociados con sus porcentajes internos y su impacto efectivo',
+    description:
+      'Lista de sub-entregables hijos asociados con sus porcentajes internos y su impacto efectivo',
     type: () => [ItemPonderacionSubEntregableEntity],
   })
   subEntregables?: ItemPonderacionSubEntregableEntity[];

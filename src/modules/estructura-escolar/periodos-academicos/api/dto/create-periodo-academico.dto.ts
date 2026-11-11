@@ -14,9 +14,7 @@ import {
   estado_periodo,
 } from '../../dominio/periodo-academico.types.js';
 
-export class CreatePeriodoAcademicoDto
-  implements DatosRegistroPeriodoAcademico
-{
+export class CreatePeriodoAcademicoDto implements DatosRegistroPeriodoAcademico {
   @ApiPropertyOptional({
     description: 'Identificador único (UUID) del año escolar (camelCase)',
     example: '123e4567-e89b-12d3-a456-426614174000',
@@ -41,10 +39,7 @@ export class CreatePeriodoAcademicoDto
   })
   @ValidateIf((o) => !o.fecha_inicio || o.fechaInicio !== undefined)
   @IsNotEmpty({ message: 'La fecha de inicio es obligatoria' })
-  @IsDateString(
-    {},
-    { message: 'La fechaInicio debe tener formato de fecha válido' },
-  )
+  @IsDateString({}, { message: 'La fechaInicio debe tener formato de fecha válido' })
   fechaInicio!: string;
 
   @ApiPropertyOptional({
@@ -53,23 +48,16 @@ export class CreatePeriodoAcademicoDto
   })
   @ValidateIf((o) => !o.fechaInicio || o.fecha_inicio !== undefined)
   @IsNotEmpty({ message: 'La fecha_inicio es obligatoria' })
-  @IsDateString(
-    {},
-    { message: 'La fecha_inicio debe tener formato de fecha válido' },
-  )
+  @IsDateString({}, { message: 'La fecha_inicio debe tener formato de fecha válido' })
   fecha_inicio?: string;
 
   @ApiPropertyOptional({
-    description:
-      'Fecha de culminación del periodo académico (YYYY-MM-DD o ISO)',
+    description: 'Fecha de culminación del periodo académico (YYYY-MM-DD o ISO)',
     example: '2026-05-15',
   })
   @ValidateIf((o) => !o.fecha_fin || o.fechaFin !== undefined)
   @IsNotEmpty({ message: 'La fecha de fin es obligatoria' })
-  @IsDateString(
-    {},
-    { message: 'La fechaFin debe tener formato de fecha válido' },
-  )
+  @IsDateString({}, { message: 'La fechaFin debe tener formato de fecha válido' })
   fechaFin!: string;
 
   @ApiPropertyOptional({
@@ -78,15 +66,11 @@ export class CreatePeriodoAcademicoDto
   })
   @ValidateIf((o) => !o.fechaFin || o.fecha_fin !== undefined)
   @IsNotEmpty({ message: 'La fecha_fin es obligatoria' })
-  @IsDateString(
-    {},
-    { message: 'La fecha_fin debe tener formato de fecha válido' },
-  )
+  @IsDateString({}, { message: 'La fecha_fin debe tener formato de fecha válido' })
   fecha_fin?: string;
 
   @ApiProperty({
-    description:
-      'Número correlativo de orden del periodo académico (debe ser mayor a 0)',
+    description: 'Número correlativo de orden del periodo académico (debe ser mayor a 0)',
     minimum: 1,
     example: 1,
   })

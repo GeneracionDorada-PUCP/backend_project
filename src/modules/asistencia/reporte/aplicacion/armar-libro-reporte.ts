@@ -80,12 +80,11 @@ function paraArchivo(texto: string): string {
 function nombreDeArchivo(reporte: ReporteDeAsistencia): string {
   const seccion = paraArchivo(`${reporte.seccion.grado} ${reporte.seccion.nombre}`);
   const periodo = reporte.periodo;
-  const sufijo =
-    !periodo
-      ? 'sin-periodo'
-      : periodo.id === ID_PERIODO_ANIO
-        ? 'todo-el-anio'
-        : `bimestre-${periodo.orden}`;
+  const sufijo = !periodo
+    ? 'sin-periodo'
+    : periodo.id === ID_PERIODO_ANIO
+      ? 'todo-el-anio'
+      : `bimestre-${periodo.orden}`;
   return `reporte-asistencia-${seccion}-${sufijo}.xlsx`;
 }
 
@@ -129,9 +128,7 @@ function filaDeResumen(numero: number, resumen: ResumenAlumno): CeldaDeLibro[] {
 function anchosPara(filas: CeldaDeLibro[][]): number[] {
   const columnas = Math.max(0, ...filas.map((fila) => fila.length));
   return Array.from({ length: columnas }, (_, columna) => {
-    const mayor = Math.max(
-      ...filas.map((fila) => String(fila[columna] ?? '').length),
-    );
+    const mayor = Math.max(...filas.map((fila) => String(fila[columna] ?? '').length));
     return Math.min(Math.max(mayor + 2, 10), 60);
   });
 }
@@ -171,7 +168,12 @@ function hojaDeAlumno(numero: number, { alumno, filas: dias }: DetalleDiarioAlum
       justificacion(dia),
     ]),
   ];
-  return { nombre: nombreDeHoja(numero, alumno), filas, anchos: anchosPara(filas), filaEncabezado: 3 };
+  return {
+    nombre: nombreDeHoja(numero, alumno),
+    filas,
+    anchos: anchosPara(filas),
+    filaEncabezado: 3,
+  };
 }
 
 /**

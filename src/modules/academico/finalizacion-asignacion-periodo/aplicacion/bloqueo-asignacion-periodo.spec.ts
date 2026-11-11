@@ -33,13 +33,15 @@ describe('bloqueo de asignación y periodo', () => {
   it('interpreta ausencia como EN_PROCESO y aísla periodo/asignación', async () => {
     const tx = {
       estado_asignacion_periodo: {
-        findUnique: vi.fn().mockImplementation(({ where }) =>
-          Promise.resolve(
-            where.asignacion_curso_id_periodo_academico_id.periodo_academico_id === 'periodo-1'
-              ? { estado: 'FINALIZADO' }
-              : null,
+        findUnique: vi
+          .fn()
+          .mockImplementation(({ where }) =>
+            Promise.resolve(
+              where.asignacion_curso_id_periodo_academico_id.periodo_academico_id === 'periodo-1'
+                ? { estado: 'FINALIZADO' }
+                : null,
+            ),
           ),
-        ),
       },
     };
 

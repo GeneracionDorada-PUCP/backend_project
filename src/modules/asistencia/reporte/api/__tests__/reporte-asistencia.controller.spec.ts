@@ -15,7 +15,13 @@ import type {
 import { ReporteAsistenciaController } from '../reporte-asistencia.controller.js';
 
 const REPORTE: ReporteDeAsistencia = {
-  seccion: { id: 's1', nombre: 'A', grado: '3ro de Secundaria', anioInicio: '2026-03-01', anioFin: '2026-12-20' },
+  seccion: {
+    id: 's1',
+    nombre: 'A',
+    grado: '3ro de Secundaria',
+    anioInicio: '2026-03-01',
+    anioFin: '2026-12-20',
+  },
   periodos: [],
   periodo: { id: 'p4', orden: 4, inicio: '2026-09-01', fin: '2026-12-18', seleccionable: true },
   fechaCorte: '2026-10-29',
@@ -37,7 +43,9 @@ function crear() {
     consultar: vi.fn().mockResolvedValue(REPORTE),
     prepararExcel: vi.fn().mockResolvedValue({ reporte: REPORTE, detalle: DETALLE }),
   };
-  const controlador = new ReporteAsistenciaController(servicio as unknown as ReporteAsistenciaService);
+  const controlador = new ReporteAsistenciaController(
+    servicio as unknown as ReporteAsistenciaService,
+  );
   return { servicio, controlador };
 }
 
@@ -99,7 +107,9 @@ describe('ReporteAsistenciaController', () => {
 
     expect(servicio.prepararExcel).toHaveBeenCalledWith('cuenta-1', 'p4');
     const cabeceras = archivo.getHeaders();
-    expect(cabeceras.type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(cabeceras.type).toBe(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
     expect(cabeceras.disposition).toBe(
       'attachment; filename="reporte-asistencia-3ro-de-secundaria-a-bimestre-4.xlsx"',
     );

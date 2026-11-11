@@ -57,34 +57,28 @@ function crearServicioConDatos() {
 }
 
 describe('DocentesService: Caché y optimización de asignaciones', () => {
-  it(
-    'retorna la información desde caché en llamadas consecutivas a findMisAsignaciones',
-    async () => {
-      const { servicio, prisma } = crearServicioConDatos();
+  it('retorna la información desde caché en llamadas consecutivas a findMisAsignaciones', async () => {
+    const { servicio, prisma } = crearServicioConDatos();
 
-      const resultado1 = await servicio.findMisAsignaciones('cuenta-1', {});
-      const resultado2 = await servicio.findMisAsignaciones('cuenta-1', {});
+    const resultado1 = await servicio.findMisAsignaciones('cuenta-1', {});
+    const resultado2 = await servicio.findMisAsignaciones('cuenta-1', {});
 
-      expect(resultado1).toEqual(resultado2);
-      expect(prisma.cuenta_usuario.findUnique).toHaveBeenCalledTimes(1);
-      expect(prisma.asignacion_curso.findMany).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(resultado1).toEqual(resultado2);
+    expect(prisma.cuenta_usuario.findUnique).toHaveBeenCalledTimes(1);
+    expect(prisma.asignacion_curso.findMany).toHaveBeenCalledTimes(1);
+  });
 
-  it(
-    'retorna la información desde caché en llamadas consecutivas a findAsignaciones',
-    async () => {
-      const { servicio, prisma } = crearServicioConDatos();
-      const spyFindOne = vi.spyOn(servicio, 'findOne').mockResolvedValue({} as DocenteEntity);
+  it('retorna la información desde caché en llamadas consecutivas a findAsignaciones', async () => {
+    const { servicio, prisma } = crearServicioConDatos();
+    const spyFindOne = vi.spyOn(servicio, 'findOne').mockResolvedValue({} as DocenteEntity);
 
-      const resultado1 = await servicio.findAsignaciones('docente-1', {});
-      const resultado2 = await servicio.findAsignaciones('docente-1', {});
+    const resultado1 = await servicio.findAsignaciones('docente-1', {});
+    const resultado2 = await servicio.findAsignaciones('docente-1', {});
 
-      expect(resultado1).toEqual(resultado2);
-      expect(spyFindOne).toHaveBeenCalledTimes(1);
-      expect(prisma.asignacion_curso.findMany).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(resultado1).toEqual(resultado2);
+    expect(spyFindOne).toHaveBeenCalledTimes(1);
+    expect(prisma.asignacion_curso.findMany).toHaveBeenCalledTimes(1);
+  });
 
   it('la consulta omite bloque_horario para optimizar la carga', async () => {
     const { servicio, prisma } = crearServicioConDatos();

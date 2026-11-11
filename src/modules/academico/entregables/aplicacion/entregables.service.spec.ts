@@ -166,104 +166,98 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
 
   const mockPrisma = {
     cuenta_usuario: {
-      findUnique: vi
-        .fn()
-        .mockImplementation(
-          ({
-            where,
-          }: {
-            where: {
-              id?: string;
-              entregable_padre_id?: string;
-              entregable_id?: string;
-              docente_componente?: { docente_id: string };
-            };
-          }) => {
-            if (where.id === CUENTA_DOCENTE_ID) {
-              return Promise.resolve({
-                id: CUENTA_DOCENTE_ID,
-                persona: { docente: { id: DOCENTE_ID } },
-              });
-            }
-            if (where.id === CUENTA_AJENA_ID) {
-              return Promise.resolve({
-                id: CUENTA_AJENA_ID,
-                persona: { docente: { id: 'docente-ajeno' } },
-              });
-            }
-            return Promise.resolve(null);
-          },
-        ),
-    },
-    estado_asignacion_periodo: {
-      findUnique: vi.fn().mockResolvedValue(
-        finalizado ? { estado: estado_asignacion_periodo_enum.FINALIZADO } : null,
+      findUnique: vi.fn().mockImplementation(
+        ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            entregable_padre_id?: string;
+            entregable_id?: string;
+            docente_componente?: { docente_id: string };
+          };
+        }) => {
+          if (where.id === CUENTA_DOCENTE_ID) {
+            return Promise.resolve({
+              id: CUENTA_DOCENTE_ID,
+              persona: { docente: { id: DOCENTE_ID } },
+            });
+          }
+          if (where.id === CUENTA_AJENA_ID) {
+            return Promise.resolve({
+              id: CUENTA_AJENA_ID,
+              persona: { docente: { id: 'docente-ajeno' } },
+            });
+          }
+          return Promise.resolve(null);
+        },
       ),
     },
-    asignacion_curso: {
-      findFirst: vi
-        .fn()
-        .mockImplementation(
-          ({
-            where,
-          }: {
-            where: {
-              id?: string;
-              entregable_padre_id?: string;
-              entregable_id?: string;
-              docente_componente?: { docente_id: string };
-            };
-          }) => {
-            if (
-              docenteTitular &&
-              where.id === ASIGNACION_ID &&
-              where.docente_componente?.docente_id === DOCENTE_ID
-            ) {
-              return Promise.resolve(mockAsignacionRecord);
-            }
-            return Promise.resolve(null);
-          },
-        ),
+    estado_asignacion_periodo: {
       findUnique: vi
         .fn()
-        .mockImplementation(
-          ({
-            where,
-          }: {
-            where: {
-              id?: string;
-              entregable_padre_id?: string;
-              entregable_id?: string;
-              docente_componente?: { docente_id: string };
-            };
-          }) => {
-            if (where.id === ASIGNACION_ID) {
-              return Promise.resolve(mockAsignacionRecord);
-            }
-            return Promise.resolve(null);
-          },
+        .mockResolvedValue(
+          finalizado ? { estado: estado_asignacion_periodo_enum.FINALIZADO } : null,
         ),
     },
+    asignacion_curso: {
+      findFirst: vi.fn().mockImplementation(
+        ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            entregable_padre_id?: string;
+            entregable_id?: string;
+            docente_componente?: { docente_id: string };
+          };
+        }) => {
+          if (
+            docenteTitular &&
+            where.id === ASIGNACION_ID &&
+            where.docente_componente?.docente_id === DOCENTE_ID
+          ) {
+            return Promise.resolve(mockAsignacionRecord);
+          }
+          return Promise.resolve(null);
+        },
+      ),
+      findUnique: vi.fn().mockImplementation(
+        ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            entregable_padre_id?: string;
+            entregable_id?: string;
+            docente_componente?: { docente_id: string };
+          };
+        }) => {
+          if (where.id === ASIGNACION_ID) {
+            return Promise.resolve(mockAsignacionRecord);
+          }
+          return Promise.resolve(null);
+        },
+      ),
+    },
     periodo_academico: {
-      findUnique: vi
-        .fn()
-        .mockImplementation(
-          ({
-            where,
-          }: {
-            where: {
-              id?: string;
-              entregable_padre_id?: string;
-              entregable_id?: string;
-              docente_componente?: { docente_id: string };
-            };
-          }) => {
-            if (where.id === PERIODO_ID) {
-              return Promise.resolve(mockPeriodoRecord);
-            }
-            return Promise.resolve(null);
-          },
-        ),
+      findUnique: vi.fn().mockImplementation(
+        ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            entregable_padre_id?: string;
+            entregable_id?: string;
+            docente_componente?: { docente_id: string };
+          };
+        }) => {
+          if (where.id === PERIODO_ID) {
+            return Promise.resolve(mockPeriodoRecord);
+          }
+          return Promise.resolve(null);
+        },
+      ),
     },
     competencia: {
       findFirst: vi.fn().mockImplementation(({ where }: { where: { id?: string } }) => {
@@ -295,50 +289,46 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
       }),
     },
     entregable: {
-      findFirst: vi
-        .fn()
-        .mockImplementation(
-          ({
-            where,
-          }: {
-            where: {
-              id?: string;
-              entregable_padre_id?: string;
-              entregable_id?: string;
-              docente_componente?: { docente_id: string };
-            };
-          }) => {
-            if (where.id === ENTREGABLE_ID) {
-              return Promise.resolve(existeEntregable ? mockEntregableRecord : null);
-            }
-            if (where.id === PADRE_ID) {
-              return Promise.resolve(mockPadreRecord);
-            }
-            return Promise.resolve(null);
-          },
-        ),
-      findUnique: vi
-        .fn()
-        .mockImplementation(
-          ({
-            where,
-          }: {
-            where: {
-              id?: string;
-              entregable_padre_id?: string;
-              entregable_id?: string;
-              docente_componente?: { docente_id: string };
-            };
-          }) => {
-            if (where.id === ENTREGABLE_ID) {
-              return Promise.resolve(existeEntregable ? mockEntregableRecord : null);
-            }
-            if (where.id === PADRE_ID) {
-              return Promise.resolve(mockPadreRecord);
-            }
-            return Promise.resolve(null);
-          },
-        ),
+      findFirst: vi.fn().mockImplementation(
+        ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            entregable_padre_id?: string;
+            entregable_id?: string;
+            docente_componente?: { docente_id: string };
+          };
+        }) => {
+          if (where.id === ENTREGABLE_ID) {
+            return Promise.resolve(existeEntregable ? mockEntregableRecord : null);
+          }
+          if (where.id === PADRE_ID) {
+            return Promise.resolve(mockPadreRecord);
+          }
+          return Promise.resolve(null);
+        },
+      ),
+      findUnique: vi.fn().mockImplementation(
+        ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            entregable_padre_id?: string;
+            entregable_id?: string;
+            docente_componente?: { docente_id: string };
+          };
+        }) => {
+          if (where.id === ENTREGABLE_ID) {
+            return Promise.resolve(existeEntregable ? mockEntregableRecord : null);
+          }
+          if (where.id === PADRE_ID) {
+            return Promise.resolve(mockPadreRecord);
+          }
+          return Promise.resolve(null);
+        },
+      ),
       findMany: vi
         .fn()
         .mockImplementation(({ where }: { where: { entregable_padre_id?: { in?: string[] } } }) => {
@@ -356,25 +346,23 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
           }
           return Promise.resolve([mockEntregableRecord]);
         }),
-      count: vi
-        .fn()
-        .mockImplementation(
-          ({
-            where,
-          }: {
-            where: {
-              id?: string;
-              entregable_padre_id?: string;
-              entregable_id?: string;
-              docente_componente?: { docente_id: string };
-            };
-          }) => {
-            if (where.entregable_padre_id === ENTREGABLE_ID) {
-              return Promise.resolve(hijosActivosCount);
-            }
-            return Promise.resolve(0);
-          },
-        ),
+      count: vi.fn().mockImplementation(
+        ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            entregable_padre_id?: string;
+            entregable_id?: string;
+            docente_componente?: { docente_id: string };
+          };
+        }) => {
+          if (where.entregable_padre_id === ENTREGABLE_ID) {
+            return Promise.resolve(hijosActivosCount);
+          }
+          return Promise.resolve(0);
+        },
+      ),
       create: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => {
         return Promise.resolve({
           ...mockEntregableRecord,
@@ -390,25 +378,23 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
       }),
     },
     evidencia: {
-      count: vi
-        .fn()
-        .mockImplementation(
-          ({
-            where,
-          }: {
-            where: {
-              id?: string;
-              entregable_padre_id?: string;
-              entregable_id?: string;
-              docente_componente?: { docente_id: string };
-            };
-          }) => {
-            if (where.entregable_id === ENTREGABLE_ID) {
-              return Promise.resolve(evidenciasCount);
-            }
-            return Promise.resolve(0);
-          },
-        ),
+      count: vi.fn().mockImplementation(
+        ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            entregable_padre_id?: string;
+            entregable_id?: string;
+            docente_componente?: { docente_id: string };
+          };
+        }) => {
+          if (where.entregable_id === ENTREGABLE_ID) {
+            return Promise.resolve(evidenciasCount);
+          }
+          return Promise.resolve(0);
+        },
+      ),
     },
     $executeRaw: vi.fn().mockResolvedValue(1),
     $transaction: vi.fn(async (operacion: (tx: unknown) => Promise<unknown>) =>
@@ -484,7 +470,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         service.update(ENTREGABLE_ID, { estado: estado_entregable.HABILITADO }, CUENTA_DOCENTE_ID, [
           Rol.DOCENTE,
         ]),
-      ).rejects.toThrow('Solo se pueden publicar entregables cuando el periodo académico esté ABIERTO');
+      ).rejects.toThrow(
+        'Solo se pueden publicar entregables cuando el periodo académico esté ABIERTO',
+      );
     });
 
     it('3a-2. Hoja BORRADOR con periodo POR_ABRIR: crear y editar borrador es permitido', async () => {
@@ -521,26 +509,28 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       const { service, mockPrisma } = crearServicioConMocks({
         estadoPadre: estado_entregable.BORRADOR,
       });
-      mockPrisma.entregable.findFirst.mockImplementation(async ({ where }: { where?: Record<string, unknown> }) => {
-        if (where?.id === PADRE_ID) {
-          return {
-            id: PADRE_ID,
-            titulo: 'Padre Entregable',
-            descripcion: 'Descripción del padre',
-            fecha_limite: null,
-            peso_componente: 30,
-            estado: estado_entregable.BORRADOR,
-            asignacion_curso_id: ASIGNACION_ID,
-            periodo_academico_id: PERIODO_ID,
-            competencia_id: COMPETENCIA_ID,
-            entregable_padre_id: null,
-            fecha_creacion: new Date('2026-10-01T10:00:00.000Z'),
-            fecha_modificacion: new Date('2026-10-01T10:00:00.000Z'),
-            fecha_eliminacion: null,
-          };
-        }
-        return null;
-      });
+      mockPrisma.entregable.findFirst.mockImplementation(
+        async ({ where }: { where?: Record<string, unknown> }) => {
+          if (where?.id === PADRE_ID) {
+            return {
+              id: PADRE_ID,
+              titulo: 'Padre Entregable',
+              descripcion: 'Descripción del padre',
+              fecha_limite: null,
+              peso_componente: 30,
+              estado: estado_entregable.BORRADOR,
+              asignacion_curso_id: ASIGNACION_ID,
+              periodo_academico_id: PERIODO_ID,
+              competencia_id: COMPETENCIA_ID,
+              entregable_padre_id: null,
+              fecha_creacion: new Date('2026-10-01T10:00:00.000Z'),
+              fecha_modificacion: new Date('2026-10-01T10:00:00.000Z'),
+              fecha_eliminacion: null,
+            };
+          }
+          return null;
+        },
+      );
 
       const hijo = await service.create(
         {
@@ -909,12 +899,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
         hijosActivosCount: 0,
       });
 
-      await service.update(
-        ENTREGABLE_ID,
-        { competenciaId: COMPETENCIA_ID },
-        CUENTA_DOCENTE_ID,
-        [Rol.DOCENTE],
-      );
+      await service.update(ENTREGABLE_ID, { competenciaId: COMPETENCIA_ID }, CUENTA_DOCENTE_ID, [
+        Rol.DOCENTE,
+      ]);
 
       expect(mockPrisma.entregable.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -933,12 +920,9 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       });
 
       await expect(
-        service.update(
-          ENTREGABLE_ID,
-          { competenciaId: COMPETENCIA_ID },
-          CUENTA_DOCENTE_ID,
-          [Rol.DOCENTE],
-        ),
+        service.update(ENTREGABLE_ID, { competenciaId: COMPETENCIA_ID }, CUENTA_DOCENTE_ID, [
+          Rol.DOCENTE,
+        ]),
       ).rejects.toThrow(ConflictException);
     });
   });
@@ -964,55 +948,60 @@ describe('EntregablesService - bloqueo por asignacion FINALIZADA', () => {
     expect(mockPrisma.entregable.create).not.toHaveBeenCalled();
   });
 
-  it.each(['update', 'remove', 'reponderar'])('rechaza %s en un contexto finalizado', async (operacion) => {
-    const { service, mockPrisma } = crearServicioConMocks({ finalizado: true });
-    const promesa =
-      operacion === 'update'
-        ? service.update(ENTREGABLE_ID, { titulo: 'Cambio' }, CUENTA_DOCENTE_ID, [Rol.DOCENTE])
-        : operacion === 'remove'
-          ? service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE])
-          : service.reponderar(
-              {
-                asignacionCursoId: ASIGNACION_ID,
-                periodoAcademicoId: PERIODO_ID,
-                items: [{ id: ENTREGABLE_ID, pesoComponente: 30 }],
-              },
-              CUENTA_DOCENTE_ID,
-              [Rol.DOCENTE],
-            );
+  it.each(['update', 'remove', 'reponderar'])(
+    'rechaza %s en un contexto finalizado',
+    async (operacion) => {
+      const { service, mockPrisma } = crearServicioConMocks({ finalizado: true });
+      const promesa =
+        operacion === 'update'
+          ? service.update(ENTREGABLE_ID, { titulo: 'Cambio' }, CUENTA_DOCENTE_ID, [Rol.DOCENTE])
+          : operacion === 'remove'
+            ? service.remove(ENTREGABLE_ID, CUENTA_DOCENTE_ID, [Rol.DOCENTE])
+            : service.reponderar(
+                {
+                  asignacionCursoId: ASIGNACION_ID,
+                  periodoAcademicoId: PERIODO_ID,
+                  items: [{ id: ENTREGABLE_ID, pesoComponente: 30 }],
+                },
+                CUENTA_DOCENTE_ID,
+                [Rol.DOCENTE],
+              );
 
-    await expect(promesa).rejects.toMatchObject({ status: 409 });
-    expect(mockPrisma.entregable.update).not.toHaveBeenCalled();
-  });
+      await expect(promesa).rejects.toMatchObject({ status: 409 });
+      expect(mockPrisma.entregable.update).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('EntregablesService - getResumenPonderacion', () => {
   it('filtra entregables en BORRADOR y solo incluye HABILITADO y CERRADO en la formula', async () => {
     const { service, mockPrisma } = crearServicioConMocks();
 
-    mockPrisma.entregable.findMany.mockImplementation(async ({ where }: { where: { estado?: unknown } }) => {
-      // Verificar que el filtro incluya estado HABILITADO o CERRADO
-      expect(where.estado).toEqual({
-        in: [estado_entregable.HABILITADO, estado_entregable.CERRADO],
-      });
+    mockPrisma.entregable.findMany.mockImplementation(
+      async ({ where }: { where: { estado?: unknown } }) => {
+        // Verificar que el filtro incluya estado HABILITADO o CERRADO
+        expect(where.estado).toEqual({
+          in: [estado_entregable.HABILITADO, estado_entregable.CERRADO],
+        });
 
-      return [
-        {
-          id: 'entregable-1',
-          titulo: 'Examen Parcial',
-          peso_componente: 40,
-          estado: estado_entregable.HABILITADO,
-          other_entregable: [],
-        },
-        {
-          id: 'entregable-2',
-          titulo: 'Proyecto Final',
-          peso_componente: 60,
-          estado: estado_entregable.CERRADO,
-          other_entregable: [],
-        },
-      ];
-    });
+        return [
+          {
+            id: 'entregable-1',
+            titulo: 'Examen Parcial',
+            peso_componente: 40,
+            estado: estado_entregable.HABILITADO,
+            other_entregable: [],
+          },
+          {
+            id: 'entregable-2',
+            titulo: 'Proyecto Final',
+            peso_componente: 60,
+            estado: estado_entregable.CERRADO,
+            other_entregable: [],
+          },
+        ];
+      },
+    );
 
     const resumen = await service.getResumenPonderacion(ASIGNACION_ID, PERIODO_ID);
 
@@ -1035,4 +1024,3 @@ describe('EntregablesService - getResumenPonderacion', () => {
     expect(resumen.entregables).toHaveLength(0);
   });
 });
-

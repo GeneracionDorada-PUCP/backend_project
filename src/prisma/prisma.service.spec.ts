@@ -7,9 +7,11 @@ function crear() {
   const servicio = new PrismaService();
   const conectar = vi.spyOn(servicio, '$connect').mockResolvedValue();
   const consultas: Array<() => void> = [];
-  const consultar = vi.spyOn(servicio, '$queryRaw').mockImplementation(
-    () => new Promise<never>((resolver) => consultas.push(() => resolver([] as never))) as never,
-  );
+  const consultar = vi
+    .spyOn(servicio, '$queryRaw')
+    .mockImplementation(
+      () => new Promise<never>((resolver) => consultas.push(() => resolver([] as never))) as never,
+    );
   return { servicio, conectar, consultar, terminarConsultas: () => consultas.forEach((c) => c()) };
 }
 

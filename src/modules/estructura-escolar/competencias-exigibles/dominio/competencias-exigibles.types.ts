@@ -1,7 +1,4 @@
-export type EstadoConfiguracionCompetencias =
-  | 'CONFIGURADA'
-  | 'NO_EVALUABLE'
-  | 'INCOMPLETA';
+export type EstadoConfiguracionCompetencias = 'CONFIGURADA' | 'NO_EVALUABLE' | 'INCOMPLETA';
 
 export interface DatosRegistroCompetenciaExigible {
   componenteCurricularId: string;

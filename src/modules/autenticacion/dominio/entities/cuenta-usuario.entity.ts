@@ -4,10 +4,7 @@ import {
   estado_cuenta,
   persona as PrismaPersona,
 } from '@prisma/client';
-import {
-  CuentaRolEntity,
-  PrismaCuentaRolWithRelations,
-} from './cuenta-rol.entity.js';
+import { CuentaRolEntity, PrismaCuentaRolWithRelations } from './cuenta-rol.entity.js';
 
 export type PrismaCuentaUsuarioWithRelations = PrismaCuentaUsuario & {
   persona?: PrismaPersona | null;
@@ -83,9 +80,7 @@ export class CuentaUsuarioEntity {
   /**
    * Mapea un registro Prisma a CuentaUsuarioEntity (omite contrasena_hash)
    */
-  static fromPrisma(
-    record: PrismaCuentaUsuarioWithRelations,
-  ): CuentaUsuarioEntity {
+  static fromPrisma(record: PrismaCuentaUsuarioWithRelations): CuentaUsuarioEntity {
     return new CuentaUsuarioEntity({
       id: record.id,
       personaId: record.persona_id,
@@ -97,9 +92,7 @@ export class CuentaUsuarioEntity {
       bloqueadoHasta: record.bloqueado_hasta,
       fechaCreacion: record.fecha_creacion,
       fechaModificacion: record.fecha_modificacion,
-      cuentaRoles: record.cuenta_rol?.map((cr) =>
-        CuentaRolEntity.fromPrisma(cr),
-      ),
+      cuentaRoles: record.cuenta_rol?.map((cr) => CuentaRolEntity.fromPrisma(cr)),
     });
   }
 }

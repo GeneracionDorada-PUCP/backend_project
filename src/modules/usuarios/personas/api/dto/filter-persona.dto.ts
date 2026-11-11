@@ -30,8 +30,7 @@ export class FilterPersonaDto implements FiltroPersona {
   tipo?: TipoPersona;
 
   @ApiPropertyOptional({
-    description:
-      'Filtro de estado activo o inactivo (aplica para docentes y estudiantes)',
+    description: 'Filtro de estado activo o inactivo (aplica para docentes y estudiantes)',
     example: true,
   })
   @IsOptional()

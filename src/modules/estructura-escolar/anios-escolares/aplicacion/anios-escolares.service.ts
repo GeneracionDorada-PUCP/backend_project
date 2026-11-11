@@ -21,15 +21,16 @@ export class AniosEscolaresService {
   /**
    * Verifica la existencia de las claves foráneas requeridas
    */
-  private async ensureFKsExist(institucionId?: string, politicaPromocionId?: string): Promise<void> {
+  private async ensureFKsExist(
+    institucionId?: string,
+    politicaPromocionId?: string,
+  ): Promise<void> {
     if (institucionId) {
       const institucion = await this.prisma.institucion.findUnique({
         where: { id: institucionId },
       });
       if (!institucion) {
-        throw new BadRequestException(
-          `Institución con id '${institucionId}' no existe`,
-        );
+        throw new BadRequestException(`Institución con id '${institucionId}' no existe`);
       }
     }
     if (politicaPromocionId) {
@@ -119,10 +120,7 @@ export class AniosEscolaresService {
       });
       return AnioEscolarEntity.fromPrisma(record);
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException(
           'Ya existe un año escolar registrado para esa institución y año calendario',
         );
@@ -178,10 +176,7 @@ export class AniosEscolaresService {
   /**
    * Actualiza los datos de un año escolar validando coherencia y restricciones
    */
-  async update(
-    id: string,
-    datos: DatosActualizacionAnioEscolar,
-  ): Promise<AnioEscolarEntity> {
+  async update(id: string, datos: DatosActualizacionAnioEscolar): Promise<AnioEscolarEntity> {
     const existing = await this.prisma.anio_escolar.findUnique({
       where: { id },
     });
@@ -194,14 +189,10 @@ export class AniosEscolaresService {
     }
 
     const fechaInicioEfectiva =
-      datos.fechaInicio !== undefined
-        ? new Date(datos.fechaInicio)
-        : existing.fecha_inicio;
+      datos.fechaInicio !== undefined ? new Date(datos.fechaInicio) : existing.fecha_inicio;
 
     const fechaFinEfectiva =
-      datos.fechaFin !== undefined
-        ? new Date(datos.fechaFin)
-        : existing.fecha_fin;
+      datos.fechaFin !== undefined ? new Date(datos.fechaFin) : existing.fecha_fin;
 
     if (datos.fechaInicio !== undefined || datos.fechaFin !== undefined) {
       this.validateDates(fechaInicioEfectiva, fechaFinEfectiva);
@@ -214,8 +205,10 @@ export class AniosEscolaresService {
 
     if (datos.activo !== undefined && datos.activo !== existing.activo) {
       const permitida =
-        (existing.activo === estado_anio_escolar.POR_ABRIR && datos.activo === estado_anio_escolar.ACTIVO) ||
-        (existing.activo === estado_anio_escolar.ACTIVO && datos.activo === estado_anio_escolar.CERRADO);
+        (existing.activo === estado_anio_escolar.POR_ABRIR &&
+          datos.activo === estado_anio_escolar.ACTIVO) ||
+        (existing.activo === estado_anio_escolar.ACTIVO &&
+          datos.activo === estado_anio_escolar.CERRADO);
       if (!permitida) {
         throw new BadRequestException(
           `TransiciÃ³n de aÃ±o escolar no permitida: ${existing.activo} -> ${datos.activo}`,
@@ -277,10 +270,7 @@ export class AniosEscolaresService {
       });
       return AnioEscolarEntity.fromPrisma(updated);
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException(
           'Conflicto de unicidad: ya existe un año escolar para la institución en ese año o ya existe un año escolar activo',
         );

@@ -33,7 +33,10 @@ export function periodoDelAnio(periodos: readonly PeriodoAcademico[]): PeriodoAc
   return {
     id: ID_PERIODO_ANIO,
     orden: 0,
-    inicio: periodos.reduce((menor, p) => (p.inicio < menor ? p.inicio : menor), periodos[0].inicio),
+    inicio: periodos.reduce(
+      (menor, p) => (p.inicio < menor ? p.inicio : menor),
+      periodos[0].inicio,
+    ),
     fin: periodos.reduce((mayor, p) => (p.fin > mayor ? p.fin : mayor), periodos[0].fin),
   };
 }

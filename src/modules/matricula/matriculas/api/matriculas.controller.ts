@@ -135,7 +135,6 @@ export class MatriculasController {
     return this.gestionService.buscarApoderados(query);
   }
 
-
   @Get('gestion/pendientes')
   @ApiOperation({
     summary: 'Fichas enviadas por las familias pendientes de validación',

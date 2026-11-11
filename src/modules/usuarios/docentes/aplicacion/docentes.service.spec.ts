@@ -43,23 +43,27 @@ describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
       persona: { update: vi.fn().mockResolvedValue({}) },
       docente: { update: vi.fn().mockResolvedValue({}) },
       docente_componente: {
-        findMany: vi.fn().mockResolvedValue(
-          componentesActuales.map((id) => ({ componente_curricular_id: id })),
-        ),
+        findMany: vi
+          .fn()
+          .mockResolvedValue(componentesActuales.map((id) => ({ componente_curricular_id: id }))),
         deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
         createMany: vi.fn().mockResolvedValue({ count: 2 }),
       },
       asignacion_curso: {
-        findMany: vi.fn().mockImplementation(({ where }: { where?: { componente_curricular_id?: { in?: string[] } } }) => {
-          const ids: string[] = where?.componente_curricular_id?.in || [];
-          const conflictivos = ids.filter((id) => asignacionesActivas.includes(id));
-          return conflictivos.map((id) => ({
-            id: 'asig-' + id,
-            docente_componente: {
-              componente_curricular: { nombre: 'Curso ' + id },
+        findMany: vi
+          .fn()
+          .mockImplementation(
+            ({ where }: { where?: { componente_curricular_id?: { in?: string[] } } }) => {
+              const ids: string[] = where?.componente_curricular_id?.in || [];
+              const conflictivos = ids.filter((id) => asignacionesActivas.includes(id));
+              return conflictivos.map((id) => ({
+                id: 'asig-' + id,
+                docente_componente: {
+                  componente_curricular: { nombre: 'Curso ' + id },
+                },
+              }));
             },
-          }));
-        }),
+          ),
       },
     };
 
@@ -71,14 +75,16 @@ describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
         findFirst: vi.fn().mockResolvedValue(null),
       },
       componente_curricular: {
-        findMany: vi.fn().mockImplementation(({ where }: { where?: { id?: { in?: string[] } } }) => {
-          const ids: string[] = where?.id?.in || [];
-          return ids.map((id) => ({
-            id,
-            nombre: 'Curso ' + id,
-            area_curricular: { vigencia: true },
-          }));
-        }),
+        findMany: vi
+          .fn()
+          .mockImplementation(({ where }: { where?: { id?: { in?: string[] } } }) => {
+            const ids: string[] = where?.id?.in || [];
+            return ids.map((id) => ({
+              id,
+              nombre: 'Curso ' + id,
+              area_curricular: { vigencia: true },
+            }));
+          }),
       },
       $transaction: vi.fn().mockImplementation(async (cb: (cliente: unknown) => unknown) => cb(tx)),
     };

@@ -18,9 +18,7 @@ import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('configuracion-evaluacion')
 export class ConfiguracionEvaluacionController {
-  constructor(
-    private readonly configuracionEvaluacionService: ConfiguracionEvaluacionService,
-  ) {}
+  constructor(private readonly configuracionEvaluacionService: ConfiguracionEvaluacionService) {}
 
   @Get('anio-escolar/:anioEscolarId')
   @ApiOperation({ summary: 'Obtener el régimen de calificación de un año escolar' })

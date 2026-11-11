@@ -1,7 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  componente_grado as PrismaComponenteGrado,
-} from '@prisma/client';
+import { componente_grado as PrismaComponenteGrado } from '@prisma/client';
 import {
   ComponenteCurricularEntity,
   type PrismaComponenteCurricularWithRelations,
@@ -50,18 +48,14 @@ export class ComponenteGradoEntity {
   /**
    * Mapea un registro Prisma a ComponenteGradoEntity
    */
-  static fromPrisma(
-    record: PrismaComponenteGradoWithRelations,
-  ): ComponenteGradoEntity {
+  static fromPrisma(record: PrismaComponenteGradoWithRelations): ComponenteGradoEntity {
     return new ComponenteGradoEntity({
       componenteCurricularId: record.componente_curricular_id,
       gradoId: record.grado_id,
       componenteCurricular: record.componente_curricular
         ? ComponenteCurricularEntity.fromPrisma(record.componente_curricular)
         : undefined,
-      grado: record.grado
-        ? GradoEntity.fromPrisma(record.grado)
-        : undefined,
+      grado: record.grado ? GradoEntity.fromPrisma(record.grado) : undefined,
     });
   }
 }

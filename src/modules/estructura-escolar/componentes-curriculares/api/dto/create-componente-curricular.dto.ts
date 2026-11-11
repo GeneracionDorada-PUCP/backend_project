@@ -19,10 +19,11 @@ const PATRON_CODIGO = /^[A-Za-z0-9_-]+$/;
 const recortarTexto = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
-export class CreateComponenteCurricularDto
-  implements DatosRegistroComponenteCurricular
-{
-  @ApiProperty({ description: 'Año escolar de la configuración académica', example: '123e4567-e89b-42d3-a456-426614174000' })
+export class CreateComponenteCurricularDto implements DatosRegistroComponenteCurricular {
+  @ApiProperty({
+    description: 'Año escolar de la configuración académica',
+    example: '123e4567-e89b-42d3-a456-426614174000',
+  })
   @IsUUID('all', { message: 'El año escolar debe ser un UUID válido' })
   anioEscolarId!: string;
 
@@ -48,14 +49,12 @@ export class CreateComponenteCurricularDto
   @IsNotEmpty({ message: 'El código interno es obligatorio' })
   @MaxLength(30, { message: 'El código no puede exceder los 30 caracteres' })
   @Matches(PATRON_CODIGO, {
-    message:
-      'El código solo puede contener letras, números, guion (-) y guion bajo (_)',
+    message: 'El código solo puede contener letras, números, guion (-) y guion bajo (_)',
   })
   codigo!: string;
 
   @ApiPropertyOptional({
-    description:
-      'Identificador (UUID) del área curricular del MINEDU asociada; es opcional',
+    description: 'Identificador (UUID) del área curricular del MINEDU asociada; es opcional',
     example: '123e4567-e89b-42d3-a456-426614174000',
     nullable: true,
   })

@@ -33,9 +33,7 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('politica-promocion')
 export class PoliticasPromocionController {
-  constructor(
-    private readonly politicaPromocionService: PoliticasPromocionService,
-  ) {}
+  constructor(private readonly politicaPromocionService: PoliticasPromocionService) {}
 
   @Post()
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
@@ -49,9 +47,7 @@ export class PoliticasPromocionController {
     status: 400,
     description: 'Datos inválidos o fecha_fin menor que fecha_inicio',
   })
-  create(
-    @Body() dto: CreatePoliticaPromocionDto,
-  ): Promise<PoliticaPromocionEntity> {
+  create(@Body() dto: CreatePoliticaPromocionDto): Promise<PoliticaPromocionEntity> {
     return this.politicaPromocionService.create(dto);
   }
 
@@ -89,9 +85,7 @@ export class PoliticasPromocionController {
     type: PoliticaPromocionEntity,
   })
   @ApiResponse({ status: 404, description: 'Política no encontrada' })
-  findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PoliticaPromocionEntity> {
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<PoliticaPromocionEntity> {
     return this.politicaPromocionService.findOne(id);
   }
 
@@ -128,9 +122,7 @@ export class PoliticasPromocionController {
     type: PoliticaPromocionEntity,
   })
   @ApiResponse({ status: 404, description: 'Política no encontrada' })
-  remove(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PoliticaPromocionEntity> {
+  remove(@Param('id', ParseUUIDPipe) id: string): Promise<PoliticaPromocionEntity> {
     return this.politicaPromocionService.remove(id);
   }
 }

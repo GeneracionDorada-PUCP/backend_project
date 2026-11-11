@@ -83,7 +83,9 @@ export class ProcesoMatriculaService {
       anio_escolar_id: anio.id,
       estudiante: { fecha_eliminacion: null },
       ...(estudianteIds ? { estudiante_id: { in: estudianteIds } } : {}),
-      ...(opciones?.seccionGradoAnioId ? { seccion_grado_anio_id: opciones.seccionGradoAnioId } : {}),
+      ...(opciones?.seccionGradoAnioId
+        ? { seccion_grado_anio_id: opciones.seccionGradoAnioId }
+        : {}),
     };
 
     if (opciones?.soloPendientesValidacion) {
@@ -125,19 +127,19 @@ export class ProcesoMatriculaService {
 
     const origenPorEstudiante = new Map(origenes.map((o) => [o.estudianteId, o]));
     const filas = matriculas.map((m) => {
-    const solicitud = solicitudes.get(m.id);
-    const origen = origenPorEstudiante.get(m.estudiante_id) ?? null;
-    const tipo =
-      solicitud?.tipo ??
-      (origen ? TipoSolicitudMatricula.CONTINUIDAD : TipoSolicitudMatricula.ADMISION);
-    const gradoDestino =
-      m.seccion_grado_anio?.grado ??
-      (solicitud
-        ? { id: solicitud.gradoDestinoId, nombre: solicitud.gradoDestinoNombre }
-        : (origen?.gradoDestino ?? null));
+      const solicitud = solicitudes.get(m.id);
+      const origen = origenPorEstudiante.get(m.estudiante_id) ?? null;
+      const tipo =
+        solicitud?.tipo ??
+        (origen ? TipoSolicitudMatricula.CONTINUIDAD : TipoSolicitudMatricula.ADMISION);
+      const gradoDestino =
+        m.seccion_grado_anio?.grado ??
+        (solicitud
+          ? { id: solicitud.gradoDestinoId, nombre: solicitud.gradoDestinoNombre }
+          : (origen?.gradoDestino ?? null));
 
-    return this.aFila(m, tipo, gradoDestino, origen, solicitud);
-  });
+      return this.aFila(m, tipo, gradoDestino, origen, solicitud);
+    });
 
     // Si solo nos interesan los que tienen matrícula o pendientes de validación, no consultamos los sin iniciar
     if (opciones?.soloPendientesValidacion || opciones?.soloConMatricula) {
@@ -148,7 +150,6 @@ export class ProcesoMatriculaService {
           a.nombres.localeCompare(b.nombres, 'es'),
       );
     }
-
 
     // Estudiantes que pueden continuar y todavía no inician la matrícula del año
     const conMatricula = new Set(matriculas.map((m) => m.estudiante_id));
@@ -295,17 +296,19 @@ export class ProcesoMatriculaService {
     });
   }
 
-   private aFila(
+  private aFila(
     m: MatriculaProceso,
     tipo: TipoSolicitudMatricula,
     gradoDestino: { id: string; nombre: string } | null,
     origen: OrigenContinuidad | null,
-    solicitud?: (SolicitudMatricula & { decision?: { tipo?: string; fecha?: Date | string } | null }) | null,
+    solicitud?:
+      (SolicitudMatricula & { decision?: { tipo?: string; fecha?: Date | string } | null }) | null,
   ): FilaProcesoMatriculaEntity {
     const persona = m.estudiante.persona;
     const cuota = m.obligacion_pago[0];
 
-    const decisionObj = (solicitud as { decision?: { tipo?: string; fecha?: Date | string } })?.decision;
+    const decisionObj = (solicitud as { decision?: { tipo?: string; fecha?: Date | string } })
+      ?.decision;
 
     // 1. Obtener el estado base
     let estado = determinarEstadoProceso({
@@ -365,4 +368,4 @@ export class ProcesoMatriculaService {
         : null,
     };
   }
-  }
+}

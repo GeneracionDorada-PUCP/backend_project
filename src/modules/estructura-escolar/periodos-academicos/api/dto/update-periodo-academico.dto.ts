@@ -12,10 +12,7 @@ export class UpdatePeriodoAcademicoDto
     example: '2026-05-15T23:59:59.000Z',
   })
   @IsOptional()
-  @IsDateString(
-    {},
-    { message: 'La fechaCierre debe tener formato de fecha válido' },
-  )
+  @IsDateString({}, { message: 'La fechaCierre debe tener formato de fecha válido' })
   fechaCierre?: string | Date | null;
 
   @ApiPropertyOptional({
@@ -23,9 +20,6 @@ export class UpdatePeriodoAcademicoDto
     example: '2026-05-15T23:59:59.000Z',
   })
   @IsOptional()
-  @IsDateString(
-    {},
-    { message: 'La fecha_cierre debe tener formato de fecha válido' },
-  )
+  @IsDateString({}, { message: 'La fecha_cierre debe tener formato de fecha válido' })
   fecha_cierre?: string | Date | null;
 }

@@ -90,23 +90,22 @@ export class PagosService {
     );
     const monto = Number(obligacion.monto_total);
 
-    const matriculaEstudiante =
-      await this.prisma.matricula.findUniqueOrThrow({
-        where: { id: matriculaId },
-        select: {
-          estudiante: {
-            select: {
-              persona: {
-                select: {
-                  nombres: true,
-                  apellido_paterno: true,
-                  apellido_materno: true,
-                },
+    const matriculaEstudiante = await this.prisma.matricula.findUniqueOrThrow({
+      where: { id: matriculaId },
+      select: {
+        estudiante: {
+          select: {
+            persona: {
+              select: {
+                nombres: true,
+                apellido_paterno: true,
+                apellido_materno: true,
               },
             },
           },
         },
-      });
+      },
+    });
 
     const personaEstudiante = matriculaEstudiante.estudiante.persona;
 

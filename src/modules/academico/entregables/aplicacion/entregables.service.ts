@@ -516,9 +516,7 @@ export class EntregablesService {
    * Obtiene la lista de competencias asociadas al área curricular de una asignación de curso
    * @param asignacionCursoId Identificador UUID de la asignación de curso
    */
-  async listarCompetenciasPorAsignacion(
-    asignacionCursoId: string,
-  ): Promise<CompetenciaEntity[]> {
+  async listarCompetenciasPorAsignacion(asignacionCursoId: string): Promise<CompetenciaEntity[]> {
     if (this.competenciasExigibles) {
       const contexto = await this.competenciasExigibles.consultar(asignacionCursoId);
       return contexto.competencias.map((competencia) =>
@@ -847,13 +845,9 @@ export class EntregablesService {
     );
 
     return hijos.map((hijo) => {
-      const pesoHijo = hijo.peso_componente
-        ? Number(hijo.peso_componente)
-        : 0;
+      const pesoHijo = hijo.peso_componente ? Number(hijo.peso_componente) : 0;
       const porcentajeEnPadre =
-        totalPesoHijos > 0
-          ? Number(((pesoHijo / totalPesoHijos) * 100).toFixed(2))
-          : 0;
+        totalPesoHijos > 0 ? Number(((pesoHijo / totalPesoHijos) * 100).toFixed(2)) : 0;
       const porcentajeEfectivoCurso = Number(
         ((porcentajePadreEnCurso * porcentajeEnPadre) / 100).toFixed(2),
       );
@@ -946,32 +940,26 @@ export class EntregablesService {
 
     const terminosFormula: string[] = [];
 
-    const items: ItemPonderacionEntregableEntity[] = entregablesPadre.map(
-      (padre, index) => {
-        const pesoPadre = padre.peso_componente
-          ? Number(padre.peso_componente)
-          : 0;
-        const porcentajeRelativo =
-          totalPesoPadres > 0
-            ? Number(((pesoPadre / totalPesoPadres) * 100).toFixed(2))
-            : 0;
+    const items: ItemPonderacionEntregableEntity[] = entregablesPadre.map((padre, index) => {
+      const pesoPadre = padre.peso_componente ? Number(padre.peso_componente) : 0;
+      const porcentajeRelativo =
+        totalPesoPadres > 0 ? Number(((pesoPadre / totalPesoPadres) * 100).toFixed(2)) : 0;
 
-        const identificador = `E${index + 1}`;
-        terminosFormula.push(`${pesoPadre}*${identificador}`);
+      const identificador = `E${index + 1}`;
+      terminosFormula.push(`${pesoPadre}*${identificador}`);
 
-        const hijos = padre.other_entregable ?? [];
-        const subItems = this.mapearSubEntregables(hijos, porcentajeRelativo);
+      const hijos = padre.other_entregable ?? [];
+      const subItems = this.mapearSubEntregables(hijos, porcentajeRelativo);
 
-        return {
-          id: padre.id,
-          titulo: padre.titulo,
-          pesoComponente: pesoPadre,
-          porcentajeRelativo,
-          esPadre: true,
-          subEntregables: subItems.length > 0 ? subItems : undefined,
-        };
-      },
-    );
+      return {
+        id: padre.id,
+        titulo: padre.titulo,
+        pesoComponente: pesoPadre,
+        porcentajeRelativo,
+        esPadre: true,
+        subEntregables: subItems.length > 0 ? subItems : undefined,
+      };
+    });
 
     let formulaTexto = 'Sin entregables publicados para este periodo';
     if (entregablesPadre.length > 0) {

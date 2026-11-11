@@ -5,10 +5,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { estado_cuenta } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { RevocacionTokens } from '../aplicacion/revocacion-tokens.js';
-import {
-  JwtPayload,
-  UsuarioAutenticado,
-} from '../dominio/autenticacion.types.js';
+import { JwtPayload, UsuarioAutenticado } from '../dominio/autenticacion.types.js';
 
 /** Fila que devuelve la consulta única de la validación: cuenta, persona y roles ya agrupados. */
 interface FilaCuenta {
@@ -35,9 +32,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   ) {
     const secret = configService.get<string>('JWT_SECRET');
     if (!secret) {
-      throw new Error(
-        'JWT_SECRET no está definido en las variables de entorno',
-      );
+      throw new Error('JWT_SECRET no está definido en las variables de entorno');
     }
 
     super({
@@ -55,7 +50,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: JwtPayload): Promise<UsuarioAutenticado> {
     if (this.revocacion.estaRevocado(payload.jti)) {
       // El código deja que el cliente distinga un token cerrado (por ejemplo, desde otra pestaña) de uno vencido.
-      throw new UnauthorizedException({ message: 'La sesión fue cerrada', codigo: 'SESION_CERRADA' });
+      throw new UnauthorizedException({
+        message: 'La sesión fue cerrada',
+        codigo: 'SESION_CERRADA',
+      });
     }
 
     // Una sola consulta con JOIN: pedir la cuenta con `include` serían cuatro consultas en cada
@@ -75,26 +73,17 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Cuenta no encontrada o token inválido');
     }
 
-    if (
-      cuenta.estado !== estado_cuenta.ACTIVA &&
-      cuenta.estado !== estado_cuenta.PENDIENTE
-    ) {
-      throw new UnauthorizedException(
-        'La cuenta no se encuentra habilitada para acceder',
-      );
+    if (cuenta.estado !== estado_cuenta.ACTIVA && cuenta.estado !== estado_cuenta.PENDIENTE) {
+      throw new UnauthorizedException('La cuenta no se encuentra habilitada para acceder');
     }
 
     const ahora = new Date();
     if (cuenta.bloqueado_hasta && cuenta.bloqueado_hasta > ahora) {
-      throw new UnauthorizedException(
-        'La cuenta se encuentra temporalmente bloqueada',
-      );
+      throw new UnauthorizedException('La cuenta se encuentra temporalmente bloqueada');
     }
 
     if (cuenta.nombres === null || cuenta.apellido_paterno === null) {
-      throw new UnauthorizedException(
-        'La cuenta no tiene una persona asociada',
-      );
+      throw new UnauthorizedException('La cuenta no tiene una persona asociada');
     }
 
     return {

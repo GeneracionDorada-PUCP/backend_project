@@ -162,9 +162,7 @@ export class EntregableEntity {
       titulo: record.titulo,
       descripcion: record.descripcion ?? '',
       fechaLimite: record.fecha_limite,
-      pesoComponente: record.peso_componente
-        ? Number(record.peso_componente)
-        : 0,
+      pesoComponente: record.peso_componente ? Number(record.peso_componente) : 0,
       estado: record.estado,
       fechaCreacion: record.fecha_creacion,
       fechaModificacion: record.fecha_modificacion,

@@ -43,17 +43,12 @@ export interface CobroPagable {
   estadoMatricula: estado_matricula;
 }
 
-
 /**
  * Determina si una pensión ya puede mostrarse y pagarse.
  *
  * Cada cuota se habilita el día 1 de su mes.
  */
-function pensionDisponible(
-  obligacion: obligacion_pago,
-  anio: number,
-  hoy: Date,
-): boolean {
+function pensionDisponible(obligacion: obligacion_pago, anio: number, hoy: Date): boolean {
   // Matrículas y actividades no tienen restricción mensual
   if (obligacion.tipo_pago !== tipo_pago.PENSION) {
     return true;
@@ -73,9 +68,7 @@ function pensionDisponible(
 
   // Primera cuota: marzo del año escolar
   // Date.UTC utiliza meses comenzando desde cero
-  const fechaHabilitacion = new Date(
-    Date.UTC(anio, cuota + 1, 1),
-  );
+  const fechaHabilitacion = new Date(Date.UTC(anio, cuota + 1, 1));
 
   return hoy.getTime() >= fechaHabilitacion.getTime();
 }
@@ -123,29 +116,12 @@ export class EstadoCuentaService {
     const hoy = fechaDeHoy();
 
     const configuracionMora = seleccionada
-      ? await this.obtenerConfiguracionMora(
-          seleccionada.anio_escolar_id,
-        )
+      ? await this.obtenerConfiguracionMora(seleccionada.anio_escolar_id)
       : null;
 
-
     const cobros = (seleccionada?.obligacion_pago ?? [])
-      .filter((o) =>
-        pensionDisponible(
-          o,
-          seleccionada!.anio_escolar.anio,
-          hoy,
-        ),
-      )
-      .map((o) =>
-        this.aCobro(
-          o,
-          seleccionada!.estado,
-          hoy,
-          configuracionMora,
-        ),
-      );
-
+      .filter((o) => pensionDisponible(o, seleccionada!.anio_escolar.anio, hoy))
+      .map((o) => this.aCobro(o, seleccionada!.estado, hoy, configuracionMora));
 
     return {
       estudianteId,
@@ -185,31 +161,15 @@ export class EstadoCuentaService {
   async obtenerCobro(cuentaUsuarioId: string, obligacionId: string): Promise<DetalleCobroEntity> {
     const obligacion = await this.buscarObligacionDelApoderado(cuentaUsuarioId, obligacionId);
     const matricula = obligacion.matricula;
-    if (
-      !pensionDisponible(
-        obligacion,
-        matricula.anio_escolar.anio,
-        fechaDeHoy(),
-      )
-    ) {
-      throw new NotFoundException(
-        'Esta pensión todavía no está disponible',
-      );
+    if (!pensionDisponible(obligacion, matricula.anio_escolar.anio, fechaDeHoy())) {
+      throw new NotFoundException('Esta pensión todavía no está disponible');
     }
     const persona = matricula.estudiante.persona;
     const hoy = fechaDeHoy();
-    const configuracionMora =
-      await this.obtenerConfiguracionMora(
-        matricula.anio_escolar_id,
-      );
+    const configuracionMora = await this.obtenerConfiguracionMora(matricula.anio_escolar_id);
 
     return {
-      ...this.aCobro(
-        obligacion,
-        matricula.estado,
-        hoy,
-        configuracionMora,
-      ),
+      ...this.aCobro(obligacion, matricula.estado, hoy, configuracionMora),
       matriculaId: matricula.id,
       anio: matricula.anio_escolar.anio,
       estudianteId: matricula.estudiante.id,
@@ -232,29 +192,14 @@ export class EstadoCuentaService {
    * @throws UnprocessableEntityException con el motivo si no se puede pagar
    */
 
-  async obtenerCobroPagable(
-    cuentaUsuarioId: string,
-    obligacionId: string,
-  ): Promise<CobroPagable> {
+  async obtenerCobroPagable(cuentaUsuarioId: string, obligacionId: string): Promise<CobroPagable> {
     const hoy = fechaDeHoy();
-    const obligacion =
-      await this.buscarObligacionDelApoderado(
-        cuentaUsuarioId,
-        obligacionId,
+    const obligacion = await this.buscarObligacionDelApoderado(cuentaUsuarioId, obligacionId);
+    if (!pensionDisponible(obligacion, obligacion.matricula.anio_escolar.anio, hoy)) {
+      throw new UnprocessableEntityException(
+        'Esta pensión todavía no está habilitada para su pago',
       );
-      if (
-        !pensionDisponible(
-          obligacion,
-          obligacion.matricula.anio_escolar.anio,
-          hoy,
-        )
-      ) {
-        throw new UnprocessableEntityException(
-          'Esta pensión todavía no está habilitada para su pago',
-        );
-      }
-
-
+    }
 
     const evaluacion = evaluarCobro(
       {
@@ -267,13 +212,10 @@ export class EstadoCuentaService {
     );
 
     if (!evaluacion.pagable) {
-      throw new UnprocessableEntityException(
-        evaluacion.motivo ?? 'Este cobro no se puede pagar',
-      );
+      throw new UnprocessableEntityException(evaluacion.motivo ?? 'Este cobro no se puede pagar');
     }
 
-    const { matricula, pago_transaccion: _pagos, ...datos } =
-      obligacion;
+    const { matricula, pago_transaccion: _pagos, ...datos } = obligacion;
 
     // Matrículas y actividades conservan sus importes.
     if (datos.tipo_pago !== tipo_pago.PENSION) {
@@ -285,10 +227,7 @@ export class EstadoCuentaService {
     }
 
     // Obtener la configuración del año escolar.
-    const configuracionMora =
-      await this.obtenerConfiguracionMora(
-        matricula.anio_escolar_id,
-      );
+    const configuracionMora = await this.obtenerConfiguracionMora(matricula.anio_escolar_id);
 
     if (!configuracionMora) {
       throw new UnprocessableEntityException(
@@ -297,11 +236,7 @@ export class EstadoCuentaService {
     }
 
     // Calcular el importe actualizado.
-    const { mora, montoTotal } = this.calcularImportes(
-      datos,
-      configuracionMora,
-      hoy,
-    );
+    const { mora, montoTotal } = this.calcularImportes(datos, configuracionMora, hoy);
 
     // Persistir el importe antes de crear la sesión Stripe.
     // La condición evita sobrescribir una obligación cuyo
@@ -325,10 +260,9 @@ export class EstadoCuentaService {
       );
     }
 
-    const obligacionActualizada =
-      await this.prisma.obligacion_pago.findUniqueOrThrow({
-        where: { id: datos.id },
-      });
+    const obligacionActualizada = await this.prisma.obligacion_pago.findUniqueOrThrow({
+      where: { id: datos.id },
+    });
 
     return {
       obligacion: obligacionActualizada,
@@ -373,7 +307,6 @@ export class EstadoCuentaService {
     return obligacion;
   }
 
-
   private aCobro(
     o: ObligacionConPagos,
     estadoMatricula: estado_matricula,
@@ -392,11 +325,7 @@ export class EstadoCuentaService {
 
     const pago = o.pago_transaccion[0];
 
-    const importes = this.calcularImportes(
-      o,
-      configuracionMora,
-      hoy,
-    );
+    const importes = this.calcularImportes(o, configuracionMora, hoy);
 
     return {
       id: o.id,
@@ -411,32 +340,24 @@ export class EstadoCuentaService {
       fechaPago: pago?.fecha_hora_pago ?? null,
       estado: evaluacion.estado,
       pagable: evaluacion.pagable,
-      motivoNoPagable: evaluacion.pagable
-        ? null
-        : evaluacion.motivo,
+      motivoNoPagable: evaluacion.pagable ? null : evaluacion.motivo,
       comprobanteId:
-        o.pago_transaccion.find(
-          (p) => p.comprobante_pago,
-        )?.comprobante_pago?.id ?? null,
+        o.pago_transaccion.find((p) => p.comprobante_pago)?.comprobante_pago?.id ?? null,
     };
   }
-
 
   /**
    * Obtiene la configuración de mora del año escolar.
    */
-  private async obtenerConfiguracionMora(
-    anioEscolarId: string,
-  ): Promise<ConfiguracionMora | null> {
-    const config =
-      await this.prisma.configuracion_pensiones.findUnique({
-        where: { anio_escolar_id: anioEscolarId },
-        select: {
-          aplica_mora: true,
-          porcentaje_mora: true,
-          dias_gracia: true,
-        },
-      });
+  private async obtenerConfiguracionMora(anioEscolarId: string): Promise<ConfiguracionMora | null> {
+    const config = await this.prisma.configuracion_pensiones.findUnique({
+      where: { anio_escolar_id: anioEscolarId },
+      select: {
+        aplica_mora: true,
+        porcentaje_mora: true,
+        dias_gracia: true,
+      },
+    });
 
     if (!config) {
       return null;

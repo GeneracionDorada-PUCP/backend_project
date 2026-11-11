@@ -47,7 +47,8 @@ export class EstudiantesController {
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Registrar un nuevo estudiante de forma integral',
-    description: 'Crea el registro de persona, estudiante y opcionalmente asocia el apoderado en una transacción atómica.',
+    description:
+      'Crea el registro de persona, estudiante y opcionalmente asocia el apoderado en una transacción atómica.',
   })
   @ApiResponse({
     status: 201,
