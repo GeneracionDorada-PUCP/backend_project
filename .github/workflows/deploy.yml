@@ -1,0 +1,45 @@
+name: Deploy Backend to EC2
+
+on:
+  push:
+    branches: ['main']
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Copiar .env de producción al workspace
+        run: Copy-Item -Path "C:\apps\backend\.env" -Destination ".env"
+        shell: powershell
+
+      - name: Instalar dependencias
+        run: npm ci
+        shell: powershell
+
+      - name: Generar Prisma Client
+        run: npx prisma generate
+        shell: powershell
+
+      - name: Compilar el proyecto
+        run: npm run build
+        shell: powershell
+
+      - name: Detener el servicio de Node
+        run: C:\nssm\nssm.exe stop NodeBackend
+        shell: powershell
+
+      - name: Desplegar en la carpeta de producción
+        run: |
+          Copy-Item -Path "dist\*" -Destination "C:\apps\backend\dist" -Recurse -Force
+          Copy-Item -Path "node_modules\*" -Destination "C:\apps\backend\node_modules" -Recurse -Force
+          Copy-Item -Path "prisma\*" -Destination "C:\apps\backend\prisma" -Recurse -Force
+          Copy-Item -Path "package.json" -Destination "C:\apps\backend\package.json" -Force
+        shell: powershell
+
+      - name: Iniciar el servicio de Node
+        run: C:\nssm\nssm.exe start NodeBackend
+        shell: powershell
