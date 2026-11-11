@@ -80,7 +80,7 @@ export class ComponentesGradoService {
       });
 
       return ComponenteGradoEntity.fromPrisma(record);
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === 'P2002'

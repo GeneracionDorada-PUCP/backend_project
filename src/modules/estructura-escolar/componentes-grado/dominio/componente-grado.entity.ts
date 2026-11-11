@@ -2,12 +2,15 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   componente_grado as PrismaComponenteGrado,
 } from '@prisma/client';
-import { ComponenteCurricularEntity } from '../../componentes-curriculares/dominio/componente-curricular.entity.js';
-import { GradoEntity } from '../../grados/dominio/grado.entity.js';
+import {
+  ComponenteCurricularEntity,
+  type PrismaComponenteCurricularWithRelations,
+} from '../../componentes-curriculares/dominio/componente-curricular.entity.js';
+import { GradoEntity, type PrismaGradoWithRelations } from '../../grados/dominio/grado.entity.js';
 
 export type PrismaComponenteGradoWithRelations = PrismaComponenteGrado & {
-  componente_curricular?: any;
-  grado?: any;
+  componente_curricular?: PrismaComponenteCurricularWithRelations;
+  grado?: PrismaGradoWithRelations;
 };
 
 /**

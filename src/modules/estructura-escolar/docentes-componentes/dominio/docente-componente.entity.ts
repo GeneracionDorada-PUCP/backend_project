@@ -3,11 +3,14 @@ import {
   docente_componente as PrismaDocenteComponente,
 } from '@prisma/client';
 import { DocenteEntity } from '../../../usuarios/docentes/dominio/docente.entity.js';
-import { ComponenteCurricularEntity } from '../../componentes-curriculares/dominio/componente-curricular.entity.js';
+import {
+  ComponenteCurricularEntity,
+  type PrismaComponenteCurricularWithRelations,
+} from '../../componentes-curriculares/dominio/componente-curricular.entity.js';
 
 export type PrismaDocenteComponenteWithRelations = PrismaDocenteComponente & {
-  docente?: any;
-  componente_curricular?: any;
+  docente?: Parameters<typeof DocenteEntity.fromPrisma>[0];
+  componente_curricular?: PrismaComponenteCurricularWithRelations;
 };
 
 /**

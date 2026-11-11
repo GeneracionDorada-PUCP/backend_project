@@ -13,6 +13,7 @@ import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { ProcesoMatriculaService } from '../../matriculas/aplicacion/proceso-matricula.service.js';
 import {
   GradoOrdenado,
+  OrigenContinuidad,
   ReglasMatriculaService,
 } from '../../matriculas/aplicacion/reglas-matricula.service.js';
 import { AlmacenDocumentos } from '../../matriculas/dominio/almacen-documentos.js';
@@ -372,7 +373,7 @@ async obtenerFormulario(
     anio: anio_escolar,
     representados: VinculoRepresentado[],
     tarifasListas: boolean,
-    origenesMapExterno?: Map<string, any>,
+    origenesMapExterno?: Map<string, OrigenContinuidad>,
   ): Promise<RepresentadoMatriculaEntity[]> {
     if (representados.length === 0) {
       return [];

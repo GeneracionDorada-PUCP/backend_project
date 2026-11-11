@@ -15,7 +15,7 @@ export class FileLoggerService extends ConsoleLogger {
     this.logFilePath = path.join(logsDir, "app.log");
   }
 
-  private writeToFile(level: string, message: any, ...optionalParams: any[]) {
+  private writeToFile(level: string, message: unknown, ...optionalParams: unknown[]) {
     const timestamp = new Date().toISOString();
     const formattedParams =
       optionalParams && optionalParams.length > 0
@@ -25,7 +25,7 @@ export class FileLoggerService extends ConsoleLogger {
             .join(" ")
         : "";
     const logLine = `[${timestamp}] [${level.toUpperCase()}] [${this.context || "Application"}] ${
-      typeof message === "object" ? JSON.stringify(message) : message
+      typeof message === "object" ? JSON.stringify(message) : String(message)
     }${formattedParams}\n`;
 
     try {
@@ -35,27 +35,27 @@ export class FileLoggerService extends ConsoleLogger {
     }
   }
 
-  override log(message: any, ...optionalParams: any[]) {
+  override log(message: unknown, ...optionalParams: unknown[]) {
     super.log(message, ...optionalParams);
     this.writeToFile("INFO", message, ...optionalParams);
   }
 
-  override error(message: any, ...optionalParams: any[]) {
+  override error(message: unknown, ...optionalParams: unknown[]) {
     super.error(message, ...optionalParams);
     this.writeToFile("ERROR", message, ...optionalParams);
   }
 
-  override warn(message: any, ...optionalParams: any[]) {
+  override warn(message: unknown, ...optionalParams: unknown[]) {
     super.warn(message, ...optionalParams);
     this.writeToFile("WARN", message, ...optionalParams);
   }
 
-  override debug(message: any, ...optionalParams: any[]) {
+  override debug(message: unknown, ...optionalParams: unknown[]) {
     super.debug(message, ...optionalParams);
     this.writeToFile("DEBUG", message, ...optionalParams);
   }
 
-  override verbose(message: any, ...optionalParams: any[]) {
+  override verbose(message: unknown, ...optionalParams: unknown[]) {
     super.verbose(message, ...optionalParams);
     this.writeToFile("VERBOSE", message, ...optionalParams);
   }

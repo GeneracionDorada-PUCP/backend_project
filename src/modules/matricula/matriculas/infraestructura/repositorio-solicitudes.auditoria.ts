@@ -95,7 +95,7 @@ export class RepositorioSolicitudesAuditoria extends RepositorioSolicitudes {
       }),
     ]);
 
-    const mapaDecisiones = new Map();
+    const mapaDecisiones = new Map<string, DecisionSolicitud>();
     for (const d of decisiones) {
       if (d.entidad_id && !mapaDecisiones.has(d.entidad_id)) {
         mapaDecisiones.set(d.entidad_id, this.aDecision(d.datos_despues));
@@ -108,10 +108,12 @@ export class RepositorioSolicitudesAuditoria extends RepositorioSolicitudes {
         const solicitud = this.aSolicitud(registro.datos_despues);
         const decision = mapaDecisiones.get(registro.entidad_id) ?? null;
 
-        resultado.set(registro.entidad_id, {
+        // La decisión viaja junto a la solicitud para quien deba saber si la ficha fue observada.
+        const solicitudConDecision: SolicitudMatricula & { decision: DecisionSolicitud | null } = {
           ...solicitud,
           decision,
-        } as any);
+        };
+        resultado.set(registro.entidad_id, solicitudConDecision);
       }
     }
 

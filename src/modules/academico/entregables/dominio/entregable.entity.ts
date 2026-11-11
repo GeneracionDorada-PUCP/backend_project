@@ -1,19 +1,29 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   entregable as PrismaEntregable,
+  evidencia as PrismaEvidencia,
   estado_entregable,
 } from '@prisma/client';
-import { AsignacionCursoEntity } from '../../../horarios/asignaciones-curso/dominio/asignacion-curso.entity.js';
-import { CompetenciaEntity } from '../../../estructura-escolar/competencias/dominio/competencia.entity.js';
-import { PeriodoAcademicoEntity } from '../../../estructura-escolar/periodos-academicos/dominio/periodo-academico.entity.js';
+import {
+  AsignacionCursoEntity,
+  type PrismaAsignacionCursoWithRelations,
+} from '../../../horarios/asignaciones-curso/dominio/asignacion-curso.entity.js';
+import {
+  CompetenciaEntity,
+  type PrismaCompetenciaWithRelations,
+} from '../../../estructura-escolar/competencias/dominio/competencia.entity.js';
+import {
+  PeriodoAcademicoEntity,
+  type PrismaPeriodoAcademicoWithRelations,
+} from '../../../estructura-escolar/periodos-academicos/dominio/periodo-academico.entity.js';
 
 export type PrismaEntregableWithRelations = PrismaEntregable & {
-  asignacion_curso?: any;
-  competencia?: any;
-  periodo_academico?: any;
-  entregable?: any;
-  other_entregable?: any[];
-  evidencia?: any[];
+  asignacion_curso?: PrismaAsignacionCursoWithRelations;
+  competencia?: PrismaCompetenciaWithRelations | null;
+  periodo_academico?: PrismaPeriodoAcademicoWithRelations;
+  entregable?: PrismaEntregable | null;
+  other_entregable?: PrismaEntregable[];
+  evidencia?: PrismaEvidencia[];
 };
 
 /**

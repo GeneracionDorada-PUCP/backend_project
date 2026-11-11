@@ -521,7 +521,7 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       const { service, mockPrisma } = crearServicioConMocks({
         estadoPadre: estado_entregable.BORRADOR,
       });
-      mockPrisma.entregable.findFirst.mockImplementation(async ({ where }: any) => {
+      mockPrisma.entregable.findFirst.mockImplementation(async ({ where }: { where?: Record<string, unknown> }) => {
         if (where?.id === PADRE_ID) {
           return {
             id: PADRE_ID,
@@ -990,7 +990,7 @@ describe('EntregablesService - getResumenPonderacion', () => {
   it('filtra entregables en BORRADOR y solo incluye HABILITADO y CERRADO en la formula', async () => {
     const { service, mockPrisma } = crearServicioConMocks();
 
-    mockPrisma.entregable.findMany.mockImplementation(async ({ where }: any) => {
+    mockPrisma.entregable.findMany.mockImplementation(async ({ where }: { where: { estado?: unknown } }) => {
       // Verificar que el filtro incluya estado HABILITADO o CERRADO
       expect(where.estado).toEqual({
         in: [estado_entregable.HABILITADO, estado_entregable.CERRADO],

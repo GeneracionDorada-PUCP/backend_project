@@ -15,7 +15,7 @@ describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
   const COMP_2 = '22222222-2222-4222-8222-222222222222';
   const SECCION_ID = '33333333-3333-4333-8333-333333333333';
 
-  function mockDocentePrisma(docenteComponentes: any[] = []) {
+  function mockDocentePrisma(docenteComponentes: unknown[] = []) {
     return {
       id: DOCENTE_ID,
       codigo_docente: 'DOC-001',
@@ -50,7 +50,7 @@ describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
         createMany: vi.fn().mockResolvedValue({ count: 2 }),
       },
       asignacion_curso: {
-        findMany: vi.fn().mockImplementation(({ where }: any) => {
+        findMany: vi.fn().mockImplementation(({ where }: { where?: { componente_curricular_id?: { in?: string[] } } }) => {
           const ids: string[] = where?.componente_curricular_id?.in || [];
           const conflictivos = ids.filter((id) => asignacionesActivas.includes(id));
           return conflictivos.map((id) => ({
@@ -71,7 +71,7 @@ describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
         findFirst: vi.fn().mockResolvedValue(null),
       },
       componente_curricular: {
-        findMany: vi.fn().mockImplementation(({ where }: any) => {
+        findMany: vi.fn().mockImplementation(({ where }: { where?: { id?: { in?: string[] } } }) => {
           const ids: string[] = where?.id?.in || [];
           return ids.map((id) => ({
             id,
@@ -80,7 +80,7 @@ describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
           }));
         }),
       },
-      $transaction: vi.fn().mockImplementation(async (cb: any) => cb(tx)),
+      $transaction: vi.fn().mockImplementation(async (cb: (cliente: unknown) => unknown) => cb(tx)),
     };
 
     const logger = {

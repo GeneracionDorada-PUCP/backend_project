@@ -1,14 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  cuenta_usuario as PrismaCuentaUsuario,
   horario as PrismaHorario,
   estado_horario,
 } from '@prisma/client';
-import { SeccionGradoAnioEntity } from '../../../estructura-escolar/secciones-grado-anio/dominio/seccion-grado-anio.entity.js';
+import {
+  SeccionGradoAnioEntity,
+  type PrismaSeccionWithRelations,
+} from '../../../estructura-escolar/secciones-grado-anio/dominio/seccion-grado-anio.entity.js';
+import type { PrismaAsignacionCursoWithRelations } from '../../asignaciones-curso/dominio/asignacion-curso.entity.js';
 
 export type PrismaHorarioWithRelations = PrismaHorario & {
-  seccion_grado_anio?: any;
-  cuenta_usuario?: any;
-  asignacion_curso?: any[];
+  seccion_grado_anio?: PrismaSeccionWithRelations;
+  cuenta_usuario?: PrismaCuentaUsuario | null;
+  asignacion_curso?: PrismaAsignacionCursoWithRelations[];
 };
 
 /**

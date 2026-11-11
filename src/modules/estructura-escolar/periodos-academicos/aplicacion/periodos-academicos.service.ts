@@ -213,7 +213,7 @@ export class PeriodosAcademicosService {
       });
 
       return PeriodoAcademicoEntity.fromPrisma(record);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
@@ -385,7 +385,7 @@ export class PeriodosAcademicosService {
       });
 
       return PeriodoAcademicoEntity.fromPrisma(updated);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'

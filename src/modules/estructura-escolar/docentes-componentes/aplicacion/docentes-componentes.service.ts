@@ -81,7 +81,7 @@ export class DocentesComponentesService {
       });
 
       return DocenteComponenteEntity.fromPrisma(record);
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === 'P2002'
