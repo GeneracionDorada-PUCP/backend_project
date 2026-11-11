@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from './prisma.service.js';
 
@@ -31,18 +32,18 @@ describe('PrismaService: conexiones listas al arrancar', () => {
   it('no sigue si no pudo conectar y deja el mensaje del error sin impedir el arranque', async () => {
     const { servicio, conectar, consultar } = crear();
     conectar.mockRejectedValue(new Error('sin red'));
-    const registrar = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const registrar = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 
     await expect(servicio.onModuleInit()).resolves.toBeUndefined();
 
     expect(consultar).not.toHaveBeenCalled();
-    expect(registrar).toHaveBeenCalledWith('Error connecting to database: ', 'sin red');
+    expect(registrar).toHaveBeenCalledWith('No se pudo conectar con la base de datos: sin red');
   });
 
   it('si falla el calentamiento tampoco impide el arranque', async () => {
     const { servicio, consultar } = crear();
     consultar.mockRejectedValue(new Error('conexión rechazada'));
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 
     await expect(servicio.onModuleInit()).resolves.toBeUndefined();
   });

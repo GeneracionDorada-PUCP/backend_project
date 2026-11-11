@@ -5,7 +5,7 @@
     "typescript/no-explicit-any": "warn",
     "typescript/no-floating-promises": "error",
     "eqeqeq": "warn",
-    "no-console": "warn",
+    "no-console": "error",
     "no-var": "warn",
     "prefer-const": "warn",
     "one-var": ["warn", "never"],
@@ -17,6 +17,12 @@
       "files": ["**/*.controller.ts"],
       "rules": {
         "no-restricted-imports": ["warn", { "patterns": [{ "group": ["**/prisma/prisma.service*", "@prisma/client"], "message": "El controlador recibe, delega y responde: el acceso a la base de datos va en el servicio." }] }]
+      }
+    },
+    {
+      "files": ["src/common/logger/**"],
+      "rules": {
+        "no-console": "off"
       }
     }
   ],
