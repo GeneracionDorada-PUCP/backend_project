@@ -3,8 +3,23 @@
   "rules": {
     "curly": ["error", "all"],
     "typescript/no-explicit-any": "warn",
-    "typescript/no-floating-promises": "error"
+    "typescript/no-floating-promises": "error",
+    "eqeqeq": "warn",
+    "no-console": "warn",
+    "no-var": "warn",
+    "prefer-const": "warn",
+    "one-var": ["warn", "never"],
+    "max-lines-per-function": ["warn", { "max": 30, "skipBlankLines": true, "skipComments": true }],
+    "typescript/explicit-function-return-type": ["warn", { "allowExpressions": true, "allowTypedFunctionExpressions": true }]
   },
+  "overrides": [
+    {
+      "files": ["**/*.controller.ts"],
+      "rules": {
+        "no-restricted-imports": ["warn", { "patterns": [{ "group": ["**/prisma/prisma.service*", "@prisma/client"], "message": "El controlador recibe, delega y responde: el acceso a la base de datos va en el servicio." }] }]
+      }
+    }
+  ],
   "env": {
     "node": true
   }
