@@ -305,8 +305,14 @@ export class ConfiguracionEvaluacionService {
       configurada: registro !== null,
       tipoRegistro: registro?.tipo_registro ?? null,
       idStep: registro?.id_step ?? null,
-      valorMinimo: registro?.valor_minimo != null ? Number(registro.valor_minimo) : null,
-      valorMaximo: registro?.valor_maximo != null ? Number(registro.valor_maximo) : null,
+      valorMinimo:
+        registro?.valor_minimo !== null && registro?.valor_minimo !== undefined
+          ? Number(registro.valor_minimo)
+          : null,
+      valorMaximo:
+        registro?.valor_maximo !== null && registro?.valor_maximo !== undefined
+          ? Number(registro.valor_maximo)
+          : null,
       notaMinimaAprobatoria,
       equivalencias,
       bloqueado: motivosBloqueo.length > 0,

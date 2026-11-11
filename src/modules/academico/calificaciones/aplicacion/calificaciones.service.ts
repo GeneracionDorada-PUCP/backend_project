@@ -384,7 +384,10 @@ export class CalificacionesService {
           nombre:
             `${matricula.estudiante.persona.apellido_paterno}, ` +
             `${matricula.estudiante.persona.nombres}`,
-          nota: evidencia?.nota_original == null ? null : Number(evidencia.nota_original),
+          nota:
+            evidencia?.nota_original === null || evidencia?.nota_original === undefined
+              ? null
+              : Number(evidencia.nota_original),
           nivel,
           estado: tieneExoneracion
             ? estado_evidencia.EXONERADO

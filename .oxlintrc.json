@@ -4,7 +4,7 @@
     "curly": ["error", "all"],
     "typescript/no-explicit-any": "warn",
     "typescript/no-floating-promises": "error",
-    "eqeqeq": "warn",
+    "eqeqeq": "error",
     "no-console": "error",
     "no-var": "warn",
     "prefer-const": "warn",

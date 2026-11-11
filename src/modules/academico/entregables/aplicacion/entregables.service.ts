@@ -296,7 +296,7 @@ export class EntregablesService {
       throw new BadRequestException('La descripción del entregable es obligatoria');
     }
     this.validatePeso(peso);
-    if (fecha != null && !Number.isFinite(new Date(fecha).getTime())) {
+    if (fecha !== null && fecha !== undefined && !Number.isFinite(new Date(fecha).getTime())) {
       throw new BadRequestException('La fecha límite no es válida');
     }
   }
