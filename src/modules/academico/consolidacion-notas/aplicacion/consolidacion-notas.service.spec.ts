@@ -95,8 +95,20 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
     entregable: { findMany: vi.fn().mockResolvedValue([padre, hoja]) },
     estado_asignacion_periodo: { findUnique: vi.fn().mockResolvedValue(null) },
     nota_competencia_periodo: {
-      upsert: vi.fn().mockResolvedValue({}),
+      upsert: vi.fn().mockResolvedValue({ id: 'nota-1' }),
       findMany: vi.fn().mockResolvedValue([]),
+    },
+    log_auditoria: {
+      create: vi.fn().mockResolvedValue({ id: 'audit-1' }),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    nivel_logro: {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'nivel-c', nombre: 'C', valor_ordinal: 1 },
+        { id: 'nivel-b', nombre: 'B', valor_ordinal: 2 },
+        { id: 'nivel-a', nombre: 'A', valor_ordinal: 3 },
+        { id: 'nivel-ad', nombre: 'AD', valor_ordinal: 4 },
+      ]),
     },
     $executeRaw: vi.fn().mockResolvedValue(1),
   };
@@ -380,6 +392,146 @@ describe('ConsolidacionNotasService', () => {
           origen: 'PERSISTIDO',
         }),
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe('AC-H11: Persistencia de validaciones manuales de docentes', () => {
+    it('G0 - H11: persiste validación manual docente (cambio a AD con observación) y registra auditoría', async () => {
+      const { servicio, base } = crearServicio();
+      base.nota_competencia_periodo.upsert.mockResolvedValue({ id: 'nota-uuid-1' });
+
+      const respuesta = await servicio.guardar(ASIGNACION, PERIODO, CUENTA, [
+        {
+          matriculaId: MATRICULA,
+          competenciaId: 'competencia',
+          nivel: 'AD',
+          observacion: 'Demostró dominio superior en la sustentación oral',
+        },
+      ]);
+
+      // Verifica que el resultado devuelto refleja el nivel manual y auditoría
+      expect(respuesta.resultados[0]).toMatchObject({
+        matriculaId: MATRICULA,
+        competenciaId: 'competencia',
+        nivelLogro: { nombre: 'AD' },
+        esValidacionManual: true,
+        observacion: 'Demostró dominio superior en la sustentación oral',
+      });
+
+      // Verifica que se hizo el upsert con el nivel seleccionado en la BD
+      expect(base.nota_competencia_periodo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            matricula_id_competencia_id_periodo_academico_id: {
+              matricula_id: MATRICULA,
+              competencia_id: 'competencia',
+              periodo_academico_id: PERIODO,
+            },
+          },
+          create: expect.objectContaining({
+            nivel_logro_id: 'nivel-ad',
+            estado: 'CALIFICADO',
+          }),
+          update: expect.objectContaining({
+            nivel_logro_id: 'nivel-ad',
+            estado: 'CALIFICADO',
+          }),
+        }),
+      );
+
+      // Verifica que se registró la auditoría requerida por G0
+      expect(base.log_auditoria.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          cuenta_usuario_id: CUENTA,
+          accion: 'VALIDAR_NOTA_COMPETENCIA',
+          entidad_afectada: 'nota_competencia_periodo',
+          entidad_id: 'nota-uuid-1',
+          datos_despues: expect.objectContaining({
+            nivelValidado: 'AD',
+            observacion: 'Demostró dominio superior en la sustentación oral',
+            matriculaId: MATRICULA,
+            competenciaId: 'competencia',
+          }),
+          resultado: 'EXITO',
+        }),
+      });
+    });
+
+    it('P0-01 / Paso 1: la validación manual sobrevive al reload (previsualizar) y separa la sugerencia', async () => {
+      const { servicio, base } = crearServicio();
+      // Simular que ya existe una nota persistida en BD con nivel AD
+      base.nota_competencia_periodo.findMany.mockResolvedValue([
+        {
+          id: 'nota-uuid-1',
+          matricula_id: MATRICULA,
+          competencia_id: 'competencia',
+          periodo_academico_id: PERIODO,
+          nivel_logro_id: 'nivel-ad',
+          nivel_logro: { id: 'nivel-ad', nombre: 'AD', valor_ordinal: 4 },
+          estado: 'CALIFICADO',
+          promedio_ordinal: 3,
+        },
+      ]);
+      // Simular que existe registro de auditoría con la observación
+      base.log_auditoria.findMany.mockResolvedValue([
+        {
+          id: 'audit-1',
+          entidad_id: 'nota-uuid-1',
+          accion: 'VALIDAR_NOTA_COMPETENCIA',
+          fecha_hora: new Date('2026-11-12T10:00:00Z'),
+          datos_despues: {
+            observacion: 'Justificación del docente',
+            nivelValidado: 'AD',
+          },
+          cuenta_usuario: {
+            persona: { nombres: 'Carlos', apellido_paterno: 'Docente', apellido_materno: 'Titular' },
+          },
+        },
+      ]);
+
+      const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+
+      expect(respuesta.resultados).toHaveLength(1);
+      const res = respuesta.resultados[0];
+      // El nivel oficial es el validado por el docente (AD)
+      expect(res.nivelLogro?.nombre).toBe('AD');
+      // La sugerencia matemática calculada desde la hoja (A) se mantiene separada
+      expect(res.nivelLogroSugerido?.nombre).toBe('A');
+      expect(res.esValidacionManual).toBe(true);
+      expect(res.observacion).toBe('Justificación del docente');
+      expect(res.docenteValidador).toBe('Docente Titular, Carlos');
+    });
+
+    it('G1 - H25: consultarResultadosOficiales respeta el nivel validado y no lo sobrescribe con el cálculo de evidencia', async () => {
+      const { servicio, base } = crearServicio();
+      base.nota_competencia_periodo.findMany.mockResolvedValue([
+        {
+          id: 'nota-uuid-1',
+          matricula_id: MATRICULA,
+          competencia_id: 'competencia',
+          periodo_academico_id: PERIODO,
+          nivel_logro_id: 'nivel-ad',
+          nivel_logro: { id: 'nivel-ad', nombre: 'AD', valor_ordinal: 4 },
+          estado: 'CALIFICADO',
+        },
+      ]);
+
+      const oficial = await servicio.consultarResultadosOficiales(
+        base as never,
+        ASIGNACION,
+        PERIODO,
+      );
+
+      expect(oficial.resultados[0].nivelLogro?.nombre).toBe('AD');
+
+      // Al persistir resultados oficiales en la finalización de H25, debe persistir AD
+      await servicio.persistirResultadosOficiales(base as never, oficial);
+      expect(base.nota_competencia_periodo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ nivel_logro_id: 'nivel-ad' }),
+          update: expect.objectContaining({ nivel_logro_id: 'nivel-ad' }),
+        }),
+      );
     });
   });
 });

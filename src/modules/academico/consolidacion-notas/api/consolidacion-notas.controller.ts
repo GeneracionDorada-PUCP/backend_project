@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CurrentUser,
@@ -9,6 +9,7 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { ConsolidacionNotasQueryDto } from './dto/consolidacion-notas-query.dto.js';
+import { GuardarConsolidacionDto } from './dto/guardar-consolidacion.dto.js';
 import {
   ConsolidacionNotasService,
   type ConsolidacionNotasRespuesta,
@@ -45,11 +46,17 @@ export class ConsolidacionNotasController {
   }
 
   @Post('guardar')
-  @ApiOperation({ summary: 'Guardar resultados completos de consolidación' })
+  @ApiOperation({ summary: 'Guardar resultados y validaciones de consolidación por competencia' })
   guardar(
     @Query() query: ConsolidacionNotasQueryDto,
+    @Body() body: GuardarConsolidacionDto | undefined,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ConsolidacionNotasRespuesta> {
-    return this.service.guardar(query.asignacionCursoId, query.periodoAcademicoId, usuario.id);
+    return this.service.guardar(
+      query.asignacionCursoId,
+      query.periodoAcademicoId,
+      usuario.id,
+      body?.validaciones,
+    );
   }
 }
