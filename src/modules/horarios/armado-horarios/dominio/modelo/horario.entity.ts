@@ -89,6 +89,26 @@ export class HorarioEntity {
     this.validarFranjas(clase.franjaIds, contexto.jornada);
 
     const existente = this.buscarAsignacion(clase.componenteId);
+    this.exigirMismoDocente(existente, clase);
+    this.exigirSinCruces(clase, contexto);
+    this.exigirHorasSemanales(existente, clase, contexto);
+
+    const asignacion = existente ?? this.agregarAsignacion(clase);
+    // Un curso sin clases no tiene docente fijo: al colocar la primera, queda con el que se eligió.
+    if (asignacion.docenteId !== clase.docenteId) {
+      asignacion.reasignarDocente(clase.docenteId);
+    }
+    asignacion.agregarBloques(
+      clase.franjaIds.map((franjaId) => new BloqueHorarioEntity(clase.dia, franjaId)),
+    );
+    return asignacion;
+  }
+
+  /** Un curso que ya tiene clases en este horario solo puede seguir con su mismo docente. */
+  private exigirMismoDocente(
+    existente: AsignacionCursoEntity | undefined,
+    clase: ClaseSolicitada,
+  ): void {
     const docenteFijoId = existente?.docenteFijo ?? null;
     if (docenteFijoId !== null && docenteFijoId !== clase.docenteId) {
       throw new ErrorHorario(
@@ -97,7 +117,10 @@ export class HorarioEntity {
         { docenteActualId: docenteFijoId },
       );
     }
+  }
 
+  /** La clase no puede cruzarse con otras de la sección ni con las del docente en otras secciones. */
+  private exigirSinCruces(clase: ClaseSolicitada, contexto: ContextoColocacion): void {
     const cruces = this.detector.detectar(
       { docenteId: clase.docenteId, dia: clase.dia, franjaIds: clase.franjaIds },
       this.bloquesDeLaSeccion(),
@@ -106,7 +129,14 @@ export class HorarioEntity {
     if (cruces.length > 0) {
       throw this.errorDeCruces(cruces);
     }
+  }
 
+  /** Las horas del curso en el horario, con la clase nueva, no pueden pasar de sus horas semanales. */
+  private exigirHorasSemanales(
+    existente: AsignacionCursoEntity | undefined,
+    clase: ClaseSolicitada,
+    contexto: ContextoColocacion,
+  ): void {
     const horasActuales = existente?.cantidadBloques ?? 0;
     if (
       contexto.horasSemanales !== null &&
@@ -122,16 +152,6 @@ export class HorarioEntity {
         },
       );
     }
-
-    const asignacion = existente ?? this.agregarAsignacion(clase);
-    // Un curso sin clases no tiene docente fijo: al colocar la primera, queda con el que se eligió.
-    if (asignacion.docenteId !== clase.docenteId) {
-      asignacion.reasignarDocente(clase.docenteId);
-    }
-    asignacion.agregarBloques(
-      clase.franjaIds.map((franjaId) => new BloqueHorarioEntity(clase.dia, franjaId)),
-    );
-    return asignacion;
   }
 
   /**
@@ -207,7 +227,19 @@ export class HorarioEntity {
     if (!this.estaEnBorrador()) {
       throw new ErrorHorario(CodigoErrorHorario.ESTADO_INVALIDO, 'El horario ya está aprobado');
     }
+    this.exigirAprobable(cursos, ocupacionDocente, inconsistencias);
 
+    this.estadoActual = EstadoHorario.PUBLICADO;
+    this.aprobadorActual = aprobadorId;
+    this.fechaAprobacionActual = ahora;
+  }
+
+  /** Las condiciones para aprobar: sin inconsistencias, completo y sin cruces de docentes. */
+  private exigirAprobable(
+    cursos: readonly CursoDelGrado[],
+    ocupacionDocente: readonly OcupacionDocente[],
+    inconsistencias: readonly Advertencia[],
+  ): void {
     if (inconsistencias.length > 0) {
       throw new ErrorHorario(
         CodigoErrorHorario.HORARIO_INCONSISTENTE,
@@ -231,10 +263,6 @@ export class HorarioEntity {
     if (cruces.length > 0) {
       throw this.errorDeCruces(cruces);
     }
-
-    this.estadoActual = EstadoHorario.PUBLICADO;
-    this.aprobadorActual = aprobadorId;
-    this.fechaAprobacionActual = ahora;
   }
 
   /**

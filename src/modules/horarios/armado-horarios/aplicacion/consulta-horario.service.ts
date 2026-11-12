@@ -67,26 +67,11 @@ export class ConsultaHorarioService {
     const { seccion, horario, jornada, cursos } = contexto;
 
     if (!horario) {
-      return {
-        seccion,
-        existe: false,
-        estado: null,
-        aprobadoPorId: null,
-        fechaAprobacion: null,
-        matriz: null,
-        cursos: [],
-        docentes: [],
-        advertencias: [],
-        completo: false,
-      };
+      return vistaSinHorario(seccion);
     }
 
     const completitud = horario.evaluarCompletitud(cursos);
-    // Solo cuentan los docentes con alguna clase: un curso sin clases no queda asignado a nadie.
-    const docenteIds = [
-      ...new Set(horario.asignaciones.filter((a) => a.cantidadBloques > 0).map((a) => a.docenteId)),
-    ];
-    const docentes = await this.docentes.resumenes(docenteIds);
+    const docentes = await this.docentes.resumenes(docentesConClases(horario));
 
     return {
       seccion,
@@ -168,4 +153,27 @@ export class ConsultaHorarioService {
       })),
     };
   }
+}
+
+/** La vista de una sección que todavía no tiene horario. */
+function vistaSinHorario(seccion: ContextoHorario['seccion']): VistaHorario {
+  return {
+    seccion,
+    existe: false,
+    estado: null,
+    aprobadoPorId: null,
+    fechaAprobacion: null,
+    matriz: null,
+    cursos: [],
+    docentes: [],
+    advertencias: [],
+    completo: false,
+  };
+}
+
+/** Solo cuentan los docentes con alguna clase: un curso sin clases no queda asignado a nadie. */
+function docentesConClases(horario: NonNullable<ContextoHorario['horario']>): string[] {
+  return [
+    ...new Set(horario.asignaciones.filter((a) => a.cantidadBloques > 0).map((a) => a.docenteId)),
+  ];
 }
