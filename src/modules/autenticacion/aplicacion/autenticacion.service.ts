@@ -9,7 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { Prisma, estado_cuenta } from '@prisma/client';
+import { Prisma, estado_cuenta, type cuenta_usuario, type persona, type rol } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { MailService } from '../../../common/mail/mail.service.js';
@@ -37,6 +37,23 @@ import { Rol, type RolTipo } from '../../../common/constants/roles.constants.js'
 
 /** Mensaje genérico: no revela si falló el correo o la contraseña */
 const MENSAJE_CREDENCIALES = 'Credenciales incorrectas';
+
+/** Cuenta con su persona y sus roles, tal como se lee para validar un inicio de sesión. */
+const INCLUDE_CUENTA = {
+  persona: true,
+  cuenta_rol: { include: { rol: true } },
+} satisfies Prisma.cuenta_usuarioInclude;
+
+/** Datos para crear la cuenta de acceso de una persona. */
+interface DatosCredencialesPersona {
+  personaId: string;
+  correoAcceso: string;
+  rolNombre: RolTipo;
+  nombresPersona?: string;
+}
+
+/** Cliente de la base: el de la transacción en curso o el servicio de Prisma. */
+type ClienteDb = Prisma.TransactionClient | PrismaService;
 
 type CuentaConRelaciones = PrismaCuentaUsuarioWithRelations & {
   persona: NonNullable<PrismaCuentaUsuarioWithRelations['persona']>;
@@ -181,25 +198,53 @@ export class AutenticacionService {
     contrasena: string,
     ip?: string | null,
   ): Promise<CuentaConRelaciones | null> {
-    const cuenta = await this.prisma.cuenta_usuario.findUnique({
-      where: { correo_acceso: correoAcceso.trim() },
-      include: {
-        persona: true,
-        cuenta_rol: { include: { rol: true } },
-      },
-    });
+    const cuenta = await this.buscarCuentaConRelaciones(correoAcceso);
 
     if (!cuenta) {
       this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_INEXISTENTE', null);
       return null;
     }
 
+    this.exigirCuentaHabilitada(cuenta, correoAcceso, ip);
+    const ahora = new Date();
+    this.exigirCuentaNoBloqueada(cuenta, correoAcceso, ip, ahora);
+
+    const contrasenaValida = await bcrypt.compare(contrasena, cuenta.contrasena_hash);
+    if (!contrasenaValida) {
+      await this.registrarClaveIncorrecta(cuenta, correoAcceso, ip, ahora);
+      return null;
+    }
+
+    return this.registrarAccesoCorrecto(cuenta.id, ahora);
+  }
+
+  /** La cuenta con su persona y sus roles, o `null` si no existe. */
+  private buscarCuentaConRelaciones(correoAcceso: string): Promise<CuentaConRelaciones | null> {
+    return this.prisma.cuenta_usuario.findUnique({
+      where: { correo_acceso: correoAcceso.trim() },
+      include: INCLUDE_CUENTA,
+    });
+  }
+
+  /** Solo las cuentas activas o pendientes de su primer acceso pueden iniciar sesión. */
+  private exigirCuentaHabilitada(
+    cuenta: CuentaConRelaciones,
+    correoAcceso: string,
+    ip?: string | null,
+  ): void {
     if (cuenta.estado !== estado_cuenta.ACTIVA && cuenta.estado !== estado_cuenta.PENDIENTE) {
       this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_DESHABILITADA', cuenta.id);
       throw new UnauthorizedException('La cuenta no se encuentra habilitada para iniciar sesión');
     }
+  }
 
-    const ahora = new Date();
+  /** Una cuenta bloqueada por intentos fallidos no puede iniciar sesión hasta que pase el bloqueo. */
+  private exigirCuentaNoBloqueada(
+    cuenta: CuentaConRelaciones,
+    correoAcceso: string,
+    ip: string | null | undefined,
+    ahora: Date,
+  ): void {
     if (cuenta.bloqueado_hasta && cuenta.bloqueado_hasta > ahora) {
       const minutosRestantes = Math.ceil(
         (cuenta.bloqueado_hasta.getTime() - ahora.getTime()) / 60000,
@@ -210,52 +255,52 @@ export class AutenticacionService {
           `Intente nuevamente en ${minutosRestantes} minuto(s)`,
       );
     }
+  }
 
-    const contrasenaValida = await bcrypt.compare(contrasena, cuenta.contrasena_hash);
+  /** Suma el intento fallido, bloquea la cuenta si llegó al máximo y deja constancia en la bitácora. */
+  private async registrarClaveIncorrecta(
+    cuenta: CuentaConRelaciones,
+    correoAcceso: string,
+    ip: string | null | undefined,
+    ahora: Date,
+  ): Promise<void> {
+    const intentos = cuenta.intentos_fallidos + 1;
+    const bloquear = intentos >= MAX_INTENTOS_FALLIDOS;
 
-    if (!contrasenaValida) {
-      const intentos = cuenta.intentos_fallidos + 1;
-      const bloquear = intentos >= MAX_INTENTOS_FALLIDOS;
-
-      await this.prisma.cuenta_usuario.update({
-        where: { id: cuenta.id },
-        data: {
-          intentos_fallidos: intentos,
-          bloqueado_hasta: bloquear
-            ? new Date(ahora.getTime() + MINUTOS_BLOQUEO * 60000)
-            : cuenta.bloqueado_hasta,
-        },
-      });
-
-      this.auditarInicioRechazado(correoAcceso, ip, 'CREDENCIALES_INVALIDAS', cuenta.id);
-      if (bloquear) {
-        void this.auditoria.registrar({
-          cuentaUsuarioId: cuenta.id,
-          ip: this.ipLimpia(ip),
-          accion: 'BLOQUEAR_CUENTA',
-          entidadAfectada: 'cuenta_usuario',
-          entidadId: cuenta.id,
-          resultado: ResultadoAuditoria.EXITO,
-        });
-      }
-
-      return null;
-    }
-
-    const actualizada = await this.prisma.cuenta_usuario.update({
+    await this.prisma.cuenta_usuario.update({
       where: { id: cuenta.id },
+      data: {
+        intentos_fallidos: intentos,
+        bloqueado_hasta: bloquear
+          ? new Date(ahora.getTime() + MINUTOS_BLOQUEO * 60000)
+          : cuenta.bloqueado_hasta,
+      },
+    });
+
+    this.auditarInicioRechazado(correoAcceso, ip, 'CREDENCIALES_INVALIDAS', cuenta.id);
+    if (bloquear) {
+      void this.auditoria.registrar({
+        cuentaUsuarioId: cuenta.id,
+        ip: this.ipLimpia(ip),
+        accion: 'BLOQUEAR_CUENTA',
+        entidadAfectada: 'cuenta_usuario',
+        entidadId: cuenta.id,
+        resultado: ResultadoAuditoria.EXITO,
+      });
+    }
+  }
+
+  /** Un acceso correcto limpia los intentos fallidos y el bloqueo, y anota el último acceso. */
+  private registrarAccesoCorrecto(cuentaId: string, ahora: Date): Promise<CuentaConRelaciones> {
+    return this.prisma.cuenta_usuario.update({
+      where: { id: cuentaId },
       data: {
         intentos_fallidos: 0,
         bloqueado_hasta: null,
         ultimo_acceso: ahora,
       },
-      include: {
-        persona: true,
-        cuenta_rol: { include: { rol: true } },
-      },
+      include: INCLUDE_CUENTA,
     });
-
-    return actualizada;
   }
 
   /**
@@ -272,26 +317,10 @@ export class AutenticacionService {
       throw new UnauthorizedException(MENSAJE_CREDENCIALES);
     }
 
-    const roles = cuenta.cuenta_rol
-      .map((cr) => cr.rol?.nombre)
-      .filter((nombre): nombre is string => Boolean(nombre));
-
-    const payload: JwtPayload = {
-      sub: cuenta.id,
-      correo: cuenta.correo_acceso,
-      roles,
-    };
-
+    const roles = rolesDe(cuenta);
     const debeCambiarPassword = cuenta.estado === estado_cuenta.PENDIENTE;
 
-    void this.auditoria.registrar({
-      cuentaUsuarioId: cuenta.id,
-      ip: this.ipLimpia(ip),
-      accion: 'INICIAR_SESION',
-      entidadAfectada: 'cuenta_usuario',
-      entidadId: cuenta.id,
-      resultado: ResultadoAuditoria.EXITO,
-    });
+    this.auditarInicioCorrecto(cuenta.id, ip);
 
     return {
       access_token: this.emitirToken({ id: cuenta.id, correo: cuenta.correo_acceso, roles }),
@@ -306,6 +335,18 @@ export class AutenticacionService {
       },
       debeCambiarPassword,
     };
+  }
+
+  /** Deja constancia en la bitácora de un inicio de sesión correcto, sin esperar a que se guarde. */
+  private auditarInicioCorrecto(cuentaId: string, ip?: string | null): void {
+    void this.auditoria.registrar({
+      cuentaUsuarioId: cuentaId,
+      ip: this.ipLimpia(ip),
+      accion: 'INICIAR_SESION',
+      entidadAfectada: 'cuenta_usuario',
+      entidadId: cuentaId,
+      resultado: ResultadoAuditoria.EXITO,
+    });
   }
 
   /**
@@ -338,19 +379,7 @@ export class AutenticacionService {
     usuarioId: string,
     nuevaContrasena: string,
   ): Promise<{ mensaje: string }> {
-    const cuenta = await this.prisma.cuenta_usuario.findUnique({
-      where: { id: usuarioId },
-    });
-
-    if (!cuenta) {
-      throw new NotFoundException('Cuenta no encontrada');
-    }
-
-    if (cuenta.estado !== estado_cuenta.PENDIENTE && cuenta.estado !== estado_cuenta.ACTIVA) {
-      throw new UnauthorizedException(
-        'La cuenta no se encuentra habilitada para cambiar contraseña',
-      );
-    }
+    const cuenta = await this.cuentaParaCambiarContrasena(usuarioId);
 
     const esMisma = await bcrypt.compare(nuevaContrasena, cuenta.contrasena_hash);
     if (esMisma) {
@@ -377,6 +406,25 @@ export class AutenticacionService {
     };
   }
 
+  /** La cuenta que va a cambiar su contraseña: debe existir y estar activa o pendiente. */
+  private async cuentaParaCambiarContrasena(usuarioId: string): Promise<cuenta_usuario> {
+    const cuenta = await this.prisma.cuenta_usuario.findUnique({
+      where: { id: usuarioId },
+    });
+
+    if (!cuenta) {
+      throw new NotFoundException('Cuenta no encontrada');
+    }
+
+    if (cuenta.estado !== estado_cuenta.PENDIENTE && cuenta.estado !== estado_cuenta.ACTIVA) {
+      throw new UnauthorizedException(
+        'La cuenta no se encuentra habilitada para cambiar contraseña',
+      );
+    }
+
+    return cuenta;
+  }
+
   /**
    * Genera credenciales temporales de acceso para una persona y le envía correo institucional
    * @param datos Objeto con los datos de la persona, correo y rol asignado
@@ -384,107 +432,112 @@ export class AutenticacionService {
    * @returns Datos de la cuenta creada con la contraseña temporal
    */
   async generarCredencialesPersona(
-    datos: {
-      personaId: string;
-      correoAcceso: string;
-      rolNombre: RolTipo;
-      nombresPersona?: string;
-    },
+    datos: DatosCredencialesPersona,
     txClient?: Prisma.TransactionClient,
   ): Promise<CredencialesPersonaResponse> {
     const db = txClient ?? this.prisma;
     const correoNormalizado = datos.correoAcceso.trim().toLowerCase();
 
-    // 1. Validar que la persona exista
-    const persona = await db.persona.findUnique({
-      where: { id: datos.personaId },
-    });
-    if (!persona) {
-      throw new NotFoundException('Persona no encontrada');
-    }
+    const persona = await this.buscarPersonaSinCuenta(db, datos.personaId);
+    await this.exigirCorreoLibre(db, correoNormalizado);
+    const rol = await this.buscarRol(db, datos.rolNombre);
 
-    // 2. Verificar que no exista ya una cuenta_usuario para esa persona
-    const cuentaExistente = await db.cuenta_usuario.findUnique({
-      where: { persona_id: datos.personaId },
-    });
-    if (cuentaExistente) {
-      throw new ConflictException('La persona ya tiene una cuenta de acceso registrada');
-    }
-
-    // 3. Verificar que el correoAcceso no esté en uso
-    const correoExistente = await db.cuenta_usuario.findUnique({
-      where: { correo_acceso: correoNormalizado },
-    });
-    if (correoExistente) {
-      throw new ConflictException('El correo de acceso ya está registrado en el sistema');
-    }
-
-    // 4. Buscar el rol solicitado en la tabla rol
-    const rol = await db.rol.findFirst({
-      where: { nombre: datos.rolNombre },
-    });
-    if (!rol) {
-      throw new InternalServerErrorException(
-        `Rol '${datos.rolNombre}' no configurado en el sistema`,
-      );
-    }
-
-    // 5. Generar contraseña temporal aleatoria segura (12 caracteres)
+    // Contraseña temporal aleatoria segura (12 caracteres), guardada con bcrypt
     const contrasenaTemporal = this.generateRandomPassword(12);
-
-    // 6. Hashear contraseña con bcrypt (10 rounds)
     const contrasenaHash = await bcrypt.hash(contrasenaTemporal, BCRYPT_ROUNDS);
 
-    // 7. Operación en BD (usa txClient si existe o abre una transacción)
-    const ejecutarEscritura = async (tx: Prisma.TransactionClient) => {
-      const cuenta = await tx.cuenta_usuario.create({
-        data: {
-          persona_id: datos.personaId,
-          correo_acceso: correoNormalizado,
-          contrasena_hash: contrasenaHash,
-          estado: estado_cuenta.PENDIENTE,
-          correo_confirmado: true,
-        },
-      });
+    const cuentaCreada = await this.crearCuentaTemporal(txClient, {
+      personaId: datos.personaId,
+      correoAcceso: correoNormalizado,
+      contrasenaHash,
+      rolId: rol.id,
+    });
 
-      await tx.cuenta_rol.create({
-        data: {
-          cuenta_usuario_id: cuenta.id,
-          rol_id: rol.id,
-        },
-      });
-
-      return cuenta;
-    };
-
-    const cuentaCreada = txClient
-      ? await ejecutarEscritura(txClient)
-      : await this.prisma.$transaction(ejecutarEscritura);
-
-    // 8. Enviar correo de bienvenida con credenciales de acceso inicial de forma asíncrona
-    const nombreCompleto = datos.nombresPersona ?? `${persona.nombres} ${persona.apellido_paterno}`;
-
-    // Disparo asíncrono en segundo plano (no bloquea el response HTTP)
-    void this.mailService
-      .enviarCredencialesIniciales({
-        destinatario: correoNormalizado,
-        nombrePersona: nombreCompleto,
-        correoAcceso: correoNormalizado,
-        contrasenaTemporal,
-        rol: datos.rolNombre,
-      })
-      .catch((err: unknown) => {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        this.logger.error(
-          `[AutenticacionService] Error enviando correo a '${correoNormalizado}': ${errorMsg}`,
-        );
-      });
+    this.enviarCredencialesPorCorreo({
+      destinatario: correoNormalizado,
+      nombrePersona: datos.nombresPersona ?? `${persona.nombres} ${persona.apellido_paterno}`,
+      contrasenaTemporal,
+      rol: datos.rolNombre,
+    });
 
     return {
       mensaje: `Credenciales generadas y enviadas exitosamente al correo ${correoNormalizado}.`,
       correoAcceso: correoNormalizado,
       cuentaUsuarioId: cuentaCreada.id,
     };
+  }
+
+  /** La persona debe existir y no tener ya una cuenta de acceso. */
+  private async buscarPersonaSinCuenta(db: ClienteDb, personaId: string): Promise<persona> {
+    const persona = await db.persona.findUnique({ where: { id: personaId } });
+    if (!persona) {
+      throw new NotFoundException('Persona no encontrada');
+    }
+
+    const cuentaExistente = await db.cuenta_usuario.findUnique({
+      where: { persona_id: personaId },
+    });
+    if (cuentaExistente) {
+      throw new ConflictException('La persona ya tiene una cuenta de acceso registrada');
+    }
+    return persona;
+  }
+
+  /** El correo de acceso no puede estar en uso por otra cuenta. */
+  private async exigirCorreoLibre(db: ClienteDb, correoAcceso: string): Promise<void> {
+    const correoExistente = await db.cuenta_usuario.findUnique({
+      where: { correo_acceso: correoAcceso },
+    });
+    if (correoExistente) {
+      throw new ConflictException('El correo de acceso ya está registrado en el sistema');
+    }
+  }
+
+  /** El rol pedido debe estar configurado en la tabla de roles. */
+  private async buscarRol(db: ClienteDb, nombre: RolTipo): Promise<rol> {
+    const rol = await db.rol.findFirst({ where: { nombre } });
+    if (!rol) {
+      throw new InternalServerErrorException(`Rol '${nombre}' no configurado en el sistema`);
+    }
+    return rol;
+  }
+
+  /** Crea la cuenta pendiente de primer acceso y le asigna su rol; usa la transacción dada o abre una. */
+  private crearCuentaTemporal(
+    txClient: Prisma.TransactionClient | undefined,
+    datos: { personaId: string; correoAcceso: string; contrasenaHash: string; rolId: string },
+  ): Promise<cuenta_usuario> {
+    const escribir = async (tx: Prisma.TransactionClient): Promise<cuenta_usuario> => {
+      const cuenta = await tx.cuenta_usuario.create({
+        data: {
+          persona_id: datos.personaId,
+          correo_acceso: datos.correoAcceso,
+          contrasena_hash: datos.contrasenaHash,
+          estado: estado_cuenta.PENDIENTE,
+          correo_confirmado: true,
+        },
+      });
+      await tx.cuenta_rol.create({ data: { cuenta_usuario_id: cuenta.id, rol_id: datos.rolId } });
+      return cuenta;
+    };
+    return txClient ? escribir(txClient) : this.prisma.$transaction(escribir);
+  }
+
+  /** Envía el correo de bienvenida en segundo plano; si falla, solo queda en el registro de errores. */
+  private enviarCredencialesPorCorreo(datos: {
+    destinatario: string;
+    nombrePersona: string;
+    contrasenaTemporal: string;
+    rol: RolTipo;
+  }): void {
+    void this.mailService
+      .enviarCredencialesIniciales({ ...datos, correoAcceso: datos.destinatario })
+      .catch((err: unknown) => {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        this.logger.error(
+          `[AutenticacionService] Error enviando correo a '${datos.destinatario}': ${errorMsg}`,
+        );
+      });
   }
 
   /**
@@ -522,4 +575,11 @@ export class AutenticacionService {
       nombresPersona: `${persona.nombres} ${persona.apellido_paterno}`,
     });
   }
+}
+
+/** Nombres de los roles de la cuenta, sin los vínculos que no traen rol. */
+function rolesDe(cuenta: CuentaConRelaciones): string[] {
+  return cuenta.cuenta_rol
+    .map((cr) => cr.rol?.nombre)
+    .filter((nombre): nombre is string => Boolean(nombre));
 }

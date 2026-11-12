@@ -1,4 +1,4 @@
-import { SetMetadata } from '@nestjs/common';
+import { CustomDecorator, SetMetadata } from '@nestjs/common';
 import type { Request } from 'express';
 import { AUDITAR_KEY } from '../auditoria.constants.js';
 
@@ -31,4 +31,5 @@ export const Auditar = (
   accion: string,
   entidad: string,
   opciones: Pick<MetadatosAuditoria, 'entidadId'> = {},
-) => SetMetadata<string, MetadatosAuditoria>(AUDITAR_KEY, { accion, entidad, ...opciones });
+): CustomDecorator<string> =>
+  SetMetadata<string, MetadatosAuditoria>(AUDITAR_KEY, { accion, entidad, ...opciones });
