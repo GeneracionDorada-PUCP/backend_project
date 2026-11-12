@@ -47,6 +47,12 @@ interface NodoEntregable {
   estado: estado_entregable;
   entregable_padre_id: string | null;
   competencia_id: string | null;
+  asignacion_curso_id?: string;
+  asignacion_curso?: {
+    docente_componente?: {
+      componente_curricular?: { nombre: string; codigo?: string | null } | null;
+    } | null;
+  } | null;
   competencia: { id: string; nombre: string } | null;
   other_entregable: { id: string }[];
   evidencia: EvidenciaCalculable[];
@@ -54,6 +60,16 @@ interface NodoEntregable {
 
 export type EstadoConsolidacion =
   'CALIFICADO' | 'PENDIENTE' | 'EXONERADO_SIN_NOTA' | 'NO_VERIFICABLE';
+
+export interface AporteEvidenciaConsolidacion {
+  cursoId: string;
+  cursoNombre: string;
+  entregableId: string;
+  entregableTitulo: string;
+  notaNumerica: number | null;
+  nivelLogro: string | null;
+  peso?: number;
+}
 
 /** Hoja exigida sin nota para un estudiante. */
 export interface HojaPendienteConsolidacion {
@@ -105,6 +121,8 @@ export interface ResultadoConsolidacion {
   /** Detalle de lo que falta; vacío en resultados leídos desde la persistencia oficial. */
   hojasPendientes: HojaPendienteConsolidacion[];
   hojasNoVerificables: HojaNoVerificableConsolidacion[];
+  /** Aportes de evidencias de todos los cursos del área que nutren esta competencia */
+  aportes?: AporteEvidenciaConsolidacion[];
 }
 
 /**
@@ -125,6 +143,7 @@ export interface ConsolidacionNotasRespuesta {
   completo: boolean;
   observaciones: string[];
   origen: OrigenConsolidacion;
+  cursosArea?: Array<{ id: string; nombre: string; codigo?: string }>;
 }
 
 /** Resultado oficial guardado de una competencia en un periodo. */
@@ -553,6 +572,35 @@ export class ConsolidacionNotasService {
         });
       }
     }
+    const asignacionesArea = await prisma.asignacion_curso.findMany({
+      where: {
+        horario: {
+          seccion_grado_anio_id: contexto.seccionGradoAnioId,
+        },
+        docente_componente: {
+          componente_curricular: {
+            area_curricular_id: contexto.areaCurricularId,
+          },
+        },
+      },
+      select: {
+        id: true,
+        docente_componente: {
+          select: {
+            componente_curricular: {
+              select: { id: true, nombre: true, codigo: true },
+            },
+          },
+        },
+      },
+    });
+
+    const cursosArea = asignacionesArea.map((a) => ({
+      id: a.id,
+      nombre: a.docente_componente?.componente_curricular?.nombre ?? 'Curso',
+      codigo: a.docente_componente?.componente_curricular?.codigo ?? '',
+    }));
+
     return {
       asignacionCursoId: contexto.asignacionCursoId,
       periodoAcademicoId: contexto.periodoAcademicoId,
@@ -567,6 +615,7 @@ export class ConsolidacionNotasService {
         resultados.every((resultado) => resultado.completo),
       observaciones: exigibles.observaciones,
       origen: 'PERSISTIDO',
+      cursosArea,
     };
   }
 
@@ -735,11 +784,41 @@ export class ConsolidacionNotasService {
     contexto: ContextoConsolidacion,
   ): Promise<ConsolidacionNotasRespuesta> {
     const exigibles = await this.competenciasExigibles.consultar(contexto.asignacionCursoId);
-    const matriculas = await this.matriculasConfirmadas(prisma, contexto.seccionGradoAnioId);
+    const [asignacionesArea, matriculas] = await Promise.all([
+      prisma.asignacion_curso.findMany({
+        where: {
+          horario: {
+            seccion_grado_anio_id: contexto.seccionGradoAnioId,
+          },
+          docente_componente: {
+            componente_curricular: {
+              area_curricular_id: contexto.areaCurricularId,
+            },
+          },
+        },
+        select: {
+          id: true,
+          docente_componente: {
+            select: {
+              componente_curricular: {
+                select: { id: true, nombre: true, codigo: true },
+              },
+            },
+          },
+        },
+      }),
+      this.matriculasConfirmadas(prisma, contexto.seccionGradoAnioId),
+    ]);
+
+    const asignacionesAreaIds =
+      asignacionesArea.length > 0
+        ? asignacionesArea.map((a) => a.id)
+        : [contexto.asignacionCursoId];
+
     const [nodos, notasExistentes] = await Promise.all([
       prisma.entregable.findMany({
         where: {
-          asignacion_curso_id: contexto.asignacionCursoId,
+          asignacion_curso_id: { in: asignacionesAreaIds },
           periodo_academico_id: contexto.periodoAcademicoId,
           fecha_eliminacion: null,
         },
@@ -749,6 +828,18 @@ export class ConsolidacionNotasService {
           estado: true,
           entregable_padre_id: true,
           competencia_id: true,
+          asignacion_curso_id: true,
+          asignacion_curso: {
+            select: {
+              docente_componente: {
+                select: {
+                  componente_curricular: {
+                    select: { nombre: true, codigo: true },
+                  },
+                },
+              },
+            },
+          },
           competencia: { select: { id: true, nombre: true } },
           other_entregable: { where: { fecha_eliminacion: null }, select: { id: true } },
           evidencia: {
@@ -931,32 +1022,54 @@ export class ConsolidacionNotasService {
           fechaValidacion = audit.fecha_hora;
         }
 
+        const aportes: AporteEvidenciaConsolidacion[] = [];
+        for (const { hoja, evidencias } of entregables) {
+          const cursoNom =
+            hoja.asignacion_curso?.docente_componente?.componente_curricular?.nombre ??
+            'Curso';
+          for (const ev of evidencias) {
+            if (evidenciaCalificada(ev, contexto.tipoRegistro)) {
+              let lvlNombre: string | null = null;
+              if (
+                contexto.tipoRegistro === tipo_registro.CUANTITATIVO &&
+                ev.nota_original !== null &&
+                ev.nota_original !== undefined
+              ) {
+                const notaNum = Number(ev.nota_original);
+                const eq = contexto.equivalencias.find(
+                  (e) =>
+                    e.valorMinimo !== null &&
+                    e.valorMaximo !== null &&
+                    notaNum >= Number(e.valorMinimo) &&
+                    notaNum <= Number(e.valorMaximo),
+                );
+                lvlNombre =
+                  eq?.nombre?.toUpperCase() ?? (ev.nivel_logro?.nombre?.toUpperCase() ?? null);
+              } else if (ev.nivel_logro?.nombre) {
+                lvlNombre = ev.nivel_logro.nombre.toUpperCase();
+              }
+              aportes.push({
+                cursoId: hoja.asignacion_curso_id ?? '',
+                cursoNombre: cursoNom,
+                entregableId: hoja.id,
+                entregableTitulo: hoja.titulo,
+                notaNumerica:
+                  ev.nota_original !== null && ev.nota_original !== undefined
+                    ? Number(ev.nota_original)
+                    : null,
+                nivelLogro: lvlNombre,
+              });
+            }
+          }
+        }
+
         // Identificar los niveles de logro alcanzados en cada evidencia calificada para detectar empates
         const frecuenciasNiveles: Record<string, number> = { AD: 0, A: 0, B: 0, C: 0 };
         let totalEvidenciasConNivel = 0;
 
-        for (const item of calificadas) {
-          let lvlNombre: string | null = null;
-          if (
-            contexto.tipoRegistro === tipo_registro.CUANTITATIVO &&
-            item.nota_original !== null &&
-            item.nota_original !== undefined
-          ) {
-            const notaNum = Number(item.nota_original);
-            const eq = contexto.equivalencias.find(
-              (e) =>
-                e.valorMinimo !== null &&
-                e.valorMaximo !== null &&
-                notaNum >= Number(e.valorMinimo) &&
-                notaNum <= Number(e.valorMaximo),
-            );
-            lvlNombre = eq?.nombre?.toUpperCase() ?? (item.nivel_logro?.nombre?.toUpperCase() ?? null);
-          } else if (item.nivel_logro?.nombre) {
-            lvlNombre = item.nivel_logro.nombre.toUpperCase();
-          }
-
-          if (lvlNombre && lvlNombre in frecuenciasNiveles) {
-            frecuenciasNiveles[lvlNombre]++;
+        for (const ap of aportes) {
+          if (ap.nivelLogro && ap.nivelLogro in frecuenciasNiveles) {
+            frecuenciasNiveles[ap.nivelLogro]++;
             totalEvidenciasConNivel++;
           }
         }
@@ -1036,9 +1149,17 @@ export class ConsolidacionNotasService {
             titulo: hoja.titulo,
             motivo: cobertura.motivo,
           })),
+          aportes,
         });
       }
     }
+
+    const cursosArea = asignacionesArea.map((a) => ({
+      id: a.id,
+      nombre: a.docente_componente?.componente_curricular?.nombre ?? 'Curso',
+      codigo: a.docente_componente?.componente_curricular?.codigo ?? '',
+    }));
+
     return {
       asignacionCursoId: contexto.asignacionCursoId,
       periodoAcademicoId: contexto.periodoAcademicoId,
@@ -1060,6 +1181,7 @@ export class ConsolidacionNotasService {
             : []),
       ],
       origen: 'CALCULADO',
+      cursosArea,
     };
   }
 

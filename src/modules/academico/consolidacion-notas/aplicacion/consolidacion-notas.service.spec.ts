@@ -52,6 +52,14 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
         },
       }),
       findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: 'asig',
+          docente_componente: {
+            componente_curricular: { id: 'comp', nombre: 'Biología', codigo: 'BIO' },
+          },
+        },
+      ]),
     },
     periodo_academico: {
       findUnique: vi.fn().mockResolvedValue({
