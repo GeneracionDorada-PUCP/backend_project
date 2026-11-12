@@ -620,7 +620,7 @@ describe('ConsolidacionNotasService', () => {
       base.nota_competencia_periodo.findMany.mockResolvedValue([]);
 
       const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
-      expect(respuesta.resultados[0].estado).toBe('PENDIENTE');
+      expect(respuesta.resultados[0].estado).toBe('CALIFICADO');
       expect(respuesta.resultados[0].faltantes).toContain('EMPATE_SIN_RESOLVER');
       expect(respuesta.completo).toBe(false);
 

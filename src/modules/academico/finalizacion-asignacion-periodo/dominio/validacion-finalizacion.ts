@@ -126,8 +126,8 @@ function motivosDelResultado(
         estudiante: resultado.estudiante,
         competencia: resultado.competencia,
         mensaje:
-          `${resultado.estudiante} no tiene resultado oficial o tiene un empate bimodal sin resolver en "${resultado.competencia}". ` +
-          'Debe resolver el empate y validar la competencia en la fase colegiada antes de finalizar el curso.',
+          `${resultado.estudiante} no tiene resultado oficial en "${resultado.competencia}". ` +
+          'Revisa sus notas en Evaluaciones y notas.',
       },
     ];
   }

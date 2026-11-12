@@ -1103,8 +1103,8 @@ export class ConsolidacionNotasService {
               valorOrdinal: notaExistente.nivel_logro.valor_ordinal,
             };
           } else {
-            estadoFinal = 'PENDIENTE';
-            nivelOficial = null;
+            estadoFinal = hojasPendientes.length === 0 ? 'CALIFICADO' : 'PENDIENTE';
+            nivelOficial = nivelSugerido;
             faltantes.push('EMPATE_SIN_RESOLVER');
           }
         } else if (notaExistente?.nivel_logro && estado === 'PENDIENTE') {
