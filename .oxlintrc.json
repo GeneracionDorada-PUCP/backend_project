@@ -24,6 +24,12 @@
       "rules": {
         "no-console": "off"
       }
+    },
+    {
+      "files": ["**/*.spec.ts", "**/__tests__/**", "test/**"],
+      "rules": {
+        "max-lines-per-function": "off"
+      }
     }
   ],
   "env": {
