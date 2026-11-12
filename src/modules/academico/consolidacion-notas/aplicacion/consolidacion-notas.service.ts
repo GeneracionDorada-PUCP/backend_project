@@ -931,7 +931,49 @@ export class ConsolidacionNotasService {
           fechaValidacion = audit.fecha_hora;
         }
 
-        const nivelOficial = notaExistente?.nivel_logro
+        // Identificar los niveles de logro alcanzados en cada evidencia calificada para detectar empates
+        const frecuenciasNiveles: Record<string, number> = { AD: 0, A: 0, B: 0, C: 0 };
+        let totalEvidenciasConNivel = 0;
+
+        for (const item of calificadas) {
+          let lvlNombre: string | null = null;
+          if (
+            contexto.tipoRegistro === tipo_registro.CUANTITATIVO &&
+            item.nota_original !== null &&
+            item.nota_original !== undefined
+          ) {
+            const notaNum = Number(item.nota_original);
+            const eq = contexto.equivalencias.find(
+              (e) =>
+                e.valorMinimo !== null &&
+                e.valorMaximo !== null &&
+                notaNum >= Number(e.valorMinimo) &&
+                notaNum <= Number(e.valorMaximo),
+            );
+            lvlNombre = eq?.nombre?.toUpperCase() ?? (item.nivel_logro?.nombre?.toUpperCase() ?? null);
+          } else if (item.nivel_logro?.nombre) {
+            lvlNombre = item.nivel_logro.nombre.toUpperCase();
+          }
+
+          if (lvlNombre && lvlNombre in frecuenciasNiveles) {
+            frecuenciasNiveles[lvlNombre]++;
+            totalEvidenciasConNivel++;
+          }
+        }
+
+        const maxFreq = Math.max(
+          frecuenciasNiveles.AD,
+          frecuenciasNiveles.A,
+          frecuenciasNiveles.B,
+          frecuenciasNiveles.C,
+        );
+        const empatados = ['AD', 'A', 'B', 'C'].filter(
+          (k) => frecuenciasNiveles[k] === maxFreq && maxFreq > 0,
+        );
+        const esEmpateBimodal = totalEvidenciasConNivel > 1 && empatados.length > 1;
+
+        let estadoFinal: EstadoConsolidacion = estado;
+        let nivelOficial = notaExistente?.nivel_logro
           ? {
               id: notaExistente.nivel_logro_id!,
               nombre: notaExistente.nivel_logro.nombre,
@@ -939,17 +981,29 @@ export class ConsolidacionNotasService {
             }
           : nivelSugerido;
 
+        if (esEmpateBimodal) {
+          if (notaExistente?.nivel_logro) {
+            estadoFinal = 'CALIFICADO';
+            nivelOficial = {
+              id: notaExistente.nivel_logro_id!,
+              nombre: notaExistente.nivel_logro.nombre,
+              valorOrdinal: notaExistente.nivel_logro.valor_ordinal,
+            };
+          } else {
+            estadoFinal = 'PENDIENTE';
+            nivelOficial = null;
+            faltantes.push('EMPATE_SIN_RESOLVER');
+          }
+        } else if (notaExistente?.nivel_logro && estado === 'PENDIENTE') {
+          estadoFinal = 'CALIFICADO';
+        }
+
         const esValidacionManual =
           Boolean(audit) ||
           (notaExistente?.nivel_logro !== null &&
             notaExistente?.nivel_logro !== undefined &&
             nivelSugerido !== null &&
             nivelSugerido.id !== notaExistente?.nivel_logro_id);
-
-        const estadoFinal: EstadoConsolidacion =
-          notaExistente?.nivel_logro && estado === 'PENDIENTE'
-            ? 'CALIFICADO'
-            : estado;
 
         resultados.push({
           matriculaId: matricula.id,
@@ -962,15 +1016,19 @@ export class ConsolidacionNotasService {
           evidenciasPendientes: hojasPendientes.length,
           exoneraciones: entregables.length - aplicables.length,
           promedioExacto:
-            calculo?.promedioExacto.toString() ?? cualitativo?.promedioExacto.toString() ?? null,
-          promedioMostrado: calculo?.promedioMostrado ?? null,
+            estadoFinal === 'CALIFICADO'
+              ? (calculo?.promedioExacto.toString() ?? cualitativo?.promedioExacto.toString() ?? null)
+              : null,
+          promedioMostrado: estadoFinal === 'CALIFICADO' ? (calculo?.promedioMostrado ?? null) : null,
           nivelLogro: nivelOficial,
-          nivelLogroSugerido: nivelSugerido,
+          nivelLogroSugerido: esEmpateBimodal ? null : nivelSugerido,
           esValidacionManual,
           observacion: observacionPersistida,
           docenteValidador,
           fechaValidacion,
-          completo: estadoFinal === 'CALIFICADO' || estadoFinal === 'EXONERADO_SIN_NOTA',
+          completo:
+            (estadoFinal === 'CALIFICADO' || estadoFinal === 'EXONERADO_SIN_NOTA') &&
+            !faltantes.length,
           faltantes,
           hojasPendientes,
           hojasNoVerificables: noVerificables.map(({ hoja, cobertura }) => ({

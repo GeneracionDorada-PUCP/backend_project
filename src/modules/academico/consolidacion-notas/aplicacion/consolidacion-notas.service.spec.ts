@@ -565,5 +565,73 @@ describe('ConsolidacionNotasService', () => {
         }),
       );
     });
+
+    it('bloquea como PENDIENTE cuando hay empate bimodal sin resolver en evidencias y se desbloquea al validar', async () => {
+      const { servicio, base } = crearServicio();
+      base.entregable.findMany.mockResolvedValue([
+        {
+          id: 'hoja-1',
+          titulo: 'Hoja 1',
+          estado: 'HABILITADO',
+          entregable_padre_id: null,
+          competencia_id: 'competencia',
+          competencia: { id: 'competencia', nombre: 'Competencia' },
+          other_entregable: [],
+          evidencia: [
+            {
+              id: 'ev-1',
+              matricula_id: MATRICULA,
+              estado: estado_evidencia.CALIFICADA,
+              nota_original: 16,
+              nivel_logro_id: 'nivel-a',
+              nivel_logro: { nombre: 'A', valor_ordinal: 3 },
+            },
+          ],
+        },
+        {
+          id: 'hoja-2',
+          titulo: 'Hoja 2',
+          estado: 'HABILITADO',
+          entregable_padre_id: null,
+          competencia_id: 'competencia',
+          competencia: { id: 'competencia', nombre: 'Competencia' },
+          other_entregable: [],
+          evidencia: [
+            {
+              id: 'ev-2',
+              matricula_id: MATRICULA,
+              estado: estado_evidencia.CALIFICADA,
+              nota_original: 8,
+              nivel_logro_id: 'nivel-c',
+              nivel_logro: { nombre: 'C', valor_ordinal: 1 },
+            },
+          ],
+        },
+      ]);
+
+      base.nota_competencia_periodo.findMany.mockResolvedValue([]);
+
+      const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+      expect(respuesta.resultados[0].estado).toBe('PENDIENTE');
+      expect(respuesta.resultados[0].faltantes).toContain('EMPATE_SIN_RESOLVER');
+      expect(respuesta.completo).toBe(false);
+
+      base.nota_competencia_periodo.findMany.mockResolvedValue([
+        {
+          id: 'nota-1',
+          matricula_id: MATRICULA,
+          competencia_id: 'competencia',
+          periodo_academico_id: PERIODO,
+          nivel_logro_id: 'nivel-a',
+          nivel_logro: { id: 'nivel-a', nombre: 'A', valor_ordinal: 3 },
+          estado: 'CALIFICADO',
+        },
+      ]);
+
+      const respuestaResuelta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+      expect(respuestaResuelta.resultados[0].estado).toBe('CALIFICADO');
+      expect(respuestaResuelta.resultados[0].nivelLogro?.nombre).toBe('A');
+      expect(respuestaResuelta.completo).toBe(true);
+    });
   });
 });
