@@ -46,10 +46,82 @@ function alcanzablesDesde(
   return vistos;
 }
 
-function sumar(contadores: Map<string, Map<string, number>>, esquema: string, etiqueta: string) {
+type Contadores = Map<string, Map<string, number>>;
+
+function sumar(contadores: Contadores, esquema: string, etiqueta: string): void {
   const porEtiqueta = contadores.get(esquema) ?? new Map<string, number>();
   porEtiqueta.set(etiqueta, (porEtiqueta.get(etiqueta) ?? 0) + 1);
   contadores.set(esquema, porEtiqueta);
+}
+
+function veces(contadores: Contadores, esquema: string, etiqueta: string): number {
+  return contadores.get(esquema)?.get(etiqueta) ?? 0;
+}
+
+/** Cuántas veces usa cada etiqueta cada esquema, y cuántos esquemas alcanza cada etiqueta. */
+interface UsoDeEsquemas {
+  directos: Contadores;
+  transitivos: Contadores;
+  alcanceDeLaEtiqueta: Map<string, Set<string>>;
+}
+
+/** Recorre las operaciones del documento y cuenta qué esquemas usa cada etiqueta. */
+function contarUsoPorEtiqueta(
+  documento: OpenAPIObject,
+  esquemas: Record<string, unknown>,
+): UsoDeEsquemas {
+  const uso: UsoDeEsquemas = {
+    directos: new Map(),
+    transitivos: new Map(),
+    alcanceDeLaEtiqueta: new Map(),
+  };
+
+  for (const camino of Object.values(documento.paths ?? {})) {
+    for (const metodo of METODOS_HTTP) {
+      const operacion = (camino as Record<string, Operacion | undefined>)[metodo];
+      if (operacion) {
+        contarOperacion(operacion, esquemas, uso);
+      }
+    }
+  }
+  return uso;
+}
+
+/** Suma al uso los esquemas que una operación referencia, de forma directa y por alcance. */
+function contarOperacion(
+  operacion: Operacion,
+  esquemas: Record<string, unknown>,
+  uso: UsoDeEsquemas,
+): void {
+  const etiqueta = operacion.tags?.[0] ?? GRUPO_SIN_USO;
+  const alcance = uso.alcanceDeLaEtiqueta.get(etiqueta) ?? new Set<string>();
+  uso.alcanceDeLaEtiqueta.set(etiqueta, alcance);
+
+  const usados = referenciasDe({
+    parameters: operacion.parameters,
+    requestBody: operacion.requestBody,
+    responses: operacion.responses,
+  });
+  for (const esquema of usados) {
+    sumar(uso.directos, esquema, etiqueta);
+    for (const alcanzado of alcanzablesDesde(esquema, esquemas)) {
+      sumar(uso.transitivos, alcanzado, etiqueta);
+      alcance.add(alcanzado);
+    }
+  }
+}
+
+/** Etiqueta bajo la que se muestra un esquema, según el criterio de `agruparEsquemasPorEtiqueta`. */
+function etiquetaPrincipal(esquema: string, uso: UsoDeEsquemas): string {
+  const candidatas = [...(uso.transitivos.get(esquema)?.keys() ?? [])];
+  const principal = candidatas.sort(
+    (a, b) =>
+      veces(uso.directos, esquema, b) - veces(uso.directos, esquema, a) ||
+      veces(uso.transitivos, esquema, b) - veces(uso.transitivos, esquema, a) ||
+      (uso.alcanceDeLaEtiqueta.get(a)?.size ?? 0) - (uso.alcanceDeLaEtiqueta.get(b)?.size ?? 0) ||
+      a.localeCompare(b, 'es'),
+  )[0];
+  return principal ?? GRUPO_SIN_USO;
 }
 
 /**
@@ -60,49 +132,11 @@ function sumar(contadores: Map<string, Map<string, number>>, esquema: string, et
  */
 export function agruparEsquemasPorEtiqueta(documento: OpenAPIObject): GrupoEsquemas[] {
   const esquemas = (documento.components?.schemas ?? {}) as Record<string, unknown>;
-  const directos = new Map<string, Map<string, number>>();
-  const transitivos = new Map<string, Map<string, number>>();
-  const alcanceDeLaEtiqueta = new Map<string, Set<string>>();
-
-  for (const camino of Object.values(documento.paths ?? {})) {
-    for (const metodo of METODOS_HTTP) {
-      const operacion = (camino as Record<string, Operacion | undefined>)[metodo];
-      if (!operacion) {
-        continue;
-      }
-      const etiqueta = operacion.tags?.[0] ?? GRUPO_SIN_USO;
-      const alcance = alcanceDeLaEtiqueta.get(etiqueta) ?? new Set<string>();
-      alcanceDeLaEtiqueta.set(etiqueta, alcance);
-
-      const usados = referenciasDe({
-        parameters: operacion.parameters,
-        requestBody: operacion.requestBody,
-        responses: operacion.responses,
-      });
-      for (const esquema of usados) {
-        sumar(directos, esquema, etiqueta);
-        for (const alcanzado of alcanzablesDesde(esquema, esquemas)) {
-          sumar(transitivos, alcanzado, etiqueta);
-          alcance.add(alcanzado);
-        }
-      }
-    }
-  }
-
-  const veces = (contadores: Map<string, Map<string, number>>, esquema: string, etiqueta: string) =>
-    contadores.get(esquema)?.get(etiqueta) ?? 0;
+  const uso = contarUsoPorEtiqueta(documento, esquemas);
 
   const grupos = new Map<string, string[]>();
   for (const esquema of Object.keys(esquemas)) {
-    const candidatas = [...(transitivos.get(esquema)?.keys() ?? [])];
-    const principal =
-      candidatas.sort(
-        (a, b) =>
-          veces(directos, esquema, b) - veces(directos, esquema, a) ||
-          veces(transitivos, esquema, b) - veces(transitivos, esquema, a) ||
-          (alcanceDeLaEtiqueta.get(a)?.size ?? 0) - (alcanceDeLaEtiqueta.get(b)?.size ?? 0) ||
-          a.localeCompare(b, 'es'),
-      )[0] ?? GRUPO_SIN_USO;
+    const principal = etiquetaPrincipal(esquema, uso);
     grupos.set(principal, [...(grupos.get(principal) ?? []), esquema]);
   }
 

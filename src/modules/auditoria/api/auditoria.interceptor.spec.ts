@@ -109,7 +109,11 @@ describe('AuditoriaInterceptor', () => {
       await lastValueFrom(
         crearInterceptor(metadatos).intercept(crearContexto(solicitud), manejador(of(respuesta))),
       );
-      return (registrar.mock.calls[0]?.[0] as { entidadId: string | null }).entidadId;
+      const [llamada] = registrar.mock.calls;
+      if (!llamada) {
+        throw new Error('No se registró ninguna auditoría');
+      }
+      return (llamada[0] as { entidadId: string | null }).entidadId;
     }
 
     it('toma un parámetro de la ruta con otro nombre que id, si es un UUID', async () => {
