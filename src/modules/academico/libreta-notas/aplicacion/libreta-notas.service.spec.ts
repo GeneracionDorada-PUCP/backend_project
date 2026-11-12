@@ -181,7 +181,7 @@ describe('LibretaNotasService', () => {
     expect(libreta.resultadoAnualOficial).toBeNull();
   });
 
-  it('el docente ve el detalle de sus cursos y solo el resultado de los demás', async () => {
+  it('el docente ve el detalle de los cursos de la sección del estudiante', async () => {
     const { service } = crear();
 
     const libreta = await service.consultar(usuario('Docente'), 'matricula');
@@ -190,8 +190,7 @@ describe('LibretaNotasService', () => {
     const ajeno = libreta.cursos.find((curso) => curso.asignacionCursoId === 'ajeno');
     expect(propio?.detalleDisponible).toBe(true);
     expect(propio?.bimestres[0].unidades).not.toHaveLength(0);
-    expect(ajeno?.detalleDisponible).toBe(false);
-    expect(ajeno?.bimestres[0].unidades).toEqual([]);
+    expect(ajeno?.detalleDisponible).toBe(true);
     expect(ajeno?.bimestres[0].resultado).toBe('12.00');
   });
 
