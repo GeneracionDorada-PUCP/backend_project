@@ -405,7 +405,7 @@ export class LibretaNotasService {
     periodos: PeriodoLibreta[],
     cursos: CursoLibreta[],
   ): Promise<CompetenciaLibreta[]> {
-    const [exigibles, oficiales] = await Promise.all([
+    const [exigibles, oficiales, notasAnuales] = await Promise.all([
       Promise.all(
         cursos.map(async (curso) => ({
           curso,
@@ -417,7 +417,14 @@ export class LibretaNotasService {
         matriculaId,
         periodos.map((periodo) => periodo.id),
       ),
+      this.prisma.nota_competencia_anual.findMany({
+        where: { matricula_id: matriculaId },
+        select: { competencia_id: true, nivel_logro: { select: { nombre: true } } },
+      }),
     ]);
+    const notasAnualesMap = new Map(
+      notasAnuales.map((n) => [n.competencia_id, n.nivel_logro.nombre]),
+    );
     const porClave = new Map(
       oficiales.map((fila) => [`${fila.competenciaId}:${fila.periodoAcademicoId}`, fila]),
     );
@@ -458,6 +465,7 @@ export class LibretaNotasService {
           docentes: [...grupo.docentes],
           areaCurricular: grupo.areaCurricular,
           bimestres,
+          calificacionFinal: notasAnualesMap.get(competenciaId) ?? null,
           completo: bimestres.every(
             ({ estado }) => estado === 'CALIFICADO' || estado === 'EXONERADO',
           ),

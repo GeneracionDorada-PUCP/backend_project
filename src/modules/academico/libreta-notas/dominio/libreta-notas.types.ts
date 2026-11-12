@@ -76,6 +76,7 @@ export interface CompetenciaLibreta {
   docentes: string[];
   areaCurricular?: string | null;
   bimestres: CeldaCompetenciaLibreta[];
+  calificacionFinal?: string | null;
   /** Todos los bimestres tienen un resultado oficial o una exoneración válida. */
   completo: boolean;
 }

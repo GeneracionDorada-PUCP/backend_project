@@ -121,6 +121,7 @@ function crear(encontrada: unknown = matricula) {
         ]),
     },
     exoneracion: { count: vi.fn().mockResolvedValue(0) },
+    nota_competencia_anual: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const consolidacion = {
     listarOficialesDeMatricula: vi.fn().mockResolvedValue([
