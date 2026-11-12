@@ -22,6 +22,14 @@ type RegistroJornada = Prisma.configuracion_horarioGetPayload<{
   include: typeof INCLUDE_JORNADA;
 }>;
 
+const INCLUDE_FRANJAS = {
+  franja_horaria: { orderBy: { orden: 'asc' } },
+} satisfies Prisma.configuracion_horarioInclude;
+
+type ConfiguracionConFranjas = Prisma.configuracion_horarioGetPayload<{
+  include: typeof INCLUDE_FRANJAS;
+}>;
+
 interface FranjaExistente {
   id: string;
   orden: number;
@@ -59,41 +67,75 @@ export class RepositorioConfiguracionHorarioPrisma extends RepositorioConfigurac
     verificarEditable: (anio: AnioConfigurable) => void,
   ): Promise<JornadaGuardada> {
     return this.prisma.$transaction(async (tx) => {
-      const anio = await tx.anio_escolar.findUnique({ where: { id: anioEscolarId } });
-      if (!anio) {
-        throw ErrorConfiguracion.anioNoEncontrado();
-      }
-      verificarEditable({ estado: anio.activo, fechaInicio: this.aFecha(anio.fecha_inicio) });
-
-      const existente = await tx.configuracion_horario.findUnique({
-        where: { anio_escolar_id: anioEscolarId },
-        include: { franja_horaria: { orderBy: { orden: 'asc' } } },
-      });
-      const horariosArmados = await tx.horario.count({
-        where: { seccion_grado_anio: { anio_escolar_id: anioEscolarId } },
-      });
-
-      const franjasVigentes = await this.quitarFranjasSobrantes(
-        tx,
-        existente?.franja_horaria ?? [],
-        parametros.cantidadHoras,
-        horariosArmados,
-      );
-      const configuracionId = await this.guardarParametros(
+      const { configuracionId, horariosArmados } = await this.aplicarJornada(
         tx,
         anioEscolarId,
-        existente?.id,
         parametros,
+        franjas,
+        verificarEditable,
       );
-      await this.reemplazarRecesos(tx, configuracionId, parametros);
-      await this.sincronizarFranjas(tx, configuracionId, franjasVigentes, franjas);
-
       const guardada = await tx.configuracion_horario.findUniqueOrThrow({
         where: { id: configuracionId },
         include: INCLUDE_JORNADA,
       });
       return this.aJornada(guardada, horariosArmados);
     });
+  }
+
+  /** Escribe los parámetros, los recesos y las franjas del año; devuelve la configuración resultante. */
+  private async aplicarJornada(
+    tx: Prisma.TransactionClient,
+    anioEscolarId: string,
+    parametros: ParametrosHorario,
+    franjas: readonly FranjaGenerada[],
+    verificarEditable: (anio: AnioConfigurable) => void,
+  ): Promise<{ configuracionId: string; horariosArmados: number }> {
+    await this.exigirAnioEditable(tx, anioEscolarId, verificarEditable);
+    const { existente, horariosArmados } = await this.leerJornadaActual(tx, anioEscolarId);
+
+    const franjasVigentes = await this.quitarFranjasSobrantes(
+      tx,
+      existente?.franja_horaria ?? [],
+      parametros.cantidadHoras,
+      horariosArmados,
+    );
+    const configuracionId = await this.guardarParametros(
+      tx,
+      anioEscolarId,
+      existente?.id,
+      parametros,
+    );
+    await this.reemplazarRecesos(tx, configuracionId, parametros);
+    await this.sincronizarFranjas(tx, configuracionId, franjasVigentes, franjas);
+    return { configuracionId, horariosArmados };
+  }
+
+  /** El año debe existir y estar en un estado en el que todavía se pueda cambiar su jornada. */
+  private async exigirAnioEditable(
+    tx: Prisma.TransactionClient,
+    anioEscolarId: string,
+    verificarEditable: (anio: AnioConfigurable) => void,
+  ): Promise<void> {
+    const anio = await tx.anio_escolar.findUnique({ where: { id: anioEscolarId } });
+    if (!anio) {
+      throw ErrorConfiguracion.anioNoEncontrado();
+    }
+    verificarEditable({ estado: anio.activo, fechaInicio: this.aFecha(anio.fecha_inicio) });
+  }
+
+  /** La configuración que ya existe del año (si hay) y cuántos horarios están armados con ella. */
+  private async leerJornadaActual(
+    tx: Prisma.TransactionClient,
+    anioEscolarId: string,
+  ): Promise<{ existente: ConfiguracionConFranjas | null; horariosArmados: number }> {
+    const existente = await tx.configuracion_horario.findUnique({
+      where: { anio_escolar_id: anioEscolarId },
+      include: INCLUDE_FRANJAS,
+    });
+    const horariosArmados = await tx.horario.count({
+      where: { seccion_grado_anio: { anio_escolar_id: anioEscolarId } },
+    });
+    return { existente, horariosArmados };
   }
 
   /**

@@ -10,6 +10,57 @@ function sumar(resumenes: readonly ResumenAlumno[], campo: keyof ResumenAlumno):
   return resumenes.reduce((total, resumen) => total + Number(resumen[campo]), 0);
 }
 
+/** Registros hasta la fecha de corte, agrupados por matrícula. */
+function agruparPorMatricula(
+  registros: readonly RegistroDetallado[],
+  corte: string,
+): Map<string, RegistroDetallado[]> {
+  const porMatricula = new Map<string, RegistroDetallado[]>();
+  for (const registro of registros) {
+    if (registro.fecha > corte) {
+      continue;
+    }
+    porMatricula.set(registro.matriculaId, [
+      ...(porMatricula.get(registro.matriculaId) ?? []),
+      registro,
+    ]);
+  }
+  return porMatricula;
+}
+
+/** Cantidad de registros con ese estado; con `soloJustificadas`, solo los que tienen motivo. */
+function contar(
+  registros: readonly RegistroDetallado[],
+  estado: RegistroDetallado['estado'],
+  soloJustificadas = false,
+): number {
+  return registros.filter(
+    (r) => r.estado === estado && (!soloJustificadas || r.motivoJustificacion !== null),
+  ).length;
+}
+
+/** Totales de un alumno con sus propios registros. */
+function resumenDe(alumno: AlumnoConfirmado, propios: readonly RegistroDetallado[]): ResumenAlumno {
+  const presentes = contar(propios, 'PRESENTE');
+  const tardanzas = contar(propios, 'TARDANZA');
+  const inasistencias = contar(propios, 'AUSENTE');
+  const tardanzasJustificadas = contar(propios, 'TARDANZA', true);
+  const inasistenciasJustificadas = contar(propios, 'AUSENTE', true);
+
+  return {
+    ...alumno,
+    presentes,
+    tardanzas,
+    inasistencias,
+    diasConRegistro: propios.length,
+    porcentajeAsistencia: porcentaje(presentes + tardanzas, propios.length),
+    incidencias: tardanzas + inasistencias,
+    justificadas: tardanzasJustificadas + inasistenciasJustificadas,
+    inasistenciasJustificadas,
+    tardanzasJustificadas,
+  };
+}
+
 /**
  * Calcula los totales de cada alumno con los registros hasta la fecha de corte. La tardanza cuenta como
  * asistencia; un día sin registro de un alumno no cuenta ni a favor ni en contra. Una incidencia es una
@@ -22,43 +73,8 @@ export function calcularResumenAlumnos(
   registros: readonly RegistroDetallado[],
   corte: string,
 ): ResumenAlumno[] {
-  const porMatricula = new Map<string, RegistroDetallado[]>();
-  for (const registro of registros) {
-    if (registro.fecha > corte) {
-      continue;
-    }
-    porMatricula.set(registro.matriculaId, [
-      ...(porMatricula.get(registro.matriculaId) ?? []),
-      registro,
-    ]);
-  }
-
-  return alumnos.map((alumno) => {
-    const propios = porMatricula.get(alumno.matriculaId) ?? [];
-    const contar = (estado: RegistroDetallado['estado'], soloJustificadas = false) =>
-      propios.filter(
-        (r) => r.estado === estado && (!soloJustificadas || r.motivoJustificacion !== null),
-      ).length;
-
-    const presentes = contar('PRESENTE');
-    const tardanzas = contar('TARDANZA');
-    const inasistencias = contar('AUSENTE');
-    const tardanzasJustificadas = contar('TARDANZA', true);
-    const inasistenciasJustificadas = contar('AUSENTE', true);
-
-    return {
-      ...alumno,
-      presentes,
-      tardanzas,
-      inasistencias,
-      diasConRegistro: propios.length,
-      porcentajeAsistencia: porcentaje(presentes + tardanzas, propios.length),
-      incidencias: tardanzas + inasistencias,
-      justificadas: tardanzasJustificadas + inasistenciasJustificadas,
-      inasistenciasJustificadas,
-      tardanzasJustificadas,
-    };
-  });
+  const porMatricula = agruparPorMatricula(registros, corte);
+  return alumnos.map((alumno) => resumenDe(alumno, porMatricula.get(alumno.matriculaId) ?? []));
 }
 
 /** Suma los totales de los alumnos para las tarjetas del reporte. */

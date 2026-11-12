@@ -7,6 +7,8 @@ import type {
 
 type CeldaDeExcel = { value: string | number; fontWeight?: 'bold' } | null;
 
+type HojaDeExcel = { sheet: string; data: CeldaDeExcel[][]; columns: { width: number }[] };
+
 /**
  * El encabezado va en negrita. Una celda de texto se escribe siempre como texto, así que una observación
  * que empiece con `=`, `+`, `-` o `@` nunca se interpreta como fórmula.
@@ -18,7 +20,7 @@ function aCelda(valor: CeldaDeLibro, negrita: boolean): CeldaDeExcel {
   return negrita ? { value: valor, fontWeight: 'bold' } : { value: valor };
 }
 
-function aHoja(hoja: HojaDeLibro) {
+function aHoja(hoja: HojaDeLibro): HojaDeExcel {
   return {
     sheet: hoja.nombre,
     data: hoja.filas.map((fila, i) =>

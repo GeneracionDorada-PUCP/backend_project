@@ -13,6 +13,40 @@ export interface ActualizacionRegistro {
   observacion?: string | null;
 }
 
+/** Registro nuevo para una matrícula que aún no lo tiene; el estado es obligatorio al crearlo. */
+function registroNuevo(
+  cambio: CambioEntrada,
+  observacion: string | null | undefined,
+): RegistroEntrada {
+  if (!cambio.estado) {
+    throw ErrorAsistencia.estadoObligatorio();
+  }
+  return {
+    matriculaId: cambio.matriculaId,
+    estado: cambio.estado,
+    observacion: observacion ?? null,
+  };
+}
+
+/** Campos que cambian respecto de lo guardado; `null` si el cambio no modifica nada. */
+function actualizacionDe(
+  cambio: CambioEntrada,
+  guardado: DatosRegistro,
+  observacion: string | null | undefined,
+): ActualizacionRegistro | null {
+  const cambiaEstado =
+    cambio.estado !== null && cambio.estado !== undefined && cambio.estado !== guardado.estado;
+  const cambiaObservacion = observacion !== undefined && observacion !== guardado.observacion;
+  if (!cambiaEstado && !cambiaObservacion) {
+    return null;
+  }
+  return {
+    matriculaId: cambio.matriculaId,
+    ...(cambiaEstado && { estado: cambio.estado }),
+    ...(cambiaObservacion && { observacion }),
+  };
+}
+
 /**
  * Decide qué escribir al corregir la asistencia del día: crea el registro de las matrículas que aún
  * no lo tienen (por ejemplo, un alumno confirmado después de guardar) y actualiza solo los campos que
@@ -33,33 +67,22 @@ export function planificarCorreccion(
   const actualizar: ActualizacionRegistro[] = [];
 
   for (const cambio of cambios) {
-    const { matriculaId } = cambio;
-    if (!confirmadas.has(matriculaId)) {
+    if (!confirmadas.has(cambio.matriculaId)) {
       throw ErrorAsistencia.matriculaAjena();
     }
 
     const observacion =
       cambio.observacion === undefined ? undefined : normalizarObservacion(cambio.observacion);
-    const guardado = existentes.get(matriculaId);
+    const guardado = existentes.get(cambio.matriculaId);
 
     if (!guardado) {
-      if (!cambio.estado) {
-        throw ErrorAsistencia.estadoObligatorio();
-      }
-      crear.push({ matriculaId, estado: cambio.estado, observacion: observacion ?? null });
+      crear.push(registroNuevo(cambio, observacion));
       continue;
     }
 
-    const cambiaEstado =
-      cambio.estado !== null && cambio.estado !== undefined && cambio.estado !== guardado.estado;
-    const cambiaObservacion = observacion !== undefined && observacion !== guardado.observacion;
-
-    if (cambiaEstado || cambiaObservacion) {
-      actualizar.push({
-        matriculaId,
-        ...(cambiaEstado && { estado: cambio.estado }),
-        ...(cambiaObservacion && { observacion }),
-      });
+    const actualizacion = actualizacionDe(cambio, guardado, observacion);
+    if (actualizacion) {
+      actualizar.push(actualizacion);
     }
   }
 

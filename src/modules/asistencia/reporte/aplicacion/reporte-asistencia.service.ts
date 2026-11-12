@@ -109,48 +109,40 @@ export class ReporteAsistenciaService {
    * periodo por su cuenta: uno ajeno al año no devuelve filas). Sin `periodoId` hay que conocer los
    * periodos antes de saber cuál leer.
    */
-  private async leer(
+  private leer(
     seccion: SeccionDelTutor,
     hoy: string,
     periodoId?: string,
-  ): Promise<{
-    periodos: PeriodoAcademico[];
-    periodo: PeriodoAcademico | null;
-    asistencia: AsistenciaDelPeriodo;
-  }> {
-    if (periodoId === undefined) {
-      const periodos = await this.repositorio.listarPeriodosDeLaSeccion(seccion.id);
-      const periodo = elegirPeriodoPorDefecto(periodos, hoy);
-      const asistencia = periodo
-        ? await this.repositorio.leerAsistenciaDelPeriodo(seccion.id, periodo.id)
-        : SIN_ASISTENCIA;
-      return { periodos, periodo, asistencia };
-    }
+  ): Promise<LecturaDelReporte> {
+    return periodoId === undefined
+      ? this.leerPeriodoPorDefecto(seccion, hoy)
+      : this.leerPeriodoPedido(seccion, hoy, periodoId);
+  }
 
+  private async leerPeriodoPorDefecto(
+    seccion: SeccionDelTutor,
+    hoy: string,
+  ): Promise<LecturaDelReporte> {
+    const periodos = await this.repositorio.listarPeriodosDeLaSeccion(seccion.id);
+    const periodo = elegirPeriodoPorDefecto(periodos, hoy);
+    const asistencia = periodo
+      ? await this.repositorio.leerAsistenciaDelPeriodo(seccion.id, periodo.id)
+      : SIN_ASISTENCIA;
+    return { periodos, periodo, asistencia };
+  }
+
+  private async leerPeriodoPedido(
+    seccion: SeccionDelTutor,
+    hoy: string,
+    periodoId: string,
+  ): Promise<LecturaDelReporte> {
     const [periodos, asistencia] = await Promise.all([
       this.repositorio.listarPeriodosDeLaSeccion(seccion.id),
       periodoId === ID_PERIODO_ANIO
         ? this.repositorio.leerAsistenciaDelAnio(seccion.id)
         : this.repositorio.leerAsistenciaDelPeriodo(seccion.id, periodoId),
     ]);
-
-    if (periodoId === ID_PERIODO_ANIO) {
-      const anio = periodoDelAnio(periodos);
-      if (!anio || !esPeriodoSeleccionable(anio, hoy)) {
-        throw ErrorAsistencia.sinPeriodosIniciados();
-      }
-      return { periodos, periodo: anio, asistencia };
-    }
-
-    // La base de datos devuelve el id en minúsculas, pero admite el UUID en mayúsculas al leer.
-    const periodo = periodos.find((p) => p.id === periodoId.toLowerCase());
-    if (!periodo) {
-      throw ErrorAsistencia.periodoInvalido();
-    }
-    if (!esPeriodoSeleccionable(periodo, hoy)) {
-      throw ErrorAsistencia.periodoSinIniciar();
-    }
-    return { periodos, periodo, asistencia };
+    return { periodos, periodo: periodoPedido(periodos, periodoId, hoy), asistencia };
   }
 
   private async exigirSeccion(cuentaId: string): Promise<SeccionDelTutor> {
@@ -160,4 +152,36 @@ export class ReporteAsistenciaService {
     }
     return seccion;
   }
+}
+
+/** Lo que se lee de la base para armar el reporte. */
+interface LecturaDelReporte {
+  periodos: PeriodoAcademico[];
+  periodo: PeriodoAcademico | null;
+  asistencia: AsistenciaDelPeriodo;
+}
+
+/** Periodo que pidió el tutor; falla si no existe, si es de otro año o si todavía no empezó. */
+function periodoPedido(
+  periodos: readonly PeriodoAcademico[],
+  periodoId: string,
+  hoy: string,
+): PeriodoAcademico {
+  if (periodoId === ID_PERIODO_ANIO) {
+    const anio = periodoDelAnio(periodos);
+    if (!anio || !esPeriodoSeleccionable(anio, hoy)) {
+      throw ErrorAsistencia.sinPeriodosIniciados();
+    }
+    return anio;
+  }
+
+  // La base de datos devuelve el id en minúsculas, pero admite el UUID en mayúsculas al leer.
+  const periodo = periodos.find((p) => p.id === periodoId.toLowerCase());
+  if (!periodo) {
+    throw ErrorAsistencia.periodoInvalido();
+  }
+  if (!esPeriodoSeleccionable(periodo, hoy)) {
+    throw ErrorAsistencia.periodoSinIniciar();
+  }
+  return periodo;
 }

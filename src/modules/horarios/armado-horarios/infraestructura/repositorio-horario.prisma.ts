@@ -99,16 +99,24 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
         cambios,
       );
       await this.aplicarCambios(tx, horarioId, cambios);
+      await this.actualizarCabecera(tx, horarioId, horario);
+    });
+  }
 
-      await tx.horario.update({
-        where: { id: horarioId },
-        data: {
-          estado: estado_horario[horario.estado],
-          aprobado_por_id: horario.aprobadoPorId,
-          fecha_publicacion: horario.fechaAprobacion,
-          fecha_modificacion: new Date(),
-        },
-      });
+  /** Estado y datos de aprobación del horario, que viajan con la entidad. */
+  private async actualizarCabecera(
+    tx: Prisma.TransactionClient,
+    horarioId: string,
+    horario: HorarioEntity,
+  ): Promise<void> {
+    await tx.horario.update({
+      where: { id: horarioId },
+      data: {
+        estado: estado_horario[horario.estado],
+        aprobado_por_id: horario.aprobadoPorId,
+        fecha_publicacion: horario.fechaAprobacion,
+        fecha_modificacion: new Date(),
+      },
     });
   }
 
@@ -197,40 +205,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     const cruces: Cruce[] = [];
 
     for (const cambio of cambios) {
-      const bloques = this.bloquesAVerificar(cambio);
-      if (bloques.length === 0) {
-        continue;
-      }
-
-      const choques = await tx.bloque_horario.findMany({
-        where: {
-          OR: bloques.map((bloque) => ({
-            dia_semana: dia_semana[bloque.dia],
-            franja_horaria_id: bloque.franjaId,
-          })),
-          asignacion_curso: {
-            docente_id: cambio.asignacion.docenteId,
-            horario: {
-              id: { not: horarioId },
-              seccion_grado_anio: { anio_escolar_id: anioEscolarId },
-            },
-          },
-        },
-        select: {
-          dia_semana: true,
-          franja_horaria_id: true,
-          asignacion_curso: { select: { horario: { select: { seccion_grado_anio_id: true } } } },
-        },
-      });
-
-      cruces.push(
-        ...choques.map((choque) => ({
-          tipo: 'DOCENTE' as const,
-          dia: aDiaSemana(choque.dia_semana),
-          franjaId: choque.franja_horaria_id,
-          seccionId: choque.asignacion_curso.horario.seccion_grado_anio_id,
-        })),
-      );
+      cruces.push(...(await this.crucesDeCambio(tx, horarioId, anioEscolarId, cambio)));
     }
 
     if (cruces.length > 0) {
@@ -240,6 +215,31 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
         detalle: cruces,
       });
     }
+  }
+
+  /** Franjas que el docente de este cambio ya ocupa en otras secciones del año. */
+  private async crucesDeCambio(
+    tx: Prisma.TransactionClient,
+    horarioId: string,
+    anioEscolarId: string,
+    cambio: CambioAsignacion,
+  ): Promise<Cruce[]> {
+    const bloques = this.bloquesAVerificar(cambio);
+    if (bloques.length === 0) {
+      return [];
+    }
+
+    const choques = await tx.bloque_horario.findMany({
+      where: filtroDeChoques(bloques, cambio.asignacion.docenteId, horarioId, anioEscolarId),
+      select: SELECCION_CHOQUE,
+    });
+
+    return choques.map((choque) => ({
+      tipo: 'DOCENTE' as const,
+      dia: aDiaSemana(choque.dia_semana),
+      franjaId: choque.franja_horaria_id,
+      seccionId: choque.asignacion_curso.horario.seccion_grado_anio_id,
+    }));
   }
 
   private async aplicarCambios(
@@ -323,23 +323,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
         })),
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException({
-          message: 'Alguna de las franjas ya tiene una clase en esta sección',
-          codigo: 'CRUCE',
-          detalle: bloques.map((bloque) => ({
-            tipo: 'SECCION' as const,
-            dia: bloque.dia,
-            franjaId: bloque.franjaId,
-          })),
-        });
-      }
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
-        throw new ConflictException(
-          'La jornada del año cambió mientras se armaba el horario. Recargue la pantalla.',
-        );
-      }
-      throw error;
+      throw conflictoDeBloques(error, bloques);
     }
   }
 
@@ -367,4 +351,57 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     }
     return cambio.previa.id;
   }
+}
+
+/** Lo que se lee de cada franja ya ocupada: su día, su franja y la sección que la ocupa. */
+const SELECCION_CHOQUE = {
+  dia_semana: true,
+  franja_horaria_id: true,
+  asignacion_curso: { select: { horario: { select: { seccion_grado_anio_id: true } } } },
+} satisfies Prisma.bloque_horarioSelect;
+
+/** Bloques de ese docente, en esas franjas, en los demás horarios del mismo año. */
+function filtroDeChoques(
+  bloques: readonly BloqueHorarioEntity[],
+  docenteId: string,
+  horarioId: string,
+  anioEscolarId: string,
+): Prisma.bloque_horarioWhereInput {
+  return {
+    OR: bloques.map((bloque) => ({
+      dia_semana: dia_semana[bloque.dia],
+      franja_horaria_id: bloque.franjaId,
+    })),
+    asignacion_curso: {
+      docente_id: docenteId,
+      horario: {
+        id: { not: horarioId },
+        seccion_grado_anio: { anio_escolar_id: anioEscolarId },
+      },
+    },
+  };
+}
+
+/**
+ * Traduce el error de la base al insertar bloques: una celda ocupada o una franja que ya no existe
+ * son conflictos que se le avisan al usuario; cualquier otro error se devuelve tal cual.
+ */
+function conflictoDeBloques(error: unknown, bloques: readonly BloqueHorarioEntity[]): unknown {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    return new ConflictException({
+      message: 'Alguna de las franjas ya tiene una clase en esta sección',
+      codigo: 'CRUCE',
+      detalle: bloques.map((bloque) => ({
+        tipo: 'SECCION' as const,
+        dia: bloque.dia,
+        franjaId: bloque.franjaId,
+      })),
+    });
+  }
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+    return new ConflictException(
+      'La jornada del año cambió mientras se armaba el horario. Recargue la pantalla.',
+    );
+  }
+  return error;
 }
