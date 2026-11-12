@@ -51,6 +51,7 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
           seccion_grado_anio: { anio_escolar_id: 'anio' },
         },
       }),
+      findFirst: vi.fn(),
     },
     periodo_academico: {
       findUnique: vi.fn().mockResolvedValue({
@@ -530,6 +531,37 @@ describe('ConsolidacionNotasService', () => {
         expect.objectContaining({
           create: expect.objectContaining({ nivel_logro_id: 'nivel-ad' }),
           update: expect.objectContaining({ nivel_logro_id: 'nivel-ad' }),
+        }),
+      );
+    });
+
+    it('P0-06: permite que un docente colega de la misma área y sección valide la competencia dejando constancia en auditoría', async () => {
+      const { servicio, base } = crearServicio();
+      base.cuenta_usuario.findUnique.mockResolvedValue({ persona_id: 'persona-colega' });
+      base.docente.findFirst.mockResolvedValue({ id: 'docente-colega' });
+      base.asignacion_curso.findFirst.mockResolvedValue({ id: 'asig-colega' });
+
+      base.nivel_logro.findMany.mockResolvedValue([
+        { id: 'nivel-a', nombre: 'A', valor_ordinal: 3 },
+      ]);
+      base.nota_competencia_periodo.upsert.mockResolvedValue({ id: 'nota-1' });
+
+      await servicio.guardar(ASIGNACION, PERIODO, 'cuenta-colega', [
+        {
+          matriculaId: MATRICULA,
+          competenciaId: 'competencia',
+          nivel: 'A',
+          observacion: 'Acordado en reunión colegiada de área',
+        },
+      ]);
+
+      expect(base.nota_competencia_periodo.upsert).toHaveBeenCalled();
+      expect(base.log_auditoria.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            cuenta_usuario_id: 'cuenta-colega',
+            accion: 'VALIDAR_NOTA_COMPETENCIA',
+          }),
         }),
       );
     });

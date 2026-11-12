@@ -593,7 +593,25 @@ export class ConsolidacionNotasService {
     }
     const contexto = await this.construirContexto(prisma, asignacionCursoId, periodoAcademicoId);
     if (contexto.docenteId !== docente.id) {
-      throw new ForbiddenException('El docente no es titular de la asignación de curso');
+      const colegaArea = await prisma.asignacion_curso.findFirst({
+        where: {
+          docente_id: docente.id,
+          horario: {
+            seccion_grado_anio_id: contexto.seccionGradoAnioId,
+          },
+          docente_componente: {
+            componente_curricular: {
+              area_curricular_id: contexto.areaCurricularId,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      if (!colegaArea) {
+        throw new ForbiddenException(
+          'El docente no es titular ni docente colegiado del área en esta sección',
+        );
+      }
     }
     return contexto;
   }

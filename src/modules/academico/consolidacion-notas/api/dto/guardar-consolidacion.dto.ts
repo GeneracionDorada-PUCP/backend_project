@@ -31,3 +31,4 @@ export class GuardarConsolidacionDto {
   @Type(() => ValidacionCompetenciaEstudianteDto)
   validaciones?: ValidacionCompetenciaEstudianteDto[];
 }
+
