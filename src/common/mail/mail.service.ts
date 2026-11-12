@@ -4,6 +4,56 @@ import nodemailer, { type Transporter } from 'nodemailer';
 import { LoggerService } from '../logger/logger.service.js';
 import type { DatosCorreoCredenciales, ResultadoEnvioCorreo } from './mail.types.js';
 
+const ASUNTO_CREDENCIALES = 'Credenciales de Acceso - Colegio de Educación Secundaria';
+
+/** Parámetros con los que se abre la conexión SMTP. */
+interface ConfiguracionSmtp {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+}
+
+/** Estilos embebidos de la plantilla de credenciales (los clientes de correo no cargan hojas externas). */
+const ESTILOS_CORREO =
+  '<style>' +
+  'body { font-family: sans-serif; background-color: #f8fafc; padding: 20px; }' +
+  '.card { max-width: 560px; margin: 0 auto; background: #ffffff; ' +
+  'border: 1px solid #e2e8f0; border-radius: 8px; padding: 24px; }' +
+  '.header { border-bottom: 2px solid #1e3a8a; padding-bottom: 12px; margin-bottom: 20px; }' +
+  '.header h1 { color: #1e3a8a; font-size: 18px; margin: 0; }' +
+  '.box { background: #f1f5f9; border-radius: 6px; padding: 14px; margin: 16px 0; }' +
+  '.row { display: flex; justify-content: space-between; margin-bottom: 6px; }' +
+  '.val { font-family: monospace; font-weight: bold; }' +
+  '</style>';
+
+/** Documento HTML hasta el título institucional de la tarjeta. */
+const CABECERA_CORREO =
+  '<!DOCTYPE html>' +
+  '<html lang="es">' +
+  '<head>' +
+  '<meta charset="UTF-8">' +
+  '<title>Credenciales de Acceso - Colegio de Educación Secundaria</title>' +
+  ESTILOS_CORREO +
+  '</head>' +
+  '<body>' +
+  '<div class="card">' +
+  '<div class="header">' +
+  '<h1>Sistema de Gestión Escolar - La Generación Dorada</h1>' +
+  '</div>';
+
+/** Despedida y cierre del documento HTML. */
+const PIE_CORREO =
+  '<p style="margin-top: 20px; font-size: 13px; color: #64748b;">' +
+  'Atentamente,<br>' +
+  '<strong>Dirección Académica y Administrativa</strong><br>' +
+  'Colegio La Generación Dorada' +
+  '</p>' +
+  '</div>' +
+  '</body>' +
+  '</html>';
+
 /**
  * @fileoverview Servicio transversal para el envío de notificaciones y correos institucionales.
  * @author Claudia Fernanda Chauca Polanco / Generación Dorada
@@ -48,26 +98,28 @@ export class MailService {
     // Limpia espacios en blanco de la clave de aplicación generada por Google
     const pass = rawPass.replace(/\s+/g, '');
 
+    this.transporter = this.crearTransporter({ host, port, secure, user: user.trim(), pass });
+    return this.transporter;
+  }
+
+  /** Crea el transporter SMTP; si la librería falla, lo registra y deja el envío en modo sandbox. */
+  private crearTransporter(config: ConfiguracionSmtp): Transporter | null {
     try {
-      this.transporter = nodemailer.createTransport({
-        host,
-        port,
-        secure,
-        auth: {
-          user: user.trim(),
-          pass,
-        },
+      const transporter = nodemailer.createTransport({
+        host: config.host,
+        port: config.port,
+        secure: config.secure,
+        auth: { user: config.user, pass: config.pass },
       });
       this.logger.log(
-        `[MailService] Transporter SMTP inicializado para host=${host}, user=${user.trim()}`,
+        `[MailService] Transporter SMTP inicializado para host=${config.host}, user=${config.user}`,
       );
+      return transporter;
     } catch (err: unknown) {
       const msj = err instanceof Error ? err.message : String(err);
       this.logger.error(`[MailService] Error al crear transporter SMTP: ${msj}`);
-      this.transporter = null;
+      return null;
     }
-
-    return this.transporter;
   }
 
   /**
@@ -92,27 +144,7 @@ export class MailService {
    */
   generarPlantillaCredenciales(datos: DatosCorreoCredenciales): string {
     return (
-      '<!DOCTYPE html>' +
-      '<html lang="es">' +
-      '<head>' +
-      '<meta charset="UTF-8">' +
-      '<title>Credenciales de Acceso - Colegio de Educación Secundaria</title>' +
-      '<style>' +
-      'body { font-family: sans-serif; background-color: #f8fafc; padding: 20px; }' +
-      '.card { max-width: 560px; margin: 0 auto; background: #ffffff; ' +
-      'border: 1px solid #e2e8f0; border-radius: 8px; padding: 24px; }' +
-      '.header { border-bottom: 2px solid #1e3a8a; padding-bottom: 12px; margin-bottom: 20px; }' +
-      '.header h1 { color: #1e3a8a; font-size: 18px; margin: 0; }' +
-      '.box { background: #f1f5f9; border-radius: 6px; padding: 14px; margin: 16px 0; }' +
-      '.row { display: flex; justify-content: space-between; margin-bottom: 6px; }' +
-      '.val { font-family: monospace; font-weight: bold; }' +
-      '</style>' +
-      '</head>' +
-      '<body>' +
-      '<div class="card">' +
-      '<div class="header">' +
-      '<h1>Sistema de Gestión Escolar - La Generación Dorada</h1>' +
-      '</div>' +
+      CABECERA_CORREO +
       `<p>Estimado(a) <strong>${datos.nombrePersona}</strong>,</p>` +
       '<p>Le damos una cordial bienvenida a nuestra comunidad educativa. Se ha creado satisfactoriamente su cuenta institucional con el rol de ' +
       `<strong>${datos.rol}</strong>.</p>` +
@@ -123,14 +155,7 @@ export class MailService {
       '<div class="row"><span>Contraseña temporal:</span> ' +
       `<span class="val">${datos.contrasenaTemporal}</span></div>` +
       '</div>' +
-      '<p style="margin-top: 20px; font-size: 13px; color: #64748b;">' +
-      'Atentamente,<br>' +
-      '<strong>Dirección Académica y Administrativa</strong><br>' +
-      'Colegio La Generación Dorada' +
-      '</p>' +
-      '</div>' +
-      '</body>' +
-      '</html>'
+      PIE_CORREO
     );
   }
 
@@ -143,12 +168,6 @@ export class MailService {
     this.ultimoCorreoEnviado = { ...datos };
 
     const transporter = this.obtenerTransporter();
-    const html = this.generarPlantillaCredenciales(datos);
-    const asunto = 'Credenciales de Acceso - Colegio de Educación Secundaria';
-    const remitente =
-      this.configService.get<string>('SMTP_FROM') ??
-      `"Colegio La Generación Dorada" <${this.configService.get<string>('SMTP_USER') ?? 'no-reply@colegio.edu.pe'}>`;
-
     if (!transporter) {
       this.logger.log(
         `[MailService] [SANDBOX] Correo simulado para '${datos.destinatario}' ` +
@@ -160,12 +179,28 @@ export class MailService {
       };
     }
 
+    return this.enviarPorSmtp(transporter, datos);
+  }
+
+  /** Dirección que figura como remitente: la configurada o, a falta de ella, la cuenta SMTP. */
+  private remitente(): string {
+    return (
+      this.configService.get<string>('SMTP_FROM') ??
+      `"Colegio La Generación Dorada" <${this.configService.get<string>('SMTP_USER') ?? 'no-reply@colegio.edu.pe'}>`
+    );
+  }
+
+  /** Despacha el correo por SMTP; un fallo del servidor se devuelve como resultado, no se lanza. */
+  private async enviarPorSmtp(
+    transporter: Transporter,
+    datos: DatosCorreoCredenciales,
+  ): Promise<ResultadoEnvioCorreo> {
     try {
       const info = await transporter.sendMail({
-        from: remitente,
+        from: this.remitente(),
         to: datos.destinatario,
-        subject: asunto,
-        html,
+        subject: ASUNTO_CREDENCIALES,
+        html: this.generarPlantillaCredenciales(datos),
       });
 
       this.logger.log(
@@ -173,19 +208,13 @@ export class MailService {
           `(MessageId: ${info.messageId})`,
       );
 
-      return {
-        exito: true,
-        mensajeId: info.messageId,
-      };
+      return { exito: true, mensajeId: info.messageId };
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : String(err);
       this.logger.error(
         `[MailService] Error al enviar correo a '${datos.destinatario}': ${errorMsg}`,
       );
-      return {
-        exito: false,
-        error: errorMsg,
-      };
+      return { exito: false, error: errorMsg };
     }
   }
 }

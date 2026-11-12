@@ -1,6 +1,29 @@
 import { Injectable, LoggerService as NestLoggerService } from '@nestjs/common';
 import { createLogger, Logger, format, transports } from 'winston';
 import 'winston-daily-rotate-file';
+import { formatearLinea } from './formato-linea.js';
+
+/**
+ * Registro de winston que rota su archivo por día en `log/<carpeta>` y conserva 7 días. El registro
+ * general (`conConsola`) escribe además en la consola.
+ */
+function crearRegistro(carpeta: string, nivel?: string, conConsola = false): Logger {
+  return createLogger({
+    ...(nivel ? { level: nivel } : {}),
+    format: format.combine(
+      format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+      format.printf(formatearLinea),
+    ),
+    transports: [
+      new transports.DailyRotateFile({
+        filename: `log/${carpeta}/${carpeta}-%DATE%.log`,
+        datePattern: 'YYYY-MM-DD',
+        maxFiles: '7d',
+      }),
+      ...(conConsola ? [new transports.Console()] : []),
+    ],
+  });
+}
 
 /**
  * @description Servicio de logging centralizado basado en Winston con rotación de archivos.
@@ -18,67 +41,14 @@ export class LoggerService implements NestLoggerService {
     this.replaceConsole();
   }
 
-  createLoggers() {
-    const dateFormat = format.timestamp({
-      format: 'YYYY-MM-DD HH:mm:ss',
-    });
-
-    const textFormat = format.printf((log) => {
-      const contextStr = log.context ? ` [${log.context}]` : '';
-      const stackStr = log.stack ? `\n${log.stack}` : '';
-      return `${log.timestamp} - [${log.level.toUpperCase().charAt(0)}]${contextStr} ${log.message}${stackStr}`;
-    });
-
-    this.loggerInfo = createLogger({
-      level: 'info',
-      format: format.combine(dateFormat, textFormat),
-      transports: [
-        new transports.DailyRotateFile({
-          filename: 'log/info/info-%DATE%.log',
-          datePattern: 'YYYY-MM-DD',
-          maxFiles: '7d',
-        }),
-      ],
-    });
-
-    this.loggerError = createLogger({
-      level: 'error',
-      format: format.combine(dateFormat, textFormat),
-      transports: [
-        new transports.DailyRotateFile({
-          filename: 'log/error/error-%DATE%.log',
-          datePattern: 'YYYY-MM-DD',
-          maxFiles: '7d',
-        }),
-      ],
-    });
-
-    this.loggerWarn = createLogger({
-      level: 'warn',
-      format: format.combine(dateFormat, textFormat),
-      transports: [
-        new transports.DailyRotateFile({
-          filename: 'log/warn/warn-%DATE%.log',
-          datePattern: 'YYYY-MM-DD',
-          maxFiles: '7d',
-        }),
-      ],
-    });
-
-    this.loggerAll = createLogger({
-      format: format.combine(dateFormat, textFormat),
-      transports: [
-        new transports.DailyRotateFile({
-          filename: 'log/all/all-%DATE%.log',
-          datePattern: 'YYYY-MM-DD',
-          maxFiles: '7d',
-        }),
-        new transports.Console(),
-      ],
-    });
+  createLoggers(): void {
+    this.loggerInfo = crearRegistro('info', 'info');
+    this.loggerError = crearRegistro('error', 'error');
+    this.loggerWarn = crearRegistro('warn', 'warn');
+    this.loggerAll = crearRegistro('all', undefined, true);
   }
 
-  replaceConsole() {
+  replaceConsole(): void {
     console.log = (message, params) => {
       if (params) {
         this.loggerInfo.info(message + ' ' + JSON.stringify(params));
@@ -110,26 +80,26 @@ export class LoggerService implements NestLoggerService {
     };
   }
 
-  log(message: string, context?: string) {
+  log(message: string, context?: string): void {
     this.loggerInfo.info(message, { context });
     this.loggerAll.info(message, { context });
   }
 
-  error(message: string, stack?: string, context?: string) {
+  error(message: string, stack?: string, context?: string): void {
     this.loggerError.error(message, { stack, context });
     this.loggerAll.error(message, { stack, context });
   }
 
-  warn(message: string, context?: string) {
+  warn(message: string, context?: string): void {
     this.loggerWarn.warn(message, { context });
     this.loggerAll.warn(message, { context });
   }
 
-  debug(message: string, context?: string) {
+  debug(message: string, context?: string): void {
     this.loggerAll.debug(message, { context });
   }
 
-  verbose(message: string, context?: string) {
+  verbose(message: string, context?: string): void {
     this.loggerAll.verbose(message, { context });
   }
 }

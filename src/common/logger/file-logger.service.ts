@@ -1,6 +1,7 @@
 import { ConsoleLogger, Injectable } from '@nestjs/common';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { aTexto } from './formato-linea.js';
 
 @Injectable()
 export class FileLoggerService extends ConsoleLogger {
@@ -15,17 +16,17 @@ export class FileLoggerService extends ConsoleLogger {
     this.logFilePath = path.join(logsDir, 'app.log');
   }
 
-  private writeToFile(level: string, message: unknown, ...optionalParams: unknown[]) {
+  private writeToFile(level: string, message: unknown, ...optionalParams: unknown[]): void {
     const timestamp = new Date().toISOString();
     const formattedParams =
       optionalParams && optionalParams.length > 0
         ? ' ' +
           optionalParams
-            .map((p) => (typeof p === 'object' ? JSON.stringify(p) : String(p)))
+            .map((p) => (typeof p === 'object' ? JSON.stringify(p) : aTexto(p)))
             .join(' ')
         : '';
     const logLine = `[${timestamp}] [${level.toUpperCase()}] [${this.context || 'Application'}] ${
-      typeof message === 'object' ? JSON.stringify(message) : String(message)
+      typeof message === 'object' ? JSON.stringify(message) : aTexto(message)
     }${formattedParams}\n`;
 
     try {
@@ -35,27 +36,27 @@ export class FileLoggerService extends ConsoleLogger {
     }
   }
 
-  override log(message: unknown, ...optionalParams: unknown[]) {
+  override log(message: unknown, ...optionalParams: unknown[]): void {
     super.log(message, ...optionalParams);
     this.writeToFile('INFO', message, ...optionalParams);
   }
 
-  override error(message: unknown, ...optionalParams: unknown[]) {
+  override error(message: unknown, ...optionalParams: unknown[]): void {
     super.error(message, ...optionalParams);
     this.writeToFile('ERROR', message, ...optionalParams);
   }
 
-  override warn(message: unknown, ...optionalParams: unknown[]) {
+  override warn(message: unknown, ...optionalParams: unknown[]): void {
     super.warn(message, ...optionalParams);
     this.writeToFile('WARN', message, ...optionalParams);
   }
 
-  override debug(message: unknown, ...optionalParams: unknown[]) {
+  override debug(message: unknown, ...optionalParams: unknown[]): void {
     super.debug(message, ...optionalParams);
     this.writeToFile('DEBUG', message, ...optionalParams);
   }
 
-  override verbose(message: unknown, ...optionalParams: unknown[]) {
+  override verbose(message: unknown, ...optionalParams: unknown[]): void {
     super.verbose(message, ...optionalParams);
     this.writeToFile('VERBOSE', message, ...optionalParams);
   }

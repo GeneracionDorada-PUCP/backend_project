@@ -9,10 +9,7 @@ export type { UsuarioAutenticado };
  * Permite obtener todo el objeto de usuario o una propiedad específica opcional.
  */
 export const CurrentUser = createParamDecorator(
-  (
-    propiedad: keyof UsuarioAutenticado | undefined,
-    ctx: ExecutionContext,
-  ): UsuarioAutenticado | unknown => {
+  (propiedad: keyof UsuarioAutenticado | undefined, ctx: ExecutionContext): unknown => {
     const request = ctx.switchToHttp().getRequest();
     const user = request.user as UsuarioAutenticado | undefined;
     if (propiedad && user) {

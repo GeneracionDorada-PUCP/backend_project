@@ -19,6 +19,9 @@ interface FilaCuenta {
   roles: string[];
 }
 
+/** La fila de la consulta cuando la cuenta tiene una persona asociada. */
+type CuentaConPersona = FilaCuenta & { nombres: string; apellido_paterno: string };
+
 /**
  * @description Estrategia de autenticación Passport basada en JWT (Bearer token).
  * Valida la existencia, estado y vigencia de la cuenta del usuario en cada petición protegida.
@@ -48,6 +51,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
    * Retorna los datos que se asignarán a request.user.
    */
   async validate(payload: JwtPayload): Promise<UsuarioAutenticado> {
+    this.exigirNoRevocado(payload);
+    const cuenta = this.exigirCuentaUtilizable(await this.buscarCuenta(payload.sub));
+    return aUsuarioAutenticado(cuenta, payload);
+  }
+
+  /** Un token cerrado antes de que venza no se acepta. */
+  private exigirNoRevocado(payload: JwtPayload): void {
     if (this.revocacion.estaRevocado(payload.jti)) {
       // El código deja que el cliente distinga un token cerrado (por ejemplo, desde otra pestaña) de uno vencido.
       throw new UnauthorizedException({
@@ -55,9 +65,14 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         codigo: 'SESION_CERRADA',
       });
     }
+  }
 
-    // Una sola consulta con JOIN: pedir la cuenta con `include` serían cuatro consultas en cada
-    // petición autenticada. La consulta no sigue al esquema de Prisma: revisarla si cambian estas tablas.
+  /**
+   * La cuenta del token con su persona y sus roles, o `undefined` si no existe. Es una sola consulta
+   * con JOIN: pedir la cuenta con `include` serían cuatro consultas en cada petición autenticada. La
+   * consulta no sigue al esquema de Prisma: revisarla si cambian estas tablas.
+   */
+  private async buscarCuenta(cuentaId: string): Promise<FilaCuenta | undefined> {
     const [cuenta] = await this.prisma.$queryRaw<FilaCuenta[]>`
       SELECT c.id, c.correo_acceso, c.estado::text AS estado, c.bloqueado_hasta,
              p.nombres, p.apellido_paterno, p.apellido_materno,
@@ -66,9 +81,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       LEFT JOIN persona p ON p.id = c.persona_id
       LEFT JOIN cuenta_rol cr ON cr.cuenta_usuario_id = c.id
       LEFT JOIN rol r ON r.id = cr.rol_id
-      WHERE c.id = ${payload.sub}::uuid
+      WHERE c.id = ${cuentaId}::uuid
       GROUP BY c.id, p.id`;
+    return cuenta;
+  }
 
+  /** La cuenta debe existir, estar habilitada, no estar bloqueada y tener una persona asociada. */
+  private exigirCuentaUtilizable(cuenta: FilaCuenta | undefined): CuentaConPersona {
     if (!cuenta) {
       throw new UnauthorizedException('Cuenta no encontrada o token inválido');
     }
@@ -86,24 +105,29 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('La cuenta no tiene una persona asociada');
     }
 
-    return {
-      id: cuenta.id,
-      correo: cuenta.correo_acceso,
-      roles: cuenta.roles,
-      nombres: cuenta.nombres,
-      apellidoPaterno: cuenta.apellido_paterno,
-      apellidoMaterno: cuenta.apellido_materno,
-      debeCambiarPassword: cuenta.estado === estado_cuenta.PENDIENTE,
-      // Un token anterior a este cambio no trae identificador: sigue siendo válido, pero no se renueva ni se revoca.
-      sesion:
-        payload.jti && payload.iat && payload.exp
-          ? {
-              jti: payload.jti,
-              emitidoEn: payload.iat,
-              expiraEn: payload.exp,
-              extensiones: payload.ext ?? 0,
-            }
-          : undefined,
-    };
+    return { ...cuenta, nombres: cuenta.nombres, apellido_paterno: cuenta.apellido_paterno };
   }
+}
+
+/** Datos que se asignan a `request.user`, con la información de la sesión que trae el token. */
+function aUsuarioAutenticado(cuenta: CuentaConPersona, payload: JwtPayload): UsuarioAutenticado {
+  return {
+    id: cuenta.id,
+    correo: cuenta.correo_acceso,
+    roles: cuenta.roles,
+    nombres: cuenta.nombres,
+    apellidoPaterno: cuenta.apellido_paterno,
+    apellidoMaterno: cuenta.apellido_materno,
+    debeCambiarPassword: cuenta.estado === estado_cuenta.PENDIENTE,
+    // Un token anterior a este cambio no trae identificador: sigue siendo válido, pero no se renueva ni se revoca.
+    sesion:
+      payload.jti && payload.iat && payload.exp
+        ? {
+            jti: payload.jti,
+            emitidoEn: payload.iat,
+            expiraEn: payload.exp,
+            extensiones: payload.ext ?? 0,
+          }
+        : undefined,
+  };
 }
