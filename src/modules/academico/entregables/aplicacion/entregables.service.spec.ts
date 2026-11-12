@@ -505,7 +505,7 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       expect(creado).toBeDefined();
     });
 
-    it('3a-3. Crear hijo bajo padre en BORRADOR con competencia: desvincula la competencia del padre y permite la creación', async () => {
+    it('3a-3. Crear hijo bajo padre en BORRADOR con competencia: conserva la competencia del padre y rechaza hijo con competencia individual', async () => {
       const { service, mockPrisma } = crearServicioConMocks({
         estadoPadre: estado_entregable.BORRADOR,
       });
@@ -546,12 +546,28 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       );
 
       expect(hijo).toBeDefined();
-      expect(mockPrisma.entregable.update).toHaveBeenCalledWith(
+      expect(mockPrisma.entregable.update).not.toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: PADRE_ID },
           data: { competencia_id: null },
         }),
       );
+
+      await expect(
+        service.create(
+          {
+            asignacionCursoId: ASIGNACION_ID,
+            periodoAcademicoId: PERIODO_ID,
+            titulo: 'Subentregable con conflicto',
+            descripcion: 'Intenta asignar competencia',
+            pesoComponente: 50,
+            entregablePadreId: PADRE_ID,
+            competenciaId: COMPETENCIA_ID,
+          },
+          CUENTA_DOCENTE_ID,
+          [Rol.DOCENTE],
+        ),
+      ).rejects.toThrow(ConflictException);
     });
 
     it('3b. Hoja BORRADOR con año escolar no activo: PATCH HABILITADO es rechazado con 409 Conflict', async () => {
@@ -913,11 +929,12 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
       );
     });
 
-    it('update rechaza vincular competencia a un nodo con hijos con ConflictException', async () => {
-      const { service } = crearServicioConMocks({
+    it('update rechaza vincular competencia a un nodo con hijos que tienen competencias con ConflictException', async () => {
+      const { service, mockPrisma } = crearServicioConMocks({
         estado: estado_entregable.BORRADOR,
         hijosActivosCount: 1,
       });
+      mockPrisma.entregable.count.mockResolvedValueOnce(1);
 
       await expect(
         service.update(ENTREGABLE_ID, { competenciaId: COMPETENCIA_ID }, CUENTA_DOCENTE_ID, [

@@ -227,20 +227,18 @@ export class EntregablesService {
     id: string | null | undefined,
     contexto: ContextoEntregable,
     nodoQueSeMueve?: string,
-  ): Promise<void> {
+    competenciaHijoId?: string | null,
+  ): Promise<entregable | null> {
     if (!id) {
-      return;
+      return null;
     }
     const padre = await this.ramaBorrador(tx, id, contexto, nodoQueSeMueve);
-    if (padre.competencia_id !== null) {
-      // Al recibir un hijo, el entregable en borrador pasa de ser hoja evaluable a nodo padre.
-      // Las competencias corresponden únicamente a hojas, por lo que se desvincula del padre.
-      await tx.entregable.update({
-        where: { id: padre.id },
-        data: { competencia_id: null },
-      });
-      padre.competencia_id = null;
+    if (padre.competencia_id !== null && competenciaHijoId) {
+      throw new ConflictException(
+        'Los subentregables de un entregable padre con competencia asociada no pueden tener competencias individuales',
+      );
     }
+    return padre;
   }
 
   private async validarCompetencia(
@@ -392,7 +390,7 @@ export class EntregablesService {
     return transaccionEntregables(this.prisma, [contexto], async (tx) => {
       await this.contextoEditable(tx, contexto, cuentaUsuarioId, roles);
       await this.validarCompetencia(tx, n.competenciaId, contexto.asignacionCursoId);
-      await this.validarPadre(tx, n.entregablePadreId, contexto);
+      await this.validarPadre(tx, n.entregablePadreId, contexto, undefined, n.competenciaId);
       const record = await tx.entregable.create({
         data: {
           asignacion_curso_id: contexto.asignacionCursoId,
@@ -607,8 +605,10 @@ export class EntregablesService {
               'Todos los descendientes activos deben estar HABILITADOS antes de publicar el padre',
             );
           }
-          if (padre.nodo.competencia_id !== null) {
-            throw new ConflictException('Un entregable padre no puede tener competencia asociada');
+          if (padre.nodo.competencia_id !== null && hijo.competencia_id !== null) {
+            throw new ConflictException(
+              'Un subentregable no puede tener competencia si su entregable padre ya tiene una competencia asociada',
+            );
           }
           this.validarPedagogia(
             hijo.titulo,
@@ -699,7 +699,9 @@ export class EntregablesService {
         await this.ramaBorrador(tx, id, origen);
         const padre =
           n.entregablePadreId !== undefined ? n.entregablePadreId : actual.entregable_padre_id;
-        await this.validarPadre(tx, padre, destino, id);
+        const compFinal =
+          n.competenciaId !== undefined ? n.competenciaId : actual.competencia_id;
+        await this.validarPadre(tx, padre, destino, id, compFinal);
         await this.validarCompetencia(tx, n.competenciaId, destino.asignacionCursoId);
         const cambiaContexto =
           destino.asignacionCursoId !== origen.asignacionCursoId ||
@@ -709,13 +711,19 @@ export class EntregablesService {
             'No se puede cambiar el curso o periodo de un nodo con descendientes',
           );
         }
-        if (
-          n.competenciaId &&
-          (await tx.entregable.count({
-            where: { entregable_padre_id: id, fecha_eliminacion: null },
-          }))
-        ) {
-          throw new ConflictException('Las competencias solo pueden vincularse a hojas');
+        if (n.competenciaId) {
+          const hijosConCompetencia = await tx.entregable.count({
+            where: {
+              entregable_padre_id: id,
+              fecha_eliminacion: null,
+              competencia_id: { not: null },
+            },
+          });
+          if (hijosConCompetencia > 0) {
+            throw new ConflictException(
+              'No se puede asociar una competencia a un entregable padre cuyos subentregables ya tienen competencias asociadas',
+            );
+          }
         }
         this.validarPedagogia(
           datos.titulo !== undefined ? datos.titulo : actual.titulo,

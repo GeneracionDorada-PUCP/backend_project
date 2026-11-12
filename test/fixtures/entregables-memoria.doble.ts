@@ -30,8 +30,13 @@ export function escenarioEntregables(estado = 'BORRADOR') {
   const asignacion = { horario: { seccion_grado_anio: { anio_escolar_id: 'anio' } } };
   const coincide = (r: RegistroPrueba, where: RegistroPrueba) =>
     Object.entries(where).every(([campo, valor]) => {
-      if (valor && typeof valor === 'object' && 'in' in valor) {
-        return (valor.in as unknown[]).includes(r[campo]);
+      if (valor && typeof valor === 'object') {
+        if ('in' in valor) {
+          return (valor.in as unknown[]).includes(r[campo]);
+        }
+        if ('not' in valor) {
+          return r[campo] !== (valor as { not: unknown }).not;
+        }
       }
       return r[campo] === valor;
     });

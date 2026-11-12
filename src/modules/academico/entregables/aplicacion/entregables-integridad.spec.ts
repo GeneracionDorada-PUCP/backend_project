@@ -147,17 +147,18 @@ describe('AC09: publicación e integridad de toda la jerarquía', () => {
       ),
     ).rejects.toThrow(/contradictorios/);
   });
-  it('impide competencia en padres y desvincula competencia al crear hijos bajo hoja con competencia', async () => {
+  it('conserva competencia en el padre y rechaza hijo con competencia individual bajo padre con competencia', async () => {
     const e = escenario();
     e.registros.push(e.base('hijo', 'nodo'));
+    e.registros[1].competencia_id = 'competencia';
     await expect(
       e.servicio.update('nodo', { competenciaId: 'competencia' }, 'cuenta', ['Docente']),
-    ).rejects.toThrow(/hojas/);
+    ).rejects.toThrow(/asociadas/);
     const otro = escenario();
     otro.registros[0].competencia_id = 'competencia';
     const hijoCreado = await otro.crearHijo();
     expect(hijoCreado).toBeDefined();
-    expect(otro.registros[0].competencia_id).toBeNull();
+    expect(otro.registros[0].competencia_id).toBe('competencia');
   });
 });
 
