@@ -1,8 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { PerfilUsuarioEntity } from '../dominio/perfil-usuario.entity.js';
 import { PersonaEntity } from '../dominio/persona.entity.js';
-import { FiltroPersona, TipoPersona } from '../dominio/persona.types.js';
+import {
+  DatosActualizacionPerfil,
+  FiltroPersona,
+  TipoPersona,
+} from '../dominio/persona.types.js';
 
 interface RegistroPersonaConsulta {
   id: string;
@@ -305,5 +310,115 @@ export class PersonasService {
       return null;
     }
     return this.mapearEntidad(registro);
+  }
+
+  /**
+   * Consulta los datos completos del perfil correspondientes a la cuenta autenticada (TR-H14).
+   * Solo devuelve la informacion de la persona con la sesion iniciada.
+   *
+   * @param cuentaUsuarioId Identificador UUID de la cuenta de usuario autenticada (extraido del JWT)
+   * @returns Datos personales, correo de acceso y roles asignados en modo lectura
+   * @throws NotFoundException si la cuenta o la persona asociada no existen o estan dadas de baja
+   */
+  async obtenerMiPerfil(cuentaUsuarioId: string): Promise<PerfilUsuarioEntity> {
+    const cuenta = await this.prisma.cuenta_usuario.findUnique({
+      where: { id: cuentaUsuarioId },
+      include: {
+        persona: true,
+        cuenta_rol: {
+          include: { rol: true },
+        },
+      },
+    });
+
+    if (
+      !cuenta ||
+      !cuenta.persona ||
+      cuenta.persona.fecha_eliminacion !== null
+    ) {
+      throw new NotFoundException('Perfil de usuario no encontrado');
+    }
+
+    const roles = cuenta.cuenta_rol
+      .map((cr) => cr.rol?.nombre)
+      .filter((nombre): nombre is string => Boolean(nombre));
+
+    const fechaNacimiento = cuenta.persona.fecha_nacimiento
+      .toISOString()
+      .slice(0, 10);
+
+    return {
+      id: cuenta.id,
+      personaId: cuenta.persona.id,
+      nombres: cuenta.persona.nombres,
+      apellidoPaterno: cuenta.persona.apellido_paterno,
+      apellidoMaterno: cuenta.persona.apellido_materno,
+      dni: cuenta.persona.dni,
+      fechaNacimiento,
+      genero: cuenta.persona.genero,
+      correoAcceso: cuenta.correo_acceso,
+      roles,
+      telefono: cuenta.persona.telefono,
+      correo: cuenta.persona.correo,
+      direccion: cuenta.persona.direccion,
+    };
+  }
+
+  /**
+   * Modifica exclusivamente los datos de contacto (telefono, correo personal y direccion)
+   * de la persona asociada a la sesion actual (TR-H17).
+   * Los datos de identidad y los roles permanecen inmutables.
+   *
+   * @param cuentaUsuarioId Identificador UUID de la cuenta de usuario autenticada
+   * @param datos Campos de contacto validados a actualizar
+   * @returns Perfil del usuario con los datos actualizados
+   * @throws NotFoundException si la cuenta o la persona asociada no existen o estan dadas de baja
+   */
+  async actualizarMiPerfil(
+    cuentaUsuarioId: string,
+    datos: DatosActualizacionPerfil,
+  ): Promise<PerfilUsuarioEntity> {
+    const cuenta = await this.prisma.cuenta_usuario.findUnique({
+      where: { id: cuentaUsuarioId },
+      select: {
+        id: true,
+        persona_id: true,
+        persona: {
+          select: {
+            id: true,
+            fecha_eliminacion: true,
+          },
+        },
+      },
+    });
+
+    if (
+      !cuenta ||
+      !cuenta.persona ||
+      cuenta.persona.fecha_eliminacion !== null
+    ) {
+      throw new NotFoundException('Perfil de usuario no encontrado');
+    }
+
+    const dataActualizacion: Prisma.personaUpdateInput = {
+      fecha_modificacion: new Date(),
+    };
+
+    if (datos.telefono !== undefined) {
+      dataActualizacion.telefono = datos.telefono;
+    }
+    if (datos.correo !== undefined) {
+      dataActualizacion.correo = datos.correo;
+    }
+    if (datos.direccion !== undefined) {
+      dataActualizacion.direccion = datos.direccion;
+    }
+
+    await this.prisma.persona.update({
+      where: { id: cuenta.persona_id },
+      data: dataActualizacion,
+    });
+
+    return this.obtenerMiPerfil(cuentaUsuarioId);
   }
 }
