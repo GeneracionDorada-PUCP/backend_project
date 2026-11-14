@@ -13,6 +13,7 @@ interface FilaCuenta {
   correo_acceso: string;
   estado: estado_cuenta;
   bloqueado_hasta: Date | null;
+  contrasena_cambiada_en: Date | null;
   nombres: string | null;
   apellido_paterno: string | null;
   apellido_materno: string | null;
@@ -53,7 +54,26 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: JwtPayload): Promise<UsuarioAutenticado> {
     this.exigirNoRevocado(payload);
     const cuenta = this.exigirCuentaUtilizable(await this.buscarCuenta(payload.sub));
+    this.exigirTokenPosteriorAlCambio(payload, cuenta);
     return aUsuarioAutenticado(cuenta, payload);
+  }
+
+  /**
+   * Un token emitido antes del último cambio de contraseña de la cuenta no se acepta: cambiar o recuperar
+   * la contraseña cierra las demás sesiones. La comparación es en segundos, como el `iat` del token, para
+   * que el token que se entrega justo al cambiar la contraseña no quede rechazado. Un token sin `iat` no
+   * se compara y vale hasta que venza.
+   */
+  private exigirTokenPosteriorAlCambio(payload: JwtPayload, cuenta: FilaCuenta): void {
+    if (payload.iat === undefined || cuenta.contrasena_cambiada_en === null) {
+      return;
+    }
+    if (payload.iat < Math.floor(cuenta.contrasena_cambiada_en.getTime() / 1000)) {
+      throw new UnauthorizedException({
+        message: 'La sesión fue cerrada',
+        codigo: 'SESION_CERRADA',
+      });
+    }
   }
 
   /** Un token cerrado antes de que venza no se acepta. */
@@ -75,6 +95,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   private async buscarCuenta(cuentaId: string): Promise<FilaCuenta | undefined> {
     const [cuenta] = await this.prisma.$queryRaw<FilaCuenta[]>`
       SELECT c.id, c.correo_acceso, c.estado::text AS estado, c.bloqueado_hasta,
+             c.contrasena_cambiada_en,
              p.nombres, p.apellido_paterno, p.apellido_materno,
              COALESCE(array_agg(r.nombre) FILTER (WHERE r.nombre IS NOT NULL), '{}') AS roles
       FROM cuenta_usuario c

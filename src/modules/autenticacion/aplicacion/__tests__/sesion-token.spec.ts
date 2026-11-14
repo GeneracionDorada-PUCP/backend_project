@@ -16,6 +16,7 @@ import {
   MAX_EXTENSIONES_SESION,
 } from '../../autenticacion.constants.js';
 import { AutenticacionService } from '../autenticacion.service.js';
+import type { RepositorioCuentas } from '../../dominio/puertos/repositorio-cuentas.js';
 import { RevocacionTokens } from '../revocacion-tokens.js';
 
 const CLAVE = 'ClaveCorrecta2026!';
@@ -47,6 +48,7 @@ function crear() {
     {} as unknown as MailService,
     { registrar } as unknown as AuditoriaService,
     revocacion,
+    {} as unknown as RepositorioCuentas,
   );
   return { servicio, sign, revocacion, registrar };
 }

@@ -19,8 +19,12 @@ import { GRACIA_EXTENSION_SEGUNDOS, MAX_EXTENSIONES_SESION } from '../autenticac
 import { ResultadoAuditoria } from '../../auditoria/dominio/registro-auditoria.types.js';
 import { RevocacionTokens } from './revocacion-tokens.js';
 import type { SesionToken } from '../../../common/types/usuario-autenticado.js';
-import { PrismaCuentaUsuarioWithRelations } from '../dominio/entities/cuenta-usuario.entity.js';
 import {
+  RepositorioCuentas,
+  type CuentaConRelaciones,
+} from '../dominio/puertos/repositorio-cuentas.js';
+import {
+  CambioContrasenaResponse,
   CredencialesApoderadoResponse,
   CredencialesPersonaResponse,
   JwtPayload,
@@ -55,11 +59,6 @@ interface DatosCredencialesPersona {
 /** Cliente de la base: el de la transacción en curso o el servicio de Prisma. */
 type ClienteDb = Prisma.TransactionClient | PrismaService;
 
-type CuentaConRelaciones = PrismaCuentaUsuarioWithRelations & {
-  persona: NonNullable<PrismaCuentaUsuarioWithRelations['persona']>;
-  cuenta_rol: NonNullable<PrismaCuentaUsuarioWithRelations['cuenta_rol']>;
-};
-
 /**
  * @fileoverview Servicio de aplicación para autenticación, gestión de sesiones y credenciales.
  * @author Claudia Fernanda Chauca Polanco / Generación Dorada
@@ -77,6 +76,7 @@ export class AutenticacionService {
     private readonly mailService: MailService,
     private readonly auditoria: AuditoriaService,
     private readonly revocacion: RevocacionTokens,
+    private readonly cuentas: RepositorioCuentas,
   ) {}
 
   /**
@@ -264,30 +264,47 @@ export class AutenticacionService {
     ip: string | null | undefined,
     ahora: Date,
   ): Promise<void> {
-    const intentos = cuenta.intentos_fallidos + 1;
-    const bloquear = intentos >= MAX_INTENTOS_FALLIDOS;
-
-    await this.prisma.cuenta_usuario.update({
-      where: { id: cuenta.id },
-      data: {
-        intentos_fallidos: intentos,
-        bloqueado_hasta: bloquear
-          ? new Date(ahora.getTime() + MINUTOS_BLOQUEO * 60000)
-          : cuenta.bloqueado_hasta,
-      },
-    });
+    const bloqueada = await this.sumarIntentoFallido(cuenta, ahora);
 
     this.auditarInicioRechazado(correoAcceso, ip, 'CREDENCIALES_INVALIDAS', cuenta.id);
-    if (bloquear) {
-      void this.auditoria.registrar({
-        cuentaUsuarioId: cuenta.id,
-        ip: this.ipLimpia(ip),
-        accion: 'BLOQUEAR_CUENTA',
-        entidadAfectada: 'cuenta_usuario',
-        entidadId: cuenta.id,
-        resultado: ResultadoAuditoria.EXITO,
-      });
+    if (bloqueada) {
+      this.auditarBloqueo(cuenta.id, ip);
     }
+  }
+
+  /**
+   * Guarda un intento fallido más. Si el bloqueo anterior ya venció, la cuenta vuelve a contar desde
+   * cero y se limpia ese bloqueo; si el intento alcanza el máximo, bloquea la cuenta por `MINUTOS_BLOQUEO`.
+   *
+   * @returns `true` si este intento dejó la cuenta bloqueada
+   */
+  private async sumarIntentoFallido(
+    cuenta: Pick<cuenta_usuario, 'id' | 'intentos_fallidos' | 'bloqueado_hasta'>,
+    ahora: Date,
+  ): Promise<boolean> {
+    const bloqueoVencido = cuenta.bloqueado_hasta !== null && cuenta.bloqueado_hasta <= ahora;
+    const intentos = (bloqueoVencido ? 0 : cuenta.intentos_fallidos) + 1;
+    const bloquear = intentos >= MAX_INTENTOS_FALLIDOS;
+    const bloqueadoHasta = bloqueoVencido ? null : cuenta.bloqueado_hasta;
+
+    await this.cuentas.guardarIntentosFallidos(
+      cuenta.id,
+      intentos,
+      bloquear ? new Date(ahora.getTime() + MINUTOS_BLOQUEO * 60000) : bloqueadoHasta,
+    );
+    return bloquear;
+  }
+
+  /** Deja constancia en la bitácora de que la cuenta quedó bloqueada por intentos fallidos. */
+  private auditarBloqueo(cuentaId: string, ip?: string | null): void {
+    void this.auditoria.registrar({
+      cuentaUsuarioId: cuentaId,
+      ip: this.ipLimpia(ip),
+      accion: 'BLOQUEAR_CUENTA',
+      entidadAfectada: 'cuenta_usuario',
+      entidadId: cuentaId,
+      resultado: ResultadoAuditoria.EXITO,
+    });
   }
 
   /** Un acceso correcto limpia los intentos fallidos y el bloqueo, y anota el último acceso. */
@@ -370,16 +387,23 @@ export class AutenticacionService {
 
   /**
    * Permite a un usuario con credenciales temporales establecer su contraseña definitiva
-   * y activa su cuenta de acceso.
+   * y activa su cuenta de acceso. Solo sirve a una cuenta pendiente: una cuenta activa ya tiene contraseña
+   * y debe cambiarla con `cambiarContrasena`, que exige la actual.
+   *
    * @param usuarioId Identificador UUID de la cuenta de usuario
    * @param nuevaContrasena Nueva contraseña definida por el usuario
-   * @returns Objeto con mensaje descriptivo del resultado
+   * @returns Mensaje del resultado y un token nuevo: el anterior es de antes del cambio y ya no se acepta
    */
   async cambiarPasswordInicial(
     usuarioId: string,
     nuevaContrasena: string,
-  ): Promise<{ mensaje: string }> {
+  ): Promise<CambioContrasenaResponse> {
     const cuenta = await this.cuentaParaCambiarContrasena(usuarioId);
+    if (cuenta.estado !== estado_cuenta.PENDIENTE) {
+      throw new BadRequestException(
+        'Su cuenta ya tiene una contraseña definitiva. Use el cambio de contraseña',
+      );
+    }
 
     const esMisma = await bcrypt.compare(nuevaContrasena, cuenta.contrasena_hash);
     if (esMisma) {
@@ -388,29 +412,84 @@ export class AutenticacionService {
       );
     }
 
-    const nuevoHash = await bcrypt.hash(nuevaContrasena, BCRYPT_ROUNDS);
-
-    await this.prisma.cuenta_usuario.update({
-      where: { id: usuarioId },
-      data: {
-        contrasena_hash: nuevoHash,
-        estado: estado_cuenta.ACTIVA,
-        intentos_fallidos: 0,
-        bloqueado_hasta: null,
-        fecha_modificacion: new Date(),
-      },
-    });
-
+    await this.guardarContrasena(cuenta.id, nuevaContrasena, new Date());
     return {
       mensaje: 'Contraseña actualizada exitosamente. Cuenta activada.',
+      access_token: this.emitirTokenDe(cuenta),
     };
   }
 
-  /** La cuenta que va a cambiar su contraseña: debe existir y estar activa o pendiente. */
-  private async cuentaParaCambiarContrasena(usuarioId: string): Promise<cuenta_usuario> {
-    const cuenta = await this.prisma.cuenta_usuario.findUnique({
-      where: { id: usuarioId },
+  /**
+   * Cambia la contraseña de quien tiene la sesión iniciada. Exige la contraseña actual: si es incorrecta
+   * suma un intento fallido, igual que el inicio de sesión, y puede bloquear la cuenta.
+   *
+   * @returns Mensaje del resultado y un token nuevo: las demás sesiones de la cuenta quedan cerradas y esta
+   * continúa con el token nuevo
+   */
+  async cambiarContrasena(
+    usuarioId: string,
+    datos: { contrasenaActual: string; nuevaContrasena: string },
+    ip?: string | null,
+  ): Promise<CambioContrasenaResponse> {
+    const cuenta = await this.cuentaParaCambiarContrasena(usuarioId);
+    if (cuenta.estado !== estado_cuenta.ACTIVA) {
+      throw new BadRequestException('Debe establecer su contraseña inicial antes de cambiarla');
+    }
+
+    await this.exigirContrasenaActual(cuenta, datos.contrasenaActual, ip);
+    if (await bcrypt.compare(datos.nuevaContrasena, cuenta.contrasena_hash)) {
+      throw new BadRequestException('La nueva contraseña debe ser distinta de la actual');
+    }
+
+    await this.guardarContrasena(cuenta.id, datos.nuevaContrasena, new Date());
+    return {
+      mensaje: 'Contraseña actualizada correctamente',
+      access_token: this.emitirTokenDe(cuenta),
+    };
+  }
+
+  /** Verifica la contraseña actual; si no coincide, suma el intento fallido y avisa que es incorrecta. */
+  private async exigirContrasenaActual(
+    cuenta: CuentaConRelaciones,
+    contrasenaActual: string,
+    ip?: string | null,
+  ): Promise<void> {
+    if (await bcrypt.compare(contrasenaActual, cuenta.contrasena_hash)) {
+      return;
+    }
+    const bloqueada = await this.sumarIntentoFallido(cuenta, new Date());
+    if (bloqueada) {
+      this.auditarBloqueo(cuenta.id, ip);
+    }
+    throw new BadRequestException('La contraseña actual es incorrecta');
+  }
+
+  /**
+   * Calcula el hash de la contraseña y la guarda como definitiva: la cuenta queda activa, con el contador de
+   * intentos en cero y con la hora del cambio, que cierra las sesiones emitidas antes. La contraseña se
+   * guarda tal como se escribió, sin recortarla.
+   */
+  private async guardarContrasena(
+    cuentaId: string,
+    nuevaContrasena: string,
+    ahora: Date,
+  ): Promise<void> {
+    const hash = await bcrypt.hash(nuevaContrasena, BCRYPT_ROUNDS);
+    await this.cuentas.guardarContrasena(cuentaId, hash, ahora);
+  }
+
+  /** Token de sesión nuevo para la cuenta, con sus roles y sin extensiones usadas. */
+  private emitirTokenDe(cuenta: CuentaConRelaciones): string {
+    return this.emitirToken({
+      id: cuenta.id,
+      correo: cuenta.correo_acceso,
+      roles: rolesDe(cuenta),
     });
+  }
+
+  /** La cuenta que va a cambiar su contraseña: debe existir y estar activa o pendiente. */
+  private async cuentaParaCambiarContrasena(usuarioId: string): Promise<CuentaConRelaciones> {
+    const cuenta = await this.cuentas.buscarPorId(usuarioId);
 
     if (!cuenta) {
       throw new NotFoundException('Cuenta no encontrada');

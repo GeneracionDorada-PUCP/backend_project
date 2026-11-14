@@ -13,6 +13,7 @@ import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { MailService } from '../../../../common/mail/mail.service.js';
 import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
+import type { RepositorioCuentas } from '../../dominio/puertos/repositorio-cuentas.js';
 import { AutenticacionService } from '../autenticacion.service.js';
 import { RevocacionTokens } from '../revocacion-tokens.js';
 
@@ -55,15 +56,22 @@ function crearServicioConMocks() {
     sign: vi.fn().mockReturnValue('mock-jwt-token'),
   };
 
+  const guardarContrasena = vi.fn().mockResolvedValue(undefined);
+  const cuentas = {
+    buscarPorId: vi.fn().mockImplementation(() => Promise.resolve(cuentaMock)),
+    guardarContrasena,
+  };
+
   const servicio = new AutenticacionService(
     prisma as unknown as PrismaService,
     jwtService as unknown as JwtService,
     {} as unknown as MailService,
     { registrar: vi.fn() } as unknown as AuditoriaService,
     new RevocacionTokens(),
+    cuentas as unknown as RepositorioCuentas,
   );
 
-  return { servicio, prisma, cuentaMock, hashValido };
+  return { servicio, prisma, cuentaMock, hashValido, guardarContrasena };
 }
 
 describe('AutenticacionService: Primer Acceso y Cambio de Contraseña', () => {
@@ -90,22 +98,36 @@ describe('AutenticacionService: Primer Acceso y Cambio de Contraseña', () => {
   });
 
   it('cambiarPasswordInicial actualiza la contraseña y activa la cuenta a ACTIVA', async () => {
-    const { servicio, prisma, cuentaMock } = crearServicioConMocks();
+    const { servicio, cuentaMock, guardarContrasena } = crearServicioConMocks();
     cuentaMock.estado = estado_cuenta.PENDIENTE;
 
     const res = await servicio.cambiarPasswordInicial('cta-1', 'MiNuevaClaveSegura2026!');
 
     expect(res.mensaje).toContain('Cuenta activada');
-    expect(prisma.cuenta_usuario.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'cta-1' },
-        data: expect.objectContaining({
-          estado: estado_cuenta.ACTIVA,
-          intentos_fallidos: 0,
-          bloqueado_hasta: null,
-        }),
-      }),
-    );
+    const [cuentaId, hash, ahora] = guardarContrasena.mock.calls[0] as [string, string, Date];
+    expect(cuentaId).toBe('cta-1');
+    expect(ahora).toBeInstanceOf(Date);
+    expect(await bcrypt.compare('MiNuevaClaveSegura2026!', hash)).toBe(true);
+  });
+
+  it('cambiarPasswordInicial entrega un token nuevo para que la sesión no se cierre con el cambio', async () => {
+    const { servicio, cuentaMock } = crearServicioConMocks();
+    cuentaMock.estado = estado_cuenta.PENDIENTE;
+
+    const res = await servicio.cambiarPasswordInicial('cta-1', 'MiNuevaClaveSegura2026!');
+
+    expect(res.access_token).toBe('mock-jwt-token');
+  });
+
+  it('cambiarPasswordInicial rechaza una cuenta ACTIVA: ya tiene contraseña y debe usar el cambio con la actual', async () => {
+    const { servicio, cuentaMock, guardarContrasena } = crearServicioConMocks();
+    cuentaMock.estado = estado_cuenta.ACTIVA;
+
+    await expect(
+      servicio.cambiarPasswordInicial('cta-1', 'MiNuevaClaveSegura2026!'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(guardarContrasena).not.toHaveBeenCalled();
   });
 
   it('lanza BadRequestException si la nueva contraseña es idéntica a la anterior', async () => {
