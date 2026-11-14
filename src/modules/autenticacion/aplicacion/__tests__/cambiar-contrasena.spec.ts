@@ -10,7 +10,6 @@ import bcrypt from 'bcrypt';
 import { describe, expect, it, vi } from 'vitest';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import type { MailService } from '../../../../common/mail/mail.service.js';
-import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
 import { MAX_INTENTOS_FALLIDOS } from '../../autenticacion.constants.js';
 import type { RepositorioCuentas } from '../../dominio/puertos/repositorio-cuentas.js';
@@ -47,7 +46,6 @@ function crearEntorno(cuenta: Record<string, unknown> | null = {}) {
   const sign = vi.fn().mockReturnValue('token-nuevo');
   const registrar = vi.fn().mockResolvedValue(undefined);
   const servicio = new AutenticacionService(
-    {} as unknown as PrismaService,
     { sign } as unknown as JwtService,
     {} as unknown as MailService,
     { registrar } as unknown as AuditoriaService,

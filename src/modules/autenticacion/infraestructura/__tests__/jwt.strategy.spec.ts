@@ -2,10 +2,10 @@ import { UnauthorizedException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { estado_cuenta } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { RevocacionTokens } from '../aplicacion/revocacion-tokens.js';
-import type { JwtPayload } from '../dominio/autenticacion.types.js';
-import { JwtStrategy } from './jwt.strategy.js';
+import type { PrismaService } from '../../../../prisma/prisma.service.js';
+import { RevocacionTokens } from '../../aplicacion/revocacion-tokens.js';
+import type { JwtPayload } from '../../dominio/autenticacion.types.js';
+import { JwtStrategy } from '../jwt.strategy.js';
 
 /** La fila que devuelve la consulta única de la estrategia: cuenta, persona y roles ya agrupados. */
 const FILA = {
