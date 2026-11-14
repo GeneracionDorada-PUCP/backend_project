@@ -189,6 +189,7 @@ model cuenta_usuario {
   fecha_creacion                         DateTime                    @default(now()) @db.Timestamptz(6)
   intentos_fallidos                      Int                         @default(0)
   bloqueado_hasta                        DateTime?                   @db.Timestamptz(6)
+  contrasena_cambiada_en                 DateTime?                   @db.Timestamptz(6)
   fecha_modificacion                     DateTime                    @default(now()) @db.Timestamptz(6)
   cuenta_rol                             cuenta_rol[]
   persona                                persona                     @relation(fields: [persona_id], references: [id], onUpdate: NoAction, map: "fk_cuenta_usuario_persona")

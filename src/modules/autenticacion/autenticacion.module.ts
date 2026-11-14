@@ -5,7 +5,9 @@ import { PassportModule } from '@nestjs/passport';
 import { AutenticacionController } from './api/autenticacion.controller.js';
 import { AutenticacionService } from './aplicacion/autenticacion.service.js';
 import { RevocacionTokens } from './aplicacion/revocacion-tokens.js';
+import { RepositorioCuentas } from './dominio/puertos/repositorio-cuentas.js';
 import { JwtStrategy } from './infraestructura/jwt.strategy.js';
+import { RepositorioCuentasPrisma } from './infraestructura/repositorio-cuentas.prisma.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
 
@@ -46,6 +48,7 @@ import { AuditoriaModule } from '../auditoria/auditoria.module.js';
       useFactory: (config: ConfigService): RevocacionTokens =>
         RevocacionTokens.desdeConfiguracion(config.get<string>('SESION_AVANZADA')),
     },
+    { provide: RepositorioCuentas, useClass: RepositorioCuentasPrisma },
     JwtStrategy,
     JwtAuthGuard,
     RolesGuard,

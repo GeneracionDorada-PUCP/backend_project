@@ -1,4 +1,6 @@
+import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
+import { AUDITAR_KEY } from '../../../auditoria/auditoria.constants.js';
 import type { AutenticacionService } from '../../aplicacion/autenticacion.service.js';
 import { AutenticacionController } from '../autenticacion.controller.js';
 
@@ -7,6 +9,10 @@ function crear() {
     login: vi.fn().mockResolvedValue({ access_token: 'token' }),
     cerrarSesion: vi.fn().mockReturnValue({ message: 'Sesión cerrada correctamente' }),
     extenderSesion: vi.fn().mockReturnValue({ access_token: 'token-nuevo' }),
+    cambiarContrasena: vi.fn().mockResolvedValue({ mensaje: 'ok', access_token: 'token-nuevo' }),
+    cambiarPasswordInicial: vi
+      .fn()
+      .mockResolvedValue({ mensaje: 'ok', access_token: 'token-nuevo' }),
   };
   const controlador = new AutenticacionController(servicio as unknown as AutenticacionService);
   return { servicio, controlador };
@@ -76,5 +82,41 @@ describe('AutenticacionController', () => {
       debeCambiarPassword: false,
     });
     expect(respuesta).not.toHaveProperty('sesion');
+  });
+
+  it('cambiar la contraseña pasa al servicio la cuenta, el cuerpo y la IP, y devuelve el token nuevo', async () => {
+    const { servicio, controlador } = crear();
+    const usuario = { id: 'cta-1', correo: 'a@colegio.edu.pe', roles: [] } as never;
+    const cuerpo = { contrasenaActual: 'ClaveActual2026!', nuevaContrasena: 'ClaveNueva2026!' };
+
+    const respuesta = await controlador.cambiarContrasena(usuario, cuerpo, '10.0.0.5');
+
+    expect(servicio.cambiarContrasena).toHaveBeenCalledExactlyOnceWith('cta-1', cuerpo, '10.0.0.5');
+    expect(respuesta).toEqual({ mensaje: 'ok', access_token: 'token-nuevo' });
+  });
+
+  it('cambiar la contraseña queda en la bitácora con la acción CAMBIAR_CONTRASENA sobre la cuenta', () => {
+    const metadatos = new Reflector().get<{ accion: string; entidad: string }>(
+      AUDITAR_KEY,
+      // oxlint-disable-next-line typescript/unbound-method -- Reflector lee los metadatos del método; no lo invoca.
+      AutenticacionController.prototype.cambiarContrasena,
+    );
+
+    expect(metadatos).toMatchObject({ accion: 'CAMBIAR_CONTRASENA', entidad: 'cuenta_usuario' });
+  });
+
+  it('la contraseña inicial devuelve el token nuevo que entrega el servicio', async () => {
+    const { servicio, controlador } = crear();
+    const usuario = { id: 'cta-1', correo: 'a@colegio.edu.pe', roles: [] } as never;
+
+    const respuesta = await controlador.cambiarPasswordInicial(usuario, {
+      nuevaContrasena: 'ClaveNueva2026!',
+    });
+
+    expect(servicio.cambiarPasswordInicial).toHaveBeenCalledExactlyOnceWith(
+      'cta-1',
+      'ClaveNueva2026!',
+    );
+    expect(respuesta).toEqual({ mensaje: 'ok', access_token: 'token-nuevo' });
   });
 });

@@ -14,6 +14,7 @@ import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.s
 import { ResultadoAuditoria } from '../../../auditoria/dominio/registro-auditoria.types.js';
 import { MAX_INTENTOS_FALLIDOS } from '../../autenticacion.constants.js';
 import { AutenticacionService } from '../autenticacion.service.js';
+import type { RepositorioCuentas } from '../../dominio/puertos/repositorio-cuentas.js';
 import { RevocacionTokens } from '../revocacion-tokens.js';
 
 const CLAVE = 'ClaveCorrecta2026!';
@@ -51,6 +52,9 @@ function crearEntorno(cuenta: Record<string, unknown> | null) {
     {} as unknown as MailService,
     { registrar } as unknown as AuditoriaService,
     new RevocacionTokens(),
+    {
+      guardarIntentosFallidos: vi.fn().mockResolvedValue(undefined),
+    } as unknown as RepositorioCuentas,
   );
   return { servicio, registrar };
 }

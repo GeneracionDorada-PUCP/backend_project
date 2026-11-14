@@ -14,6 +14,7 @@ import type { MailService } from '../../../../common/mail/mail.service.js';
 import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { AutenticacionService } from '../autenticacion.service.js';
+import type { RepositorioCuentas } from '../../dominio/puertos/repositorio-cuentas.js';
 import { RevocacionTokens } from '../revocacion-tokens.js';
 
 function crearServicioConMocks() {
@@ -59,6 +60,7 @@ function crearServicioConMocks() {
     mailService as unknown as MailService,
     { registrar: vi.fn() } as unknown as AuditoriaService,
     new RevocacionTokens(),
+    {} as unknown as RepositorioCuentas,
   );
 
   return { servicio, prisma, mailService, personaMock, rolMock };
