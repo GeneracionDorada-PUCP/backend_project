@@ -9,13 +9,12 @@ import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { estado_cuenta } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import type { JwtService } from '@nestjs/jwt';
-import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { MailService } from '../../../../common/mail/mail.service.js';
 import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
-import type { RepositorioCuentas } from '../../dominio/puertos/repositorio-cuentas.js';
 import { AutenticacionService } from '../autenticacion.service.js';
 import { RevocacionTokens } from '../revocacion-tokens.js';
+import { comoPuerto, crearCuentasSimuladas } from './cuentas-simuladas.js';
 
 function crearServicioConMocks() {
   const hashValido = bcrypt.hashSync('TempPassword123!', 10);
@@ -42,36 +41,21 @@ function crearServicioConMocks() {
     ],
   };
 
-  const prisma = {
-    cuenta_usuario: {
-      findUnique: vi.fn().mockResolvedValue(cuentaMock),
-      update: vi.fn().mockImplementation((args) => ({
-        ...cuentaMock,
-        ...args.data,
-      })),
-    },
-  };
-
   const jwtService = {
     sign: vi.fn().mockReturnValue('mock-jwt-token'),
   };
 
-  const guardarContrasena = vi.fn().mockResolvedValue(undefined);
-  const cuentas = {
-    buscarPorId: vi.fn().mockImplementation(() => Promise.resolve(cuentaMock)),
-    guardarContrasena,
-  };
+  const cuentas = crearCuentasSimuladas(cuentaMock);
 
   const servicio = new AutenticacionService(
-    prisma as unknown as PrismaService,
     jwtService as unknown as JwtService,
     {} as unknown as MailService,
     { registrar: vi.fn() } as unknown as AuditoriaService,
     new RevocacionTokens(),
-    cuentas as unknown as RepositorioCuentas,
+    comoPuerto(cuentas),
   );
 
-  return { servicio, prisma, cuentaMock, hashValido, guardarContrasena };
+  return { servicio, cuentaMock, hashValido, guardarContrasena: cuentas.guardarContrasena };
 }
 
 describe('AutenticacionService: Primer Acceso y Cambio de Contraseña', () => {

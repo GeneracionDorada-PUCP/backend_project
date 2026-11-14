@@ -9,12 +9,11 @@ import bcrypt from 'bcrypt';
 import { describe, expect, it, vi } from 'vitest';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import type { MailService } from '../../../../common/mail/mail.service.js';
-import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
 import { MAX_INTENTOS_FALLIDOS, MINUTOS_BLOQUEO } from '../../autenticacion.constants.js';
-import type { RepositorioCuentas } from '../../dominio/puertos/repositorio-cuentas.js';
 import { AutenticacionService } from '../autenticacion.service.js';
 import { RevocacionTokens } from '../revocacion-tokens.js';
+import { comoPuerto, crearCuentasSimuladas } from './cuentas-simuladas.js';
 
 const CLAVE = 'ClaveCorrecta2026!';
 const CORREO = 'usuario@colegio.edu.pe';
@@ -30,17 +29,15 @@ function crearEntorno(cuenta: { intentos_fallidos: number; bloqueado_hasta: Date
     cuenta_rol: [{ rol: { id: 'rol-1', nombre: Rol.DOCENTE } }],
     ...cuenta,
   };
-  const prisma = { cuenta_usuario: { findUnique: vi.fn().mockResolvedValue(cuentaMock) } };
-  const guardarIntentosFallidos = vi.fn().mockResolvedValue(undefined);
+  const cuentas = crearCuentasSimuladas(cuentaMock);
   const servicio = new AutenticacionService(
-    prisma as unknown as PrismaService,
     { sign: vi.fn().mockReturnValue('token') } as unknown as JwtService,
     {} as unknown as MailService,
     { registrar: vi.fn().mockResolvedValue(undefined) } as unknown as AuditoriaService,
     new RevocacionTokens(),
-    { guardarIntentosFallidos } as unknown as RepositorioCuentas,
+    comoPuerto(cuentas),
   );
-  return { servicio, guardarIntentosFallidos };
+  return { servicio, guardarIntentosFallidos: cuentas.guardarIntentosFallidos };
 }
 
 describe('contador de contraseñas incorrectas del inicio de sesión', () => {

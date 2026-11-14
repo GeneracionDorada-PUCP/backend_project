@@ -15,3 +15,32 @@ export const MAX_EXTENSIONES_SESION = 1;
  * peticiones en curso con el token viejo; anularlo al instante les daría 401.
  */
 export const GRACIA_EXTENSION_SEGUNDOS = 30;
+
+/** Minutos que vale el enlace de restablecimiento de contraseña desde que se emite. */
+export const MINUTOS_VIGENCIA_ENLACE = 10;
+
+/** Máximo de enlaces de restablecimiento que se emiten para una misma cuenta dentro de la ventana. */
+export const LIMITE_ENLACES_POR_CUENTA = 3;
+
+/** Minutos de la ventana en la que se cuentan los enlaces emitidos para una cuenta. */
+export const VENTANA_LIMITE_POR_CUENTA_MINUTOS = 60;
+
+/** Dirección del frontend para armar el enlace del correo cuando no se define FRONTEND_URL (desarrollo local). */
+export const FRONTEND_URL_POR_DEFECTO = 'http://localhost:5173';
+
+/** Ventana, en milisegundos, en la que se cuentan las peticiones por IP de los endpoints públicos de restablecimiento. */
+export const VENTANA_LIMITE_POR_IP_MS = 15 * 60 * 1000;
+
+/** Peticiones por IP permitidas en la ventana para pedir el enlace de restablecimiento. */
+export const LIMITE_SOLICITUDES_POR_IP = 5;
+
+/** Peticiones por IP permitidas en la ventana para validar el enlace y para restablecer la contraseña. */
+export const LIMITE_RESTABLECIMIENTOS_POR_IP = 10;
+
+/** Respuesta a toda solicitud de enlace, exista o no la cuenta: no revela qué correos están registrados. */
+export const MENSAJE_SOLICITUD_ENLACE =
+  'Si el correo está registrado, le enviamos un enlace para restablecer su contraseña.';
+
+/** Mensaje con el que se responde (429) al superar el límite de peticiones por IP. */
+export const MENSAJE_DEMASIADAS_SOLICITUDES =
+  'Demasiadas solicitudes. Intente nuevamente en unos minutos.';

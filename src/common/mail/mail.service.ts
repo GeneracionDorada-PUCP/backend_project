@@ -2,9 +2,29 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { LoggerService } from '../logger/logger.service.js';
-import type { DatosCorreoCredenciales, ResultadoEnvioCorreo } from './mail.types.js';
+import type {
+  DatosCorreoCredenciales,
+  DatosCorreoRestablecimiento,
+  ResultadoEnvioCorreo,
+} from './mail.types.js';
 
 const ASUNTO_CREDENCIALES = 'Credenciales de Acceso - Colegio de Educación Secundaria';
+const ASUNTO_RESTABLECIMIENTO = 'Restablecimiento de contraseña - Colegio de Educación Secundaria';
+
+/** Estilo del botón del correo de restablecimiento (en línea: los clientes de correo no cargan hojas externas). */
+const ESTILO_BOTON =
+  'display: inline-block; background-color: #1e3a8a; color: #ffffff; padding: 12px 24px; ' +
+  'border-radius: 6px; text-decoration: none; font-weight: bold;';
+
+/** Reemplaza los caracteres con significado en HTML, para poner texto de terceros dentro de la plantilla. */
+function escaparHtml(texto: string): string {
+  return texto
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 /** Parámetros con los que se abre la conexión SMTP. */
 interface ConfiguracionSmtp {
@@ -28,20 +48,25 @@ const ESTILOS_CORREO =
   '.val { font-family: monospace; font-weight: bold; }' +
   '</style>';
 
-/** Documento HTML hasta el título institucional de la tarjeta. */
-const CABECERA_CORREO =
-  '<!DOCTYPE html>' +
-  '<html lang="es">' +
-  '<head>' +
-  '<meta charset="UTF-8">' +
-  '<title>Credenciales de Acceso - Colegio de Educación Secundaria</title>' +
-  ESTILOS_CORREO +
-  '</head>' +
-  '<body>' +
-  '<div class="card">' +
-  '<div class="header">' +
-  '<h1>Sistema de Gestión Escolar - La Generación Dorada</h1>' +
-  '</div>';
+/** Documento HTML hasta el título institucional de la tarjeta; `titulo` es el de la pestaña del cliente de correo. */
+function cabeceraCorreo(titulo: string): string {
+  return (
+    '<!DOCTYPE html>' +
+    '<html lang="es">' +
+    '<head>' +
+    '<meta charset="UTF-8">' +
+    `<title>${titulo}</title>` +
+    ESTILOS_CORREO +
+    '</head>' +
+    '<body>' +
+    '<div class="card">' +
+    '<div class="header">' +
+    '<h1>Sistema de Gestión Escolar - La Generación Dorada</h1>' +
+    '</div>'
+  );
+}
+
+const CABECERA_CORREO = cabeceraCorreo('Credenciales de Acceso - Colegio de Educación Secundaria');
 
 /** Despedida y cierre del documento HTML. */
 const PIE_CORREO =
@@ -190,21 +215,81 @@ export class MailService {
     );
   }
 
-  /** Despacha el correo por SMTP; un fallo del servidor se devuelve como resultado, no se lanza. */
-  private async enviarPorSmtp(
+  /**
+   * Genera la plantilla HTML del correo de restablecimiento de contraseña. El nombre y el enlace se escapan.
+   * @param datos Destinatario, nombre, enlace con el token y minutos de vigencia
+   * @returns Código HTML con estilos embebidos
+   */
+  generarPlantillaRestablecimiento(datos: DatosCorreoRestablecimiento): string {
+    const enlace = escaparHtml(datos.enlace);
+    return (
+      cabeceraCorreo(ASUNTO_RESTABLECIMIENTO) +
+      `<p>Estimado(a) <strong>${escaparHtml(datos.nombrePersona)}</strong>,</p>` +
+      '<p>Recibimos una solicitud para restablecer la contraseña de su cuenta institucional. ' +
+      'Use el siguiente botón para definir una nueva contraseña.</p>' +
+      `<p style="text-align: center; margin: 24px 0;"><a href="${enlace}" style="${ESTILO_BOTON}">` +
+      'Restablecer contraseña</a></p>' +
+      '<p style="font-size: 13px; color: #64748b;">' +
+      `El enlace vence en ${datos.vigenciaMinutos} minutos y solo puede usarse una vez.</p>` +
+      '<div class="box">' +
+      '<p style="margin: 0 0 6px 0; font-size: 12px;">Si el botón no funciona, copie este enlace en su navegador:</p>' +
+      `<p style="margin: 0; font-size: 12px; word-break: break-all;"><a href="${enlace}">${enlace}</a></p>` +
+      '</div>' +
+      '<p style="font-size: 13px; color: #64748b;">' +
+      'Si usted no solicitó este cambio, ignore este correo: su contraseña actual no se modificará.</p>' +
+      PIE_CORREO
+    );
+  }
+
+  /**
+   * Envía el correo con el enlace de restablecimiento. El enlace lleva el token en claro: ni este método ni
+   * sus registros lo escriben, ni en modo simulado.
+   * @param datos Destinatario, nombre, enlace con el token y minutos de vigencia
+   * @returns Objeto con el resultado del envío
+   */
+  async enviarRestablecimiento(datos: DatosCorreoRestablecimiento): Promise<ResultadoEnvioCorreo> {
+    const transporter = this.obtenerTransporter();
+    if (!transporter) {
+      this.logger.log(
+        `[MailService] [SANDBOX] Correo de restablecimiento simulado para '${datos.destinatario}'`,
+      );
+      return { exito: true, mensajeId: `sandbox-${Date.now()}-${datos.destinatario}` };
+    }
+
+    return this.despacharCorreo(transporter, {
+      destinatario: datos.destinatario,
+      asunto: ASUNTO_RESTABLECIMIENTO,
+      html: this.generarPlantillaRestablecimiento(datos),
+    });
+  }
+
+  /** Despacha el correo de credenciales por SMTP. */
+  private enviarPorSmtp(
     transporter: Transporter,
     datos: DatosCorreoCredenciales,
+  ): Promise<ResultadoEnvioCorreo> {
+    return this.despacharCorreo(transporter, {
+      destinatario: datos.destinatario,
+      asunto: ASUNTO_CREDENCIALES,
+      html: this.generarPlantillaCredenciales(datos),
+    });
+  }
+
+  /** Despacha un correo por SMTP; un fallo del servidor se devuelve como resultado, no se lanza. */
+  private async despacharCorreo(
+    transporter: Transporter,
+    contenido: { destinatario: string; asunto: string; html: string },
   ): Promise<ResultadoEnvioCorreo> {
     try {
       const info = await transporter.sendMail({
         from: this.remitente(),
-        to: datos.destinatario,
-        subject: ASUNTO_CREDENCIALES,
-        html: this.generarPlantillaCredenciales(datos),
+        to: contenido.destinatario,
+        subject: contenido.asunto,
+        html: contenido.html,
       });
 
       this.logger.log(
-        `[MailService] Correo enviado exitosamente a '${datos.destinatario}' ` +
+        `[MailService] Correo enviado exitosamente a '${contenido.destinatario}' ` +
           `(MessageId: ${info.messageId})`,
       );
 
@@ -212,7 +297,7 @@ export class MailService {
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : String(err);
       this.logger.error(
-        `[MailService] Error al enviar correo a '${datos.destinatario}': ${errorMsg}`,
+        `[MailService] Error al enviar correo a '${contenido.destinatario}': ${errorMsg}`,
       );
       return { exito: false, error: errorMsg };
     }
