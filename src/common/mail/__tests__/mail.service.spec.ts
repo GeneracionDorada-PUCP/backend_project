@@ -9,6 +9,9 @@ import type { ConfigService } from '@nestjs/config';
 import type { LoggerService } from '../../logger/logger.service.js';
 import { MailService } from '../mail.service.js';
 
+/** Doble del nombre de la institución: estas pruebas no dependen de la base de datos. */
+const NOMBRE_DE_PRUEBA = { obtener: () => Promise.resolve('Colegio San Martín') } as never;
+
 describe('MailService: Envío de correos y plantillas', () => {
   const configService = {
     get: vi.fn().mockImplementation((key: string) => {
@@ -26,7 +29,7 @@ describe('MailService: Envío de correos y plantillas', () => {
   } as unknown as LoggerService;
 
   it('genera la plantilla HTML con los datos correctos de la persona', () => {
-    const servicio = new MailService(configService, loggerService);
+    const servicio = new MailService(configService, loggerService, NOMBRE_DE_PRUEBA);
 
     const html = servicio.generarPlantillaCredenciales({
       destinatario: 'docente@colegio.edu.pe',
@@ -44,7 +47,7 @@ describe('MailService: Envío de correos y plantillas', () => {
   });
 
   it('opera en modo sandbox cuando no hay SMTP configurado y registra el correo', async () => {
-    const servicio = new MailService(configService, loggerService);
+    const servicio = new MailService(configService, loggerService, NOMBRE_DE_PRUEBA);
 
     const resultado = await servicio.enviarCredencialesIniciales({
       destinatario: 'apoderado@colegio.edu.pe',

@@ -59,7 +59,7 @@ describe('Conflictos de unicidad al registrar o actualizar', () => {
       const prisma = { institucion: { create: vi.fn().mockRejectedValue(errorDeUnicidad()) } };
 
       await expect(
-        new InstitucionesService(prisma as never).create({
+        new InstitucionesService(prisma as never, { invalidar: vi.fn() } as never).create({
           nombre: 'Colegio',
           codigoModular: '0123456',
         }),
@@ -75,7 +75,9 @@ describe('Conflictos de unicidad al registrar o actualizar', () => {
       };
 
       await expect(
-        new InstitucionesService(prisma as never).update('i1', { codigoModular: '0123456' }),
+        new InstitucionesService(prisma as never, { invalidar: vi.fn() } as never).update('i1', {
+          codigoModular: '0123456',
+        }),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -84,7 +86,7 @@ describe('Conflictos de unicidad al registrar o actualizar', () => {
       const prisma = { institucion: { create: vi.fn().mockRejectedValue(caida) } };
 
       await expect(
-        new InstitucionesService(prisma as never).create({
+        new InstitucionesService(prisma as never, { invalidar: vi.fn() } as never).create({
           nombre: 'Colegio',
           codigoModular: '0123456',
         }),

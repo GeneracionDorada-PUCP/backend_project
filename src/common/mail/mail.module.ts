@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { InstitucionesModule } from '../../modules/estructura-escolar/instituciones/instituciones.module.js';
 import { MailService } from './mail.service.js';
 import { LoggerService } from '../logger/logger.service.js';
 
@@ -11,7 +12,7 @@ import { LoggerService } from '../logger/logger.service.js';
  */
 @Global()
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, InstitucionesModule],
   providers: [MailService, LoggerService],
   exports: [MailService],
 })

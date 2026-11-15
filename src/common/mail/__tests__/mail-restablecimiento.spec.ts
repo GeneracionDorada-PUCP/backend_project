@@ -8,6 +8,9 @@ import type { LoggerService } from '../../logger/logger.service.js';
 import { MailService } from '../mail.service.js';
 import type { DatosCorreoRestablecimiento } from '../mail.types.js';
 
+/** Doble del nombre de la institución: estas pruebas no dependen de la base de datos. */
+const NOMBRE_DE_PRUEBA = { obtener: () => Promise.resolve('Colegio San Martín') } as never;
+
 const sendMail = vi.fn();
 vi.mock('nodemailer', () => ({
   default: { createTransport: vi.fn(() => ({ sendMail })) },
@@ -37,7 +40,7 @@ function crear(smtp: boolean) {
         : undefined,
   } as unknown as ConfigService;
   const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  const servicio = new MailService(config, logger as unknown as LoggerService);
+  const servicio = new MailService(config, logger as unknown as LoggerService, NOMBRE_DE_PRUEBA);
   return { servicio, logger };
 }
 

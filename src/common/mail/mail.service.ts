@@ -1,12 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
+import { NombreInstitucionService } from '../../modules/estructura-escolar/instituciones/aplicacion/nombre-institucion.service.js';
 import { LoggerService } from '../logger/logger.service.js';
 import type {
   DatosCorreoCredenciales,
   DatosCorreoRestablecimiento,
   ResultadoEnvioCorreo,
 } from './mail.types.js';
+
+/** Nombre que llevan los correos cuando no se puede leer el de la institución. */
+const NOMBRE_RESPALDO = 'Colegio';
 
 const ASUNTO_CREDENCIALES = 'Credenciales de Acceso - Colegio de Educación Secundaria';
 const ASUNTO_RESTABLECIMIENTO = 'Restablecimiento de contraseña - Colegio de Educación Secundaria';
@@ -48,8 +52,11 @@ const ESTILOS_CORREO =
   '.val { font-family: monospace; font-weight: bold; }' +
   '</style>';
 
-/** Documento HTML hasta el título institucional de la tarjeta; `titulo` es el de la pestaña del cliente de correo. */
-function cabeceraCorreo(titulo: string): string {
+/**
+ * Documento HTML hasta el título institucional de la tarjeta; `titulo` es el de la pestaña del cliente
+ * de correo y `nombre` el de la institución.
+ */
+function cabeceraCorreo(titulo: string, nombre: string): string {
   return (
     '<!DOCTYPE html>' +
     '<html lang="es">' +
@@ -61,23 +68,24 @@ function cabeceraCorreo(titulo: string): string {
     '<body>' +
     '<div class="card">' +
     '<div class="header">' +
-    '<h1>Sistema de Gestión Escolar - La Generación Dorada</h1>' +
+    `<h1>Sistema de Gestión Escolar - ${escaparHtml(nombre)}</h1>` +
     '</div>'
   );
 }
 
-const CABECERA_CORREO = cabeceraCorreo('Credenciales de Acceso - Colegio de Educación Secundaria');
-
-/** Despedida y cierre del documento HTML. */
-const PIE_CORREO =
-  '<p style="margin-top: 20px; font-size: 13px; color: #64748b;">' +
-  'Atentamente,<br>' +
-  '<strong>Dirección Académica y Administrativa</strong><br>' +
-  'Colegio La Generación Dorada' +
-  '</p>' +
-  '</div>' +
-  '</body>' +
-  '</html>';
+/** Despedida y cierre del documento HTML, firmada con el nombre de la institución. */
+function pieCorreo(nombre: string): string {
+  return (
+    '<p style="margin-top: 20px; font-size: 13px; color: #64748b;">' +
+    'Atentamente,<br>' +
+    '<strong>Dirección Académica y Administrativa</strong><br>' +
+    escaparHtml(nombre) +
+    '</p>' +
+    '</div>' +
+    '</body>' +
+    '</html>'
+  );
+}
 
 /**
  * @fileoverview Servicio transversal para el envío de notificaciones y correos institucionales.
@@ -94,6 +102,7 @@ export class MailService {
   constructor(
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
+    private readonly nombreInstitucion: NombreInstitucionService,
   ) {}
 
   /**
@@ -165,11 +174,18 @@ export class MailService {
   /**
    * Genera la plantilla HTML institucional para credenciales de acceso temporal
    * @param datos Información de la persona y sus credenciales
+   * @param nombreInstitucion Nombre de la institución para la cabecera y la firma
    * @returns Código HTML con estilos embebidos
    */
-  generarPlantillaCredenciales(datos: DatosCorreoCredenciales): string {
+  generarPlantillaCredenciales(
+    datos: DatosCorreoCredenciales,
+    nombreInstitucion: string = NOMBRE_RESPALDO,
+  ): string {
     return (
-      CABECERA_CORREO +
+      cabeceraCorreo(
+        'Credenciales de Acceso - Colegio de Educación Secundaria',
+        nombreInstitucion,
+      ) +
       `<p>Estimado(a) <strong>${datos.nombrePersona}</strong>,</p>` +
       '<p>Le damos una cordial bienvenida a nuestra comunidad educativa. Se ha creado satisfactoriamente su cuenta institucional con el rol de ' +
       `<strong>${datos.rol}</strong>.</p>` +
@@ -180,7 +196,7 @@ export class MailService {
       '<div class="row"><span>Contraseña temporal:</span> ' +
       `<span class="val">${datos.contrasenaTemporal}</span></div>` +
       '</div>' +
-      PIE_CORREO
+      pieCorreo(nombreInstitucion)
     );
   }
 
@@ -207,23 +223,37 @@ export class MailService {
     return this.enviarPorSmtp(transporter, datos);
   }
 
+  /** Nombre de la institución para los correos; si no se puede leer, «Colegio»: el correo sale igual. */
+  private async nombreDeLaInstitucion(): Promise<string> {
+    try {
+      return (await this.nombreInstitucion.obtener()) ?? NOMBRE_RESPALDO;
+    } catch {
+      return NOMBRE_RESPALDO;
+    }
+  }
+
   /** Dirección que figura como remitente: la configurada o, a falta de ella, la cuenta SMTP. */
-  private remitente(): string {
+  private remitente(nombreInstitucion: string): string {
+    const nombre = nombreInstitucion.replace(/"/g, '');
     return (
       this.configService.get<string>('SMTP_FROM') ??
-      `"Colegio La Generación Dorada" <${this.configService.get<string>('SMTP_USER') ?? 'no-reply@colegio.edu.pe'}>`
+      `"${nombre}" <${this.configService.get<string>('SMTP_USER') ?? 'no-reply@colegio.edu.pe'}>`
     );
   }
 
   /**
    * Genera la plantilla HTML del correo de restablecimiento de contraseña. El nombre y el enlace se escapan.
    * @param datos Destinatario, nombre, enlace con el token y minutos de vigencia
+   * @param nombreInstitucion Nombre de la institución para la cabecera y la firma
    * @returns Código HTML con estilos embebidos
    */
-  generarPlantillaRestablecimiento(datos: DatosCorreoRestablecimiento): string {
+  generarPlantillaRestablecimiento(
+    datos: DatosCorreoRestablecimiento,
+    nombreInstitucion: string = NOMBRE_RESPALDO,
+  ): string {
     const enlace = escaparHtml(datos.enlace);
     return (
-      cabeceraCorreo(ASUNTO_RESTABLECIMIENTO) +
+      cabeceraCorreo(ASUNTO_RESTABLECIMIENTO, nombreInstitucion) +
       `<p>Estimado(a) <strong>${escaparHtml(datos.nombrePersona)}</strong>,</p>` +
       '<p>Recibimos una solicitud para restablecer la contraseña de su cuenta institucional. ' +
       'Use el siguiente botón para definir una nueva contraseña.</p>' +
@@ -237,7 +267,7 @@ export class MailService {
       '</div>' +
       '<p style="font-size: 13px; color: #64748b;">' +
       'Si usted no solicitó este cambio, ignore este correo: su contraseña actual no se modificará.</p>' +
-      PIE_CORREO
+      pieCorreo(nombreInstitucion)
     );
   }
 
@@ -256,33 +286,37 @@ export class MailService {
       return { exito: true, mensajeId: `sandbox-${Date.now()}-${datos.destinatario}` };
     }
 
+    const nombreInstitucion = await this.nombreDeLaInstitucion();
     return this.despacharCorreo(transporter, {
       destinatario: datos.destinatario,
       asunto: ASUNTO_RESTABLECIMIENTO,
-      html: this.generarPlantillaRestablecimiento(datos),
+      html: this.generarPlantillaRestablecimiento(datos, nombreInstitucion),
+      nombreInstitucion,
     });
   }
 
   /** Despacha el correo de credenciales por SMTP. */
-  private enviarPorSmtp(
+  private async enviarPorSmtp(
     transporter: Transporter,
     datos: DatosCorreoCredenciales,
   ): Promise<ResultadoEnvioCorreo> {
+    const nombreInstitucion = await this.nombreDeLaInstitucion();
     return this.despacharCorreo(transporter, {
       destinatario: datos.destinatario,
       asunto: ASUNTO_CREDENCIALES,
-      html: this.generarPlantillaCredenciales(datos),
+      html: this.generarPlantillaCredenciales(datos, nombreInstitucion),
+      nombreInstitucion,
     });
   }
 
   /** Despacha un correo por SMTP; un fallo del servidor se devuelve como resultado, no se lanza. */
   private async despacharCorreo(
     transporter: Transporter,
-    contenido: { destinatario: string; asunto: string; html: string },
+    contenido: { destinatario: string; asunto: string; html: string; nombreInstitucion: string },
   ): Promise<ResultadoEnvioCorreo> {
     try {
       const info = await transporter.sendMail({
-        from: this.remitente(),
+        from: this.remitente(contenido.nombreInstitucion),
         to: contenido.destinatario,
         subject: contenido.asunto,
         html: contenido.html,
