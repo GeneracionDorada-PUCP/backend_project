@@ -6,6 +6,8 @@ import { sumarMinutos } from './hora.js';
 import type { Franja } from '../tipos/horario.types.js';
 import type { Jornada } from '../modelo/jornada.js';
 import type { CeldaMatriz, FilaMatriz, Matriz } from '../tipos/matriz.types.js';
+import { TipoCelda } from '../modelo/tipo-celda.js';
+import { TipoFila } from '../modelo/tipo-fila.js';
 
 /**
  * @description Arma la matriz semanal de un horario: una fila por franja, con una celda por día,
@@ -21,7 +23,7 @@ export class ConstructorMatriz {
 
     for (const franja of jornada.franjas) {
       filas.push({
-        tipo: 'FRANJA',
+        tipo: TipoFila.FRANJA,
         franja,
         celdas: this.celdasDeLaFranja(franja, celdasPorClave),
       });
@@ -29,7 +31,7 @@ export class ConstructorMatriz {
       const receso = jornada.recesoDespuesDe(franja.orden);
       if (receso) {
         filas.push({
-          tipo: 'RECESO',
+          tipo: TipoFila.RECESO,
           despuesDeHora: receso.despuesDeHora,
           horaInicio: franja.horaFin,
           horaFin: sumarMinutos(franja.horaFin, receso.duracionMin),
@@ -53,8 +55,8 @@ export class ConstructorMatriz {
         celdas.set(
           claveCelda(sesion.dia, franjaId),
           indice === 0
-            ? { tipo: 'INICIO', ...base, alto: sesion.franjaIds.length }
-            : { tipo: 'CONTINUACION', ...base },
+            ? { tipo: TipoCelda.INICIO, ...base, alto: sesion.franjaIds.length }
+            : { tipo: TipoCelda.CONTINUACION, ...base },
         );
       });
     }
@@ -68,7 +70,7 @@ export class ConstructorMatriz {
   ): Record<DiaSemana, CeldaMatriz> {
     const celdas = {} as Record<DiaSemana, CeldaMatriz>;
     for (const dia of DIAS_LECTIVOS) {
-      celdas[dia] = celdasPorClave.get(claveCelda(dia, franja.id)) ?? { tipo: 'VACIA' };
+      celdas[dia] = celdasPorClave.get(claveCelda(dia, franja.id)) ?? { tipo: TipoCelda.VACIA };
     }
     return celdas;
   }

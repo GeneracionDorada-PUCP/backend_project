@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { CodigoAdvertencia } from '../../dominio/tipos/horario.types.js';
+import { CodigoAdvertencia } from '../../dominio/modelo/codigo-advertencia.js';
 
 /**
  * @description Aviso de que un curso del horario quedó desactualizado respecto de la configuración.
@@ -8,7 +8,7 @@ export class AdvertenciaRespuesta {
   @ApiProperty({
     description:
       'DOCENTE_NO_DISPONIBLE: el docente fue desactivado; CURSO_FUERA_DEL_GRADO: el curso ya no es del grado y aún tiene clases; HORAS_MODIFICADAS: las horas semanales del curso cambiaron y ya no coinciden con el horario. Las dos primeras impiden aprobar',
-    enum: ['DOCENTE_NO_DISPONIBLE', 'CURSO_FUERA_DEL_GRADO', 'HORAS_MODIFICADAS'],
+    enum: CodigoAdvertencia,
     enumName: 'CodigoAdvertencia',
   })
   codigo: CodigoAdvertencia;

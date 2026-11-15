@@ -1,10 +1,6 @@
 import type { AsignacionCursoEntity } from '../modelo/asignacion-curso.entity.js';
-import type {
-  AvanceCurso,
-  CursoDelGrado,
-  EstadoCurso,
-  ResultadoCompletitud,
-} from '../tipos/horario.types.js';
+import type { AvanceCurso, CursoDelGrado, ResultadoCompletitud } from '../tipos/horario.types.js';
+import { EstadoCurso } from '../modelo/estado-curso.js';
 
 /**
  * @description Decide si un horario está completo: cada curso del grado debe tener asignados
@@ -17,7 +13,8 @@ export class ReglaCompletitud {
     cursos: readonly CursoDelGrado[],
   ): ResultadoCompletitud {
     const avances = cursos.map((curso) => this.evaluarCurso(curso, asignaciones));
-    const completo = avances.length > 0 && avances.every((avance) => avance.estado === 'COMPLETO');
+    const completo =
+      avances.length > 0 && avances.every((avance) => avance.estado === EstadoCurso.COMPLETO);
     return { completo, cursos: avances };
   }
 
@@ -42,11 +39,11 @@ export class ReglaCompletitud {
 
   private estadoDelCurso(horasRequeridas: number | null, horasAsignadas: number): EstadoCurso {
     if (horasRequeridas === null) {
-      return 'SIN_HORAS_DEFINIDAS';
+      return EstadoCurso.SIN_HORAS_DEFINIDAS;
     }
     if (horasAsignadas === horasRequeridas) {
-      return 'COMPLETO';
+      return EstadoCurso.COMPLETO;
     }
-    return horasAsignadas > horasRequeridas ? 'EXCEDIDO' : 'INCOMPLETO';
+    return horasAsignadas > horasRequeridas ? EstadoCurso.EXCEDIDO : EstadoCurso.INCOMPLETO;
   }
 }

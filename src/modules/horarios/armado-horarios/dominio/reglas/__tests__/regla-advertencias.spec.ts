@@ -6,6 +6,8 @@ import { EstadoHorario } from '../../modelo/estado-horario.js';
 import type { DocenteResumen } from '../../tipos/consultas.types.js';
 import type { AvanceCurso } from '../../tipos/horario.types.js';
 import { ReglaAdvertencias, type EntradaAdvertencias } from '../regla-advertencias.js';
+import { CodigoAdvertencia } from '../../modelo/codigo-advertencia.js';
+import { EstadoCurso } from '../../modelo/estado-curso.js';
 
 const regla = new ReglaAdvertencias();
 
@@ -23,7 +25,7 @@ function avance(parcial: Partial<AvanceCurso> & { componenteId: string }): Avanc
     horasRequeridas: 2,
     horasAsignadas: 2,
     docenteId: 'd1',
-    estado: 'COMPLETO',
+    estado: EstadoCurso.COMPLETO,
     ...parcial,
   };
 }
@@ -54,7 +56,7 @@ describe('ReglaAdvertencias', () => {
 
       expect(resultado).toEqual([
         {
-          codigo: 'DOCENTE_NO_DISPONIBLE',
+          codigo: CodigoAdvertencia.DOCENTE_NO_DISPONIBLE,
           mensaje: 'Ana Torres ya no se encuentra disponible; cambie el docente de Matemática',
           componenteId: 'mat',
           docenteId: 'd1',
@@ -66,14 +68,16 @@ describe('ReglaAdvertencias', () => {
       const resultado = regla.evaluar(entrada({ docentes: [] }));
 
       expect(resultado).toHaveLength(1);
-      expect(resultado[0]?.codigo).toBe('DOCENTE_NO_DISPONIBLE');
+      expect(resultado[0]?.codigo).toBe(CodigoAdvertencia.DOCENTE_NO_DISPONIBLE);
     });
 
     it('ignora a un docente desactivado cuyo curso no tiene clases', () => {
       const resultado = regla.evaluar(
         entrada({
           asignaciones: [asignacion('mat', 'd1', 0)],
-          avances: [avance({ componenteId: 'mat', horasAsignadas: 0, estado: 'INCOMPLETO' })],
+          avances: [
+            avance({ componenteId: 'mat', horasAsignadas: 0, estado: EstadoCurso.INCOMPLETO }),
+          ],
           docentes: [{ ...DOCENTE_ACTIVO, disponible: false }],
         }),
       );
@@ -93,7 +97,7 @@ describe('ReglaAdvertencias', () => {
 
       expect(resultado).toEqual([
         {
-          codigo: 'CURSO_FUERA_DEL_GRADO',
+          codigo: CodigoAdvertencia.CURSO_FUERA_DEL_GRADO,
           mensaje: 'Arte y Cultura ya no corresponde a este grado; libere sus clases',
           componenteId: 'arte',
         },
@@ -124,14 +128,17 @@ describe('ReglaAdvertencias', () => {
         nombre: 'Matemática',
         horasRequeridas: 1,
         horasAsignadas: 2,
-        estado: 'EXCEDIDO',
+        estado: EstadoCurso.EXCEDIDO,
       });
 
       for (const estado of [EstadoHorario.BORRADOR, EstadoHorario.PUBLICADO]) {
         const resultado = regla.evaluar(entrada({ estado, avances: [excedido] }));
 
         expect(resultado).toEqual([
-          expect.objectContaining({ codigo: 'HORAS_MODIFICADAS', componenteId: 'mat' }),
+          expect.objectContaining({
+            codigo: CodigoAdvertencia.HORAS_MODIFICADAS,
+            componenteId: 'mat',
+          }),
         ]);
       }
     });
@@ -139,7 +146,9 @@ describe('ReglaAdvertencias', () => {
     it('en borrador no avisa de un curso incompleto: es parte de armar el horario', () => {
       const resultado = regla.evaluar(
         entrada({
-          avances: [avance({ componenteId: 'mat', horasAsignadas: 1, estado: 'INCOMPLETO' })],
+          avances: [
+            avance({ componenteId: 'mat', horasAsignadas: 1, estado: EstadoCurso.INCOMPLETO }),
+          ],
         }),
       );
 
@@ -156,7 +165,7 @@ describe('ReglaAdvertencias', () => {
               nombre: 'Matemática',
               horasRequeridas: 3,
               horasAsignadas: 2,
-              estado: 'INCOMPLETO',
+              estado: EstadoCurso.INCOMPLETO,
             }),
           ],
         }),
@@ -164,7 +173,7 @@ describe('ReglaAdvertencias', () => {
 
       expect(resultado).toEqual([
         {
-          codigo: 'HORAS_MODIFICADAS',
+          codigo: CodigoAdvertencia.HORAS_MODIFICADAS,
           mensaje: 'Matemática requiere 3 h por semana y el horario tiene 2 h',
           componenteId: 'mat',
         },
@@ -180,7 +189,7 @@ describe('ReglaAdvertencias', () => {
               componenteId: 'mat',
               nombre: 'Matemática',
               horasRequeridas: null,
-              estado: 'SIN_HORAS_DEFINIDAS',
+              estado: EstadoCurso.SIN_HORAS_DEFINIDAS,
             }),
           ],
         }),
@@ -201,7 +210,7 @@ describe('ReglaAdvertencias', () => {
               componenteId: 'mat',
               horasRequeridas: 3,
               horasAsignadas: 2,
-              estado: 'INCOMPLETO',
+              estado: EstadoCurso.INCOMPLETO,
             }),
           ],
           docentes: [{ ...DOCENTE_ACTIVO, disponible: false }],
@@ -209,9 +218,15 @@ describe('ReglaAdvertencias', () => {
       );
 
       expect(new Set(todas.map((a) => a.codigo))).toEqual(
-        new Set(['DOCENTE_NO_DISPONIBLE', 'CURSO_FUERA_DEL_GRADO', 'HORAS_MODIFICADAS']),
+        new Set([
+          CodigoAdvertencia.DOCENTE_NO_DISPONIBLE,
+          CodigoAdvertencia.CURSO_FUERA_DEL_GRADO,
+          CodigoAdvertencia.HORAS_MODIFICADAS,
+        ]),
       );
-      expect(regla.bloqueantes(todas).every((a) => a.codigo !== 'HORAS_MODIFICADAS')).toBe(true);
+      expect(
+        regla.bloqueantes(todas).every((a) => a.codigo !== CodigoAdvertencia.HORAS_MODIFICADAS),
+      ).toBe(true);
       expect(regla.bloqueantes(todas).length).toBe(todas.length - 1);
     });
   });

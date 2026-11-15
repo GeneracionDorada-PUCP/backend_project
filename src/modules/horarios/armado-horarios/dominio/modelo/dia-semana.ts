@@ -1,14 +1,10 @@
+import { dia_semana as DiaSemana } from '@prisma/client';
+
 /**
- * @description Días de la semana en que hay clases. Los valores coinciden con el enum
- * `dia_semana` de la base de datos (de lunes a viernes).
+ * @description Días de la semana en que hay clases. Es el enum `dia_semana` de la base de datos
+ * (de lunes a viernes), tal como lo genera Prisma: si la base cambia, cambia aquí sin tocar nada.
  */
-export enum DiaSemana {
-  LUNES = 'LUNES',
-  MARTES = 'MARTES',
-  MIERCOLES = 'MIERCOLES',
-  JUEVES = 'JUEVES',
-  VIERNES = 'VIERNES',
-}
+export { DiaSemana };
 
 /** Días con clases, en el orden en que se muestran en la matriz. */
 export const DIAS_LECTIVOS: readonly DiaSemana[] = [

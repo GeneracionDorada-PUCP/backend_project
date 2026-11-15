@@ -9,6 +9,7 @@ import { HorarioEntity } from '../dominio/modelo/horario.entity.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import type { Cruce } from '../dominio/tipos/horario.types.js';
 import { aDiaSemana, aHorario, INCLUDE_HORARIO, type HorarioConRelaciones } from './mapeadores.js';
+import { TipoCruce } from '../dominio/modelo/tipo-cruce.js';
 
 /** Claves del bloqueo de aviso (advisory lock) de PostgreSQL, separadas por tipo de recurso. */
 const CLAVE_BLOQUEO_HORARIO = 7001;
@@ -235,7 +236,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     });
 
     return choques.map((choque) => ({
-      tipo: 'DOCENTE' as const,
+      tipo: TipoCruce.DOCENTE,
       dia: aDiaSemana(choque.dia_semana),
       franjaId: choque.franja_horaria_id,
       seccionId: choque.asignacion_curso.horario.seccion_grado_anio_id,
@@ -392,7 +393,7 @@ function conflictoDeBloques(error: unknown, bloques: readonly BloqueHorarioEntit
       message: 'Alguna de las franjas ya tiene una clase en esta sección',
       codigo: 'CRUCE',
       detalle: bloques.map((bloque) => ({
-        tipo: 'SECCION' as const,
+        tipo: TipoCruce.SECCION,
         dia: bloque.dia,
         franjaId: bloque.franjaId,
       })),

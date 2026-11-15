@@ -16,6 +16,7 @@ import type {
 } from '../tipos/horario.types.js';
 import type { Jornada } from './jornada.js';
 import { ReglaCompletitud } from '../reglas/regla-completitud.js';
+import { EstadoCurso } from './estado-curso.js';
 
 export interface DatosHorario {
   id?: string;
@@ -253,7 +254,7 @@ export class HorarioEntity {
       throw new ErrorHorario(
         CodigoErrorHorario.HORARIO_INCOMPLETO,
         'No se puede aprobar: el horario está incompleto',
-        completitud.cursos.filter((curso) => curso.estado !== 'COMPLETO'),
+        completitud.cursos.filter((curso) => curso.estado !== EstadoCurso.COMPLETO),
       );
     }
 

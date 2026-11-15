@@ -5,6 +5,8 @@ import { ConstructorMatriz } from '../constructor-matriz.js';
 import { DiaSemana } from '../../modelo/dia-semana.js';
 import { Jornada } from '../../modelo/jornada.js';
 import type { FilaFranja } from '../../tipos/matriz.types.js';
+import { TipoCelda } from '../../modelo/tipo-celda.js';
+import { TipoFila } from '../../modelo/tipo-fila.js';
 
 function crearJornada(): Jornada {
   const horas = [
@@ -28,7 +30,7 @@ function crearJornada(): Jornada {
 const constructor = new ConstructorMatriz();
 
 function filasDeFranja(matriz: ReturnType<ConstructorMatriz['construir']>): FilaFranja[] {
-  return matriz.filas.filter((fila): fila is FilaFranja => fila.tipo === 'FRANJA');
+  return matriz.filas.filter((fila): fila is FilaFranja => fila.tipo === TipoFila.FRANJA);
 }
 
 describe('ConstructorMatriz', () => {
@@ -36,12 +38,12 @@ describe('ConstructorMatriz', () => {
     const matriz = constructor.construir([], crearJornada());
 
     expect(matriz.filas.map((fila) => fila.tipo)).toEqual([
-      'FRANJA',
-      'FRANJA',
-      'FRANJA',
-      'FRANJA',
-      'RECESO',
-      'FRANJA',
+      TipoFila.FRANJA,
+      TipoFila.FRANJA,
+      TipoFila.FRANJA,
+      TipoFila.FRANJA,
+      TipoFila.RECESO,
+      TipoFila.FRANJA,
     ]);
   });
 
@@ -49,7 +51,7 @@ describe('ConstructorMatriz', () => {
     const receso = constructor.construir([], crearJornada()).filas[4];
 
     expect(receso).toEqual({
-      tipo: 'RECESO',
+      tipo: TipoFila.RECESO,
       despuesDeHora: 4,
       horaInicio: '11:00',
       horaFin: '11:30',
@@ -60,7 +62,9 @@ describe('ConstructorMatriz', () => {
   it('deja vacías las celdas sin clase', () => {
     const franja = filasDeFranja(constructor.construir([], crearJornada()))[0];
 
-    expect(Object.values(franja.celdas).every((celda) => celda.tipo === 'VACIA')).toBe(true);
+    expect(Object.values(franja.celdas).every((celda) => celda.tipo === TipoCelda.VACIA)).toBe(
+      true,
+    );
   });
 
   it('marca el inicio de una clase con su alto y las franjas siguientes como continuación', () => {
@@ -71,19 +75,19 @@ describe('ConstructorMatriz', () => {
 
     const filas = filasDeFranja(constructor.construir([asignacion], crearJornada()));
 
-    expect(filas[0].celdas[DiaSemana.LUNES]).toEqual({ tipo: 'VACIA' });
+    expect(filas[0].celdas[DiaSemana.LUNES]).toEqual({ tipo: TipoCelda.VACIA });
     expect(filas[1].celdas[DiaSemana.LUNES]).toEqual({
-      tipo: 'INICIO',
+      tipo: TipoCelda.INICIO,
       componenteId: 'mat',
       docenteId: 'd1',
       alto: 2,
     });
     expect(filas[2].celdas[DiaSemana.LUNES]).toEqual({
-      tipo: 'CONTINUACION',
+      tipo: TipoCelda.CONTINUACION,
       componenteId: 'mat',
       docenteId: 'd1',
     });
-    expect(filas[1].celdas[DiaSemana.MARTES]).toEqual({ tipo: 'VACIA' });
+    expect(filas[1].celdas[DiaSemana.MARTES]).toEqual({ tipo: TipoCelda.VACIA });
   });
 
   it('una clase que cruza el receso queda como una sola celda alta', () => {
@@ -94,7 +98,7 @@ describe('ConstructorMatriz', () => {
 
     const filas = filasDeFranja(constructor.construir([asignacion], crearJornada()));
 
-    expect(filas[3].celdas[DiaSemana.VIERNES]).toMatchObject({ tipo: 'INICIO', alto: 2 });
-    expect(filas[4].celdas[DiaSemana.VIERNES]).toMatchObject({ tipo: 'CONTINUACION' });
+    expect(filas[3].celdas[DiaSemana.VIERNES]).toMatchObject({ tipo: TipoCelda.INICIO, alto: 2 });
+    expect(filas[4].celdas[DiaSemana.VIERNES]).toMatchObject({ tipo: TipoCelda.CONTINUACION });
   });
 });

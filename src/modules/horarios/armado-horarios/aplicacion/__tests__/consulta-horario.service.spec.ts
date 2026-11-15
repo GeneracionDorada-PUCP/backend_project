@@ -4,6 +4,10 @@ import { DiaSemana } from '../../dominio/modelo/dia-semana.js';
 import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
 import type { FilaFranja } from '../../dominio/tipos/matriz.types.js';
 import { crearEscenario } from './dobles-memoria.doble-spec.js';
+import { CodigoAdvertencia } from '../../dominio/modelo/codigo-advertencia.js';
+import { EstadoCurso } from '../../dominio/modelo/estado-curso.js';
+import { TipoCelda } from '../../dominio/modelo/tipo-celda.js';
+import { TipoCruce } from '../../dominio/modelo/tipo-cruce.js';
 
 describe('ConsultaHorarioService.listarSecciones', () => {
   it('lista las secciones con el estado de su horario, o null si no tienen', async () => {
@@ -62,12 +66,12 @@ describe('ConsultaHorarioService.obtenerMatriz', () => {
     expect(vista.existe).toBe(true);
     expect(vista.completo).toBe(false);
     expect(vista.cursos.map((c) => [c.componenteId, c.estado])).toEqual([
-      ['mat', 'COMPLETO'],
-      ['com', 'INCOMPLETO'],
+      ['mat', EstadoCurso.COMPLETO],
+      ['com', EstadoCurso.INCOMPLETO],
     ]);
     expect(vista.docentes).toEqual([{ id: 'd1', nombre: 'Docente Uno', disponible: true }]);
     const primeraFila = vista.matriz?.filas[0] as FilaFranja;
-    expect(primeraFila.celdas[DiaSemana.LUNES]).toMatchObject({ tipo: 'INICIO', alto: 2 });
+    expect(primeraFila.celdas[DiaSemana.LUNES]).toMatchObject({ tipo: TipoCelda.INICIO, alto: 2 });
   });
 
   it('marca el horario como completo cuando todos los cursos cumplen sus horas', async () => {
@@ -139,7 +143,7 @@ describe('ConsultaHorarioService.consultarDisponibilidad', () => {
     ]);
 
     expect(vista.crucesSeccion).toEqual([
-      { tipo: 'SECCION', dia: DiaSemana.LUNES, franjaId: 'f1' },
+      { tipo: TipoCruce.SECCION, dia: DiaSemana.LUNES, franjaId: 'f1' },
     ]);
   });
 });
@@ -295,7 +299,7 @@ describe('ConsultaHorarioService: advertencias', () => {
 
     expect(vista.advertencias).toEqual([
       expect.objectContaining({
-        codigo: 'DOCENTE_NO_DISPONIBLE',
+        codigo: CodigoAdvertencia.DOCENTE_NO_DISPONIBLE,
         componenteId: 'mat',
         docenteId: 'd1',
       }),
@@ -314,7 +318,10 @@ describe('ConsultaHorarioService: advertencias', () => {
     const vista = await consulta.obtenerMatriz('s1');
 
     expect(vista.advertencias).toEqual([
-      expect.objectContaining({ codigo: 'CURSO_FUERA_DEL_GRADO', componenteId: 'mat' }),
+      expect.objectContaining({
+        codigo: CodigoAdvertencia.CURSO_FUERA_DEL_GRADO,
+        componenteId: 'mat',
+      }),
     ]);
     expect(vista.advertencias[0]?.mensaje).toContain('Matemática');
   });
@@ -329,7 +336,7 @@ describe('ConsultaHorarioService: advertencias', () => {
     const vista = await consulta.obtenerMatriz('s1');
 
     expect(vista.advertencias).toEqual([
-      expect.objectContaining({ codigo: 'HORAS_MODIFICADAS', componenteId: 'mat' }),
+      expect.objectContaining({ codigo: CodigoAdvertencia.HORAS_MODIFICADAS, componenteId: 'mat' }),
     ]);
   });
 
@@ -358,7 +365,7 @@ describe('ConsultaHorarioService: advertencias', () => {
 
     expect(vista.estado).toBe(EstadoHorario.PUBLICADO);
     expect(vista.advertencias.map((a) => [a.codigo, a.componenteId])).toEqual([
-      ['HORAS_MODIFICADAS', 'mat'],
+      [CodigoAdvertencia.HORAS_MODIFICADAS, 'mat'],
     ]);
   });
 });

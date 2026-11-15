@@ -12,6 +12,8 @@ import type {
 } from '../../dominio/tipos/jornada-configurada.types.js';
 import { RepositorioConfiguracionHorario } from '../../dominio/puertos/repositorio-configuracion-horario.js';
 import { ConfiguracionHorarioService } from '../configuracion-horario.service.js';
+import { EstadoAnioEscolar } from '../../../armado-horarios/dominio/modelo/estado-anio-escolar.js';
+import { MotivoBloqueoJornada } from '../../dominio/modelo/motivo-bloqueo-jornada.js';
 
 const ANIO_ID = '9d2c4f10-3b7a-4e58-a1c6-0f8e7d6b5a49';
 
@@ -25,7 +27,7 @@ const PARAMETROS: ParametrosHorario = {
 function jornadaGuardada(cambios: Partial<JornadaGuardada> = {}): JornadaGuardada {
   return {
     anio: 2027,
-    estadoAnio: 'POR_ABRIR',
+    estadoAnio: EstadoAnioEscolar.POR_ABRIR,
     fechaInicioClases: '2027-03-15',
     horaInicio: '08:00',
     duracionHoraMin: 45,
@@ -45,7 +47,7 @@ function jornadaGuardada(cambios: Partial<JornadaGuardada> = {}): JornadaGuardad
 /** Repositorio en memoria que registra lo que recibe y aplica la regla sobre un año configurable. */
 class RepositorioFalso extends RepositorioConfiguracionHorario {
   guardada: JornadaGuardada | null = null;
-  anio: AnioConfigurable = { estado: 'POR_ABRIR', fechaInicio: '2027-03-15' };
+  anio: AnioConfigurable = { estado: EstadoAnioEscolar.POR_ABRIR, fechaInicio: '2027-03-15' };
   error: Error | null = null;
   franjasRecibidas: readonly FranjaGenerada[] = [];
 
@@ -120,23 +122,23 @@ describe('ConfiguracionHorarioService', () => {
 
     it('marca la jornada como no editable cuando las clases ya iniciaron', async () => {
       repositorio.guardada = jornadaGuardada({
-        estadoAnio: 'ACTIVO',
+        estadoAnio: EstadoAnioEscolar.ACTIVO,
         fechaInicioClases: '2026-03-16',
       });
 
       const jornada = await servicio.consultar(ANIO_ID);
 
       expect(jornada.editable).toBe(false);
-      expect(jornada.motivoBloqueo).toBe('CLASES_INICIADAS');
+      expect(jornada.motivoBloqueo).toBe(MotivoBloqueoJornada.CLASES_INICIADAS);
     });
 
     it('marca la jornada como no editable cuando el año está cerrado', async () => {
-      repositorio.guardada = jornadaGuardada({ estadoAnio: 'CERRADO' });
+      repositorio.guardada = jornadaGuardada({ estadoAnio: EstadoAnioEscolar.CERRADO });
 
       const jornada = await servicio.consultar(ANIO_ID);
 
       expect(jornada.editable).toBe(false);
-      expect(jornada.motivoBloqueo).toBe('ANIO_CERRADO');
+      expect(jornada.motivoBloqueo).toBe(MotivoBloqueoJornada.ANIO_CERRADO);
     });
 
     it('usa la hora de inicio como hora de fin si aún no hay franjas', async () => {
@@ -181,7 +183,7 @@ describe('ConfiguracionHorarioService', () => {
     });
 
     it('rechaza con 409 CLASES_INICIADAS si las clases del año ya iniciaron', async () => {
-      repositorio.anio = { estado: 'ACTIVO', fechaInicio: '2026-03-16' };
+      repositorio.anio = { estado: EstadoAnioEscolar.ACTIVO, fechaInicio: '2026-03-16' };
 
       const error = await servicio.guardar(ANIO_ID, PARAMETROS).catch((fallo: unknown) => fallo);
 
@@ -194,7 +196,7 @@ describe('ConfiguracionHorarioService', () => {
     });
 
     it('rechaza con 409 ANIO_CERRADO si el año está cerrado', async () => {
-      repositorio.anio = { estado: 'CERRADO', fechaInicio: '2027-03-15' };
+      repositorio.anio = { estado: EstadoAnioEscolar.CERRADO, fechaInicio: '2027-03-15' };
 
       const error = await servicio.guardar(ANIO_ID, PARAMETROS).catch((fallo: unknown) => fallo);
 

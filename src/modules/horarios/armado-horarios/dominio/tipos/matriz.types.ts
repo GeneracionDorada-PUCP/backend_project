@@ -1,4 +1,6 @@
 import { DiaSemana } from '../modelo/dia-semana.js';
+import { TipoCelda } from '../modelo/tipo-celda.js';
+import { TipoFila } from '../modelo/tipo-fila.js';
 import type { Franja } from './horario.types.js';
 
 /**
@@ -6,18 +8,18 @@ import type { Franja } from './horario.types.js';
  * franja posterior que continúa la misma clase.
  */
 export type CeldaMatriz =
-  | { tipo: 'VACIA' }
-  | { tipo: 'INICIO'; componenteId: string; docenteId: string; alto: number }
-  | { tipo: 'CONTINUACION'; componenteId: string; docenteId: string };
+  | { tipo: TipoCelda.VACIA }
+  | { tipo: TipoCelda.INICIO; componenteId: string; docenteId: string; alto: number }
+  | { tipo: TipoCelda.CONTINUACION; componenteId: string; docenteId: string };
 
 export interface FilaFranja {
-  tipo: 'FRANJA';
+  tipo: TipoFila.FRANJA;
   franja: Franja;
   celdas: Record<DiaSemana, CeldaMatriz>;
 }
 
 export interface FilaReceso {
-  tipo: 'RECESO';
+  tipo: TipoFila.RECESO;
   despuesDeHora: number;
   horaInicio: string;
   horaFin: string;

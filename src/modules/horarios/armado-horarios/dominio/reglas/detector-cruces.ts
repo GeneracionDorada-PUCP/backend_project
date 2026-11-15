@@ -1,6 +1,7 @@
 import type { BloqueHorarioEntity } from '../modelo/bloque-horario.entity.js';
 import { DiaSemana } from '../modelo/dia-semana.js';
 import type { Cruce, OcupacionDocente } from '../tipos/horario.types.js';
+import { TipoCruce } from '../modelo/tipo-cruce.js';
 
 /**
  * @description Detecta los cruces al armar un horario: una sección no puede tener dos cursos en
@@ -40,7 +41,7 @@ export class DetectorCruces {
       .filter((franjaId) =>
         bloquesSeccion.some((bloque) => bloque.dia === dia && bloque.franjaId === franjaId),
       )
-      .map((franjaId) => ({ tipo: 'SECCION', dia, franjaId }));
+      .map((franjaId) => ({ tipo: TipoCruce.SECCION, dia, franjaId }));
   }
 
   /**
@@ -61,7 +62,7 @@ export class DetectorCruces {
           ocupacion.franjaId === franjaId,
       );
       if (otraSeccion) {
-        cruces.push({ tipo: 'DOCENTE', dia, franjaId, seccionId: otraSeccion.seccionId });
+        cruces.push({ tipo: TipoCruce.DOCENTE, dia, franjaId, seccionId: otraSeccion.seccionId });
       }
     }
     return cruces;

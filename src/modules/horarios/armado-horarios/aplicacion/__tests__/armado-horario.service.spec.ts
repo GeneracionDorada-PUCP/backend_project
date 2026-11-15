@@ -8,6 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { DiaSemana } from '../../dominio/modelo/dia-semana.js';
 import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
 import { crearEscenario } from './dobles-memoria.doble-spec.js';
+import { CodigoAdvertencia } from '../../dominio/modelo/codigo-advertencia.js';
+import { EstadoAnioEscolar } from '../../dominio/modelo/estado-anio-escolar.js';
+import { TipoCruce } from '../../dominio/modelo/tipo-cruce.js';
 
 async function capturar(promesa: Promise<unknown>): Promise<HttpException> {
   try {
@@ -50,7 +53,10 @@ describe('ArmadoHorarioService.crearBorrador', () => {
 
   it('rechaza si el año está cerrado', async () => {
     const { armado, estructura } = crearEscenario();
-    estructura.secciones = estructura.secciones.map((s) => ({ ...s, estadoAnio: 'CERRADO' }));
+    estructura.secciones = estructura.secciones.map((s) => ({
+      ...s,
+      estadoAnio: EstadoAnioEscolar.CERRADO,
+    }));
 
     await expect(armado.crearBorrador('s1')).rejects.toBeInstanceOf(ConflictException);
   });
@@ -117,7 +123,7 @@ describe('ArmadoHorarioService.colocarClase', () => {
     expect(error).toBeInstanceOf(ConflictException);
     expect(error.getResponse()).toMatchObject({
       codigo: 'CRUCE',
-      detalle: [{ tipo: 'DOCENTE', franjaId: 'f2', seccionId: 's2' }],
+      detalle: [{ tipo: TipoCruce.DOCENTE, franjaId: 'f2', seccionId: 's2' }],
     });
     expect(horarios.guardados).toBe(0);
   });
@@ -157,7 +163,10 @@ describe('ArmadoHorarioService.colocarClase', () => {
   it('rechaza modificar un año cerrado', async () => {
     const { armado, estructura } = crearEscenario();
     await armado.crearBorrador('s1');
-    estructura.secciones = estructura.secciones.map((s) => ({ ...s, estadoAnio: 'CERRADO' }));
+    estructura.secciones = estructura.secciones.map((s) => ({
+      ...s,
+      estadoAnio: EstadoAnioEscolar.CERRADO,
+    }));
 
     await expect(armado.colocarClase('s1', clase)).rejects.toBeInstanceOf(ConflictException);
   });
@@ -259,7 +268,7 @@ describe('ArmadoHorarioService: docente no disponible', () => {
     const error = await capturar(armado.colocarClase('s1', clase));
 
     expect(error.getResponse()).toMatchObject({
-      codigo: 'DOCENTE_NO_DISPONIBLE',
+      codigo: CodigoAdvertencia.DOCENTE_NO_DISPONIBLE,
       message: 'El docente no se encuentra disponible; elija otro docente',
     });
   });
