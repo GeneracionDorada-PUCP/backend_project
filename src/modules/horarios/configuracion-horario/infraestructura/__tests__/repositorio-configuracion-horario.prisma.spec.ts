@@ -6,6 +6,7 @@ import type { ParametrosHorario } from '../../dominio/tipos/configuracion-horari
 import { CodigoErrorConfiguracion } from '../../dominio/errores/codigo-error-configuracion.js';
 import { ErrorConfiguracion } from '../../dominio/errores/error-configuracion.js';
 import { RepositorioConfiguracionHorarioPrisma } from '../repositorio-configuracion-horario.prisma.js';
+import { EstadoAnioEscolar } from '../../../armado-horarios/dominio/modelo/estado-anio-escolar.js';
 
 /**
  * Pruebas con una transacción simulada: verifican qué escribe el repositorio y en qué orden, sin
@@ -28,7 +29,7 @@ const registroAnio = {
   id: ANIO_ID,
   anio: 2027,
   fecha_inicio: new Date('2027-03-15T00:00:00.000Z'),
-  activo: 'POR_ABRIR',
+  activo: EstadoAnioEscolar.POR_ABRIR,
 };
 
 function registroGuardado(): unknown {
@@ -43,7 +44,11 @@ function registroGuardado(): unknown {
       { id: 'f3', orden: 3, hora_inicio: hora('10:10'), hora_fin: hora('11:00') },
     ],
     receso: [{ despues_de_hora_pedagogica: 2, duracion: 30 }],
-    anio_escolar: { anio: 2027, fecha_inicio: registroAnio.fecha_inicio, activo: 'POR_ABRIR' },
+    anio_escolar: {
+      anio: 2027,
+      fecha_inicio: registroAnio.fecha_inicio,
+      activo: EstadoAnioEscolar.POR_ABRIR,
+    },
   };
 }
 
@@ -101,7 +106,7 @@ describe('RepositorioConfiguracionHorarioPrisma.obtener', () => {
 
     expect(jornada).toEqual({
       anio: 2027,
-      estadoAnio: 'POR_ABRIR',
+      estadoAnio: EstadoAnioEscolar.POR_ABRIR,
       fechaInicioClases: '2027-03-15',
       horaInicio: '08:00',
       duracionHoraMin: 50,
@@ -142,7 +147,10 @@ describe('RepositorioConfiguracionHorarioPrisma.guardar', () => {
       'El año escolar está cerrado',
     );
 
-    expect(verificar).toHaveBeenCalledWith({ estado: 'POR_ABRIR', fechaInicio: '2027-03-15' });
+    expect(verificar).toHaveBeenCalledWith({
+      estado: EstadoAnioEscolar.POR_ABRIR,
+      fechaInicio: '2027-03-15',
+    });
     expect(tx.configuracion_horario.create).not.toHaveBeenCalled();
     expect(tx.franja_horaria.createMany).not.toHaveBeenCalled();
   });

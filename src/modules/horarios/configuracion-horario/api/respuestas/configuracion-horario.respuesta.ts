@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { MotivoBloqueoJornada } from '../../dominio/tipos/jornada-configurada.types.js';
 import { FranjaJornadaRespuesta } from './franja-jornada.respuesta.js';
 import { RecesoJornadaRespuesta } from './receso-jornada.respuesta.js';
+import { MotivoBloqueoJornada } from '../../dominio/modelo/motivo-bloqueo-jornada.js';
 
 /**
  * @description Jornada escolar de un año: sus parámetros, recesos y franjas generadas, y si todavía
@@ -45,7 +45,7 @@ export class ConfiguracionHorarioRespuesta {
   @ApiProperty({
     description:
       'Motivo por el que no se puede modificar: ANIO_CERRADO o CLASES_INICIADAS. Es nulo si es editable',
-    enum: ['ANIO_CERRADO', 'CLASES_INICIADAS'],
+    enum: MotivoBloqueoJornada,
     nullable: true,
     example: null,
   })

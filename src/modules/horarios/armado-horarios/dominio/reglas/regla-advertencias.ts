@@ -2,6 +2,8 @@ import type { AsignacionCursoEntity } from '../modelo/asignacion-curso.entity.js
 import { EstadoHorario } from '../modelo/estado-horario.js';
 import type { DocenteResumen } from '../tipos/consultas.types.js';
 import type { Advertencia, AvanceCurso } from '../tipos/horario.types.js';
+import { CodigoAdvertencia } from '../modelo/codigo-advertencia.js';
+import { EstadoCurso } from '../modelo/estado-curso.js';
 
 /** Datos que la regla compara contra lo armado en el horario. */
 export interface EntradaAdvertencias {
@@ -37,8 +39,8 @@ export class ReglaAdvertencias {
   bloqueantes(advertencias: readonly Advertencia[]): Advertencia[] {
     return advertencias.filter(
       (advertencia) =>
-        advertencia.codigo === 'DOCENTE_NO_DISPONIBLE' ||
-        advertencia.codigo === 'CURSO_FUERA_DEL_GRADO',
+        advertencia.codigo === CodigoAdvertencia.DOCENTE_NO_DISPONIBLE ||
+        advertencia.codigo === CodigoAdvertencia.CURSO_FUERA_DEL_GRADO,
     );
   }
 
@@ -52,7 +54,7 @@ export class ReglaAdvertencias {
         const docente = entrada.docentes.find((d) => d.id === asignacion.docenteId);
         const curso = this.nombreDelCurso(entrada, asignacion.componenteId);
         return {
-          codigo: 'DOCENTE_NO_DISPONIBLE' as const,
+          codigo: CodigoAdvertencia.DOCENTE_NO_DISPONIBLE,
           mensaje: `${docente?.nombre ?? 'El docente'} ya no se encuentra disponible; cambie el docente de ${curso}`,
           componenteId: asignacion.componenteId,
           docenteId: asignacion.docenteId,
@@ -66,7 +68,7 @@ export class ReglaAdvertencias {
         (asignacion) => !entrada.avances.some((a) => a.componenteId === asignacion.componenteId),
       )
       .map((asignacion) => ({
-        codigo: 'CURSO_FUERA_DEL_GRADO' as const,
+        codigo: CodigoAdvertencia.CURSO_FUERA_DEL_GRADO,
         mensaje: `${this.nombreDelCurso(entrada, asignacion.componenteId)} ya no corresponde a este grado; libere sus clases`,
         componenteId: asignacion.componenteId,
       }));
@@ -84,19 +86,22 @@ export class ReglaAdvertencias {
       const requeridas = avance.horasRequeridas;
       const asignadas = avance.horasAsignadas;
 
-      if (avance.estado === 'EXCEDIDO' || (aprobado && avance.estado === 'INCOMPLETO')) {
+      if (
+        avance.estado === EstadoCurso.EXCEDIDO ||
+        (aprobado && avance.estado === EstadoCurso.INCOMPLETO)
+      ) {
         return [
           {
-            codigo: 'HORAS_MODIFICADAS',
+            codigo: CodigoAdvertencia.HORAS_MODIFICADAS,
             mensaje: `${avance.nombre} requiere ${requeridas} h por semana y el horario tiene ${asignadas} h`,
             componenteId: avance.componenteId,
           },
         ];
       }
-      if (aprobado && avance.estado === 'SIN_HORAS_DEFINIDAS') {
+      if (aprobado && avance.estado === EstadoCurso.SIN_HORAS_DEFINIDAS) {
         return [
           {
-            codigo: 'HORAS_MODIFICADAS',
+            codigo: CodigoAdvertencia.HORAS_MODIFICADAS,
             mensaje: `${avance.nombre} ya no tiene horas semanales definidas`,
             componenteId: avance.componenteId,
           },

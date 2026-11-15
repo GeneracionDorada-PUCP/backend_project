@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DiaSemana } from '../../dominio/modelo/dia-semana.js';
-import type { TipoCruce } from '../../dominio/tipos/horario.types.js';
+import { TipoCruce } from '../../dominio/modelo/tipo-cruce.js';
 
 /**
  * @description Conflicto al colocar una clase: una franja que la sección ya tiene ocupada
@@ -9,7 +9,7 @@ import type { TipoCruce } from '../../dominio/tipos/horario.types.js';
 export class CruceRespuesta {
   @ApiProperty({
     description: 'Tipo de cruce',
-    enum: ['SECCION', 'DOCENTE'],
+    enum: TipoCruce,
     enumName: 'TipoCruce',
   })
   tipo: TipoCruce;

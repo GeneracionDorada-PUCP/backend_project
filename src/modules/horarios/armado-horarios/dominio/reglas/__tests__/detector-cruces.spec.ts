@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BloqueHorarioEntity } from '../../modelo/bloque-horario.entity.js';
 import { DetectorCruces } from '../detector-cruces.js';
 import { DiaSemana } from '../../modelo/dia-semana.js';
+import { TipoCruce } from '../../modelo/tipo-cruce.js';
 
 const detector = new DetectorCruces();
 
@@ -23,7 +24,7 @@ describe('DetectorCruces.detectar', () => {
       [],
     );
 
-    expect(cruces).toEqual([{ tipo: 'SECCION', dia: DiaSemana.LUNES, franjaId: 'f2' }]);
+    expect(cruces).toEqual([{ tipo: TipoCruce.SECCION, dia: DiaSemana.LUNES, franjaId: 'f2' }]);
   });
 
   it('detecta el cruce de docente con otra sección e indica cuál', () => {
@@ -34,7 +35,7 @@ describe('DetectorCruces.detectar', () => {
     );
 
     expect(cruces).toEqual([
-      { tipo: 'DOCENTE', dia: DiaSemana.LUNES, franjaId: 'f1', seccionId: 's2' },
+      { tipo: TipoCruce.DOCENTE, dia: DiaSemana.LUNES, franjaId: 'f1', seccionId: 's2' },
     ]);
   });
 
@@ -58,7 +59,7 @@ describe('DetectorCruces.detectar', () => {
       [{ docenteId: 'd1', seccionId: 's2', dia: DiaSemana.LUNES, franjaId: 'f2' }],
     );
 
-    expect(cruces.map((cruce) => cruce.tipo)).toEqual(['SECCION', 'DOCENTE']);
+    expect(cruces.map((cruce) => cruce.tipo)).toEqual([TipoCruce.SECCION, TipoCruce.DOCENTE]);
   });
 });
 
@@ -74,7 +75,7 @@ describe('DetectorCruces.detectarDeDocente', () => {
     );
 
     expect(cruces).toEqual([
-      { tipo: 'DOCENTE', dia: DiaSemana.MARTES, franjaId: 'f2', seccionId: 's2' },
+      { tipo: TipoCruce.DOCENTE, dia: DiaSemana.MARTES, franjaId: 'f2', seccionId: 's2' },
     ]);
   });
 });

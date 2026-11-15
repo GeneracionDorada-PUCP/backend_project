@@ -1,5 +1,7 @@
 import { ErrorConfiguracion } from '../errores/error-configuracion.js';
-import type { AnioConfigurable, MotivoBloqueoJornada } from '../tipos/jornada-configurada.types.js';
+import type { AnioConfigurable } from '../tipos/jornada-configurada.types.js';
+import { EstadoAnioEscolar } from '../../../armado-horarios/dominio/modelo/estado-anio-escolar.js';
+import { MotivoBloqueoJornada } from '../modelo/motivo-bloqueo-jornada.js';
 
 /**
  * Indica por qué la jornada de un año no admite cambios, o `null` si se puede editar. La jornada
@@ -12,11 +14,11 @@ export function motivoBloqueoJornada(
   anio: AnioConfigurable,
   hoy: string,
 ): MotivoBloqueoJornada | null {
-  if (anio.estado === 'CERRADO') {
-    return 'ANIO_CERRADO';
+  if (anio.estado === EstadoAnioEscolar.CERRADO) {
+    return MotivoBloqueoJornada.ANIO_CERRADO;
   }
   if (hoy >= anio.fechaInicio) {
-    return 'CLASES_INICIADAS';
+    return MotivoBloqueoJornada.CLASES_INICIADAS;
   }
   return null;
 }
@@ -29,10 +31,10 @@ export function motivoBloqueoJornada(
 export function exigirJornadaEditable(anio: AnioConfigurable, hoy: string): void {
   const motivo = motivoBloqueoJornada(anio, hoy);
 
-  if (motivo === 'ANIO_CERRADO') {
+  if (motivo === MotivoBloqueoJornada.ANIO_CERRADO) {
     throw ErrorConfiguracion.anioCerrado();
   }
-  if (motivo === 'CLASES_INICIADAS') {
+  if (motivo === MotivoBloqueoJornada.CLASES_INICIADAS) {
     throw ErrorConfiguracion.clasesIniciadas(anio.fechaInicio);
   }
 }

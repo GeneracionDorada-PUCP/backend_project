@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { EstadoAnioEscolar } from '../../dominio/tipos/consultas.types.js';
+import { EstadoAnioEscolar } from '../../dominio/modelo/estado-anio-escolar.js';
 
 /**
  * @description Sección de un grado en un año escolar, con los datos que la pantalla muestra.
@@ -31,7 +31,7 @@ export class SeccionResumenRespuesta {
 
   @ApiProperty({
     description: 'Estado del año escolar; un año cerrado no admite cambios en el horario',
-    enum: ['POR_ABRIR', 'ACTIVO', 'CERRADO'],
+    enum: EstadoAnioEscolar,
     enumName: 'EstadoAnioEscolar',
   })
   estadoAnio: EstadoAnioEscolar;

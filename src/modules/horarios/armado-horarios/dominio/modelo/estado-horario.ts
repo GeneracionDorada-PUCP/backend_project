@@ -1,8 +1,5 @@
 /**
- * @description Estado de un horario de sección. Los valores coinciden con el enum `estado_horario`
- * de la base de datos: PUBLICADO equivale a un horario aprobado.
+ * @description Estado de un horario de sección. Es el enum `estado_horario` de la base de datos, tal
+ * como lo genera Prisma: PUBLICADO equivale a un horario aprobado.
  */
-export enum EstadoHorario {
-  BORRADOR = 'BORRADOR',
-  PUBLICADO = 'PUBLICADO',
-}
+export { estado_horario as EstadoHorario } from '@prisma/client';

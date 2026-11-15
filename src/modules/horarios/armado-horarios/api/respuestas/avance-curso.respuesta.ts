@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { EstadoCurso } from '../../dominio/tipos/horario.types.js';
+import { EstadoCurso } from '../../dominio/modelo/estado-curso.js';
 
 /**
  * @description Avance de un curso frente a las horas semanales que le corresponden.
@@ -34,7 +34,7 @@ export class AvanceCursoRespuesta {
   @ApiProperty({
     description:
       'COMPLETO si las horas coinciden con las requeridas; INCOMPLETO si faltan; EXCEDIDO si sobran; SIN_HORAS_DEFINIDAS si el curso no tiene horas semanales (impide aprobar)',
-    enum: ['COMPLETO', 'INCOMPLETO', 'EXCEDIDO', 'SIN_HORAS_DEFINIDAS'],
+    enum: EstadoCurso,
     enumName: 'EstadoCurso',
   })
   estado: EstadoCurso;

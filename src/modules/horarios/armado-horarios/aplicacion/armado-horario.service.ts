@@ -18,6 +18,7 @@ import {
   type ContextoEscritura,
 } from './contexto-horario.service.js';
 import { traducirErrorHorario } from './traducir-error-horario.js';
+import { CodigoAdvertencia } from '../dominio/modelo/codigo-advertencia.js';
 
 /**
  * @description Casos de uso para armar el horario de una sección: crear el borrador, colocar y
@@ -140,7 +141,7 @@ export class ArmadoHorarioService {
     if (docente && !docente.disponible) {
       throw new BadRequestException({
         message: 'El docente no se encuentra disponible; elija otro docente',
-        codigo: 'DOCENTE_NO_DISPONIBLE',
+        codigo: CodigoAdvertencia.DOCENTE_NO_DISPONIBLE,
       });
     }
     throw new BadRequestException('El docente no está habilitado para dictar este curso');
