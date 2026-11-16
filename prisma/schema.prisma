@@ -225,6 +225,7 @@ model docente {
   observaciones      String?
   fecha_creacion     DateTime             @default(now()) @db.Timestamptz(6)
   fecha_modificacion DateTime             @default(now()) @db.Timestamptz(6)
+  fecha_eliminacion  DateTime?            @db.Timestamptz(6)
   persona            persona              @relation(fields: [persona_id], references: [id], onUpdate: NoAction, map: "fk_docente_persona")
   docente_componente docente_componente[]
   justificacion      justificacion[]

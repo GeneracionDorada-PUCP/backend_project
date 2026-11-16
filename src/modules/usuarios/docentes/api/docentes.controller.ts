@@ -40,6 +40,17 @@ import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 
+/** Los roles de la cuenta del docente solo viajan a quien tiene el rol Administrador. */
+function rolesSoloParaAdministrador(
+  docente: DocenteEntity,
+  rolesSesion: string[] | undefined,
+): DocenteEntity {
+  if (!rolesSesion?.includes(Rol.ADMINISTRADOR)) {
+    delete docente.roles;
+  }
+  return docente;
+}
+
 /**
  * @author Claudia Fernanda Chauca Polanco / Generación Dorada
  * @date 07/10/2026
@@ -83,8 +94,14 @@ export class DocentesController {
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
   @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  async create(@Body() createDocenteDto: CreateDocenteDto): Promise<DocenteEntity> {
-    return await this.docentesService.create(createDocenteDto);
+  async create(
+    @Body() createDocenteDto: CreateDocenteDto,
+    @CurrentUser('roles') rolesSesion?: string[],
+  ): Promise<DocenteEntity> {
+    return rolesSoloParaAdministrador(
+      await this.docentesService.create(createDocenteDto),
+      rolesSesion,
+    );
   }
 
   /**
@@ -102,8 +119,12 @@ export class DocentesController {
     type: [DocenteEntity],
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  async findAll(@Query() filterDto: FilterDocenteDto): Promise<DocenteEntity[]> {
-    return await this.docentesService.findAll(filterDto);
+  async findAll(
+    @Query() filterDto: FilterDocenteDto,
+    @CurrentUser('roles') rolesSesion?: string[],
+  ): Promise<DocenteEntity[]> {
+    const docentes = await this.docentesService.findAll(filterDto);
+    return docentes.map((docente) => rolesSoloParaAdministrador(docente, rolesSesion));
   }
 
   /**
@@ -129,8 +150,11 @@ export class DocentesController {
     description: 'Docente no encontrado',
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<DocenteEntity> {
-    return await this.docentesService.findOne(id);
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('roles') rolesSesion?: string[],
+  ): Promise<DocenteEntity> {
+    return rolesSoloParaAdministrador(await this.docentesService.findOne(id), rolesSesion);
   }
 
   /**
@@ -282,8 +306,12 @@ export class DocentesController {
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDocenteDto: UpdateDocenteDto,
+    @CurrentUser('roles') rolesSesion?: string[],
   ): Promise<DocenteEntity> {
-    return await this.docentesService.update(id, updateDocenteDto);
+    return rolesSoloParaAdministrador(
+      await this.docentesService.update(id, updateDocenteDto),
+      rolesSesion,
+    );
   }
 
   /**

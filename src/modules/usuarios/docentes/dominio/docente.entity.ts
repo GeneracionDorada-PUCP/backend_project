@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PersonaDocenteEntity } from './persona-docente.entity.js';
 import { ComponenteCurricularDocenteEntity } from './componente-curricular-docente.entity.js';
 
@@ -18,6 +18,7 @@ export interface PrismaDocenteInput {
     direccion?: string | null;
     telefono?: string | null;
     correo?: string | null;
+    cuenta_usuario?: { cuenta_rol: Array<{ rol: { nombre: string } }> } | null;
   };
   docente_componente?: Array<{
     componente_curricular: {
@@ -26,6 +27,19 @@ export interface PrismaDocenteInput {
       codigo: string;
     };
   }>;
+}
+
+/**
+ * Obtiene los nombres de rol de la cuenta cuando la consulta la cargó.
+ * `undefined` (relación no incluida) no aporta `roles`; `null` (sin cuenta) aporta `[]`.
+ */
+function rolesDeCuenta(
+  cuenta: NonNullable<PrismaDocenteInput['persona']['cuenta_usuario']> | null | undefined,
+): { roles?: string[] } {
+  if (cuenta === undefined) {
+    return {};
+  }
+  return { roles: (cuenta?.cuenta_rol ?? []).map((cr) => cr.rol.nombre) };
 }
 
 /**
@@ -55,6 +69,13 @@ export class DocenteEntity {
     type: [ComponenteCurricularDocenteEntity],
   })
   componentesCurriculares: ComponenteCurricularDocenteEntity[];
+
+  @ApiPropertyOptional({
+    description:
+      'Nombres de los roles de la cuenta del docente (vacío si no tiene cuenta); solo viene cuando la consulta carga la cuenta y quien consulta es Administrador',
+    type: [String],
+  })
+  roles?: string[];
 
   constructor(partial?: Partial<DocenteEntity>) {
     if (partial) {
@@ -94,6 +115,7 @@ export class DocenteEntity {
         correo: record.persona.correo ?? null,
       },
       componentesCurriculares: componentes,
+      ...rolesDeCuenta(record.persona.cuenta_usuario),
     });
   }
 }
