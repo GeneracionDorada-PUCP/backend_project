@@ -381,20 +381,9 @@ describe('ConfiguracionEvaluacionService.guardar', () => {
       idStep: 4,
     });
 
-    expect(tx.componente_curricular.findMany).toHaveBeenCalled();
-    expect(tx.grado.findMany).toHaveBeenCalledWith({
-      where: { vigente: true, fecha_eliminacion: null },
-      select: { id: true },
-    });
-    expect(tx.componente_grado.createMany).toHaveBeenCalledWith({
-      data: [
-        { componente_curricular_id: 'c1', grado_id: 'g1' },
-        { componente_curricular_id: 'c1', grado_id: 'g2' },
-        { componente_curricular_id: 'c2', grado_id: 'g1' },
-        { componente_curricular_id: 'c2', grado_id: 'g2' },
-      ],
-      skipDuplicates: true,
-    });
+    expect(tx.componente_curricular.findMany).not.toHaveBeenCalled();
+    expect(tx.grado.findMany).not.toHaveBeenCalled();
+    expect(tx.componente_grado.createMany).not.toHaveBeenCalled();
   });
 
   it('no vincula componentes cuando idStep es 1 o 2', async () => {
