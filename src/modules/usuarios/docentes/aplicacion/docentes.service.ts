@@ -23,7 +23,12 @@ import { DocenteEntity } from '../dominio/docente.entity.js';
  * @description Inclusión estándar para consultas de docente con persona y especialidades curriculares
  */
 const DOCENTE_INCLUDE_RELACIONES = {
-  persona: true,
+  // De la cuenta solo los nombres de rol: la fila completa trae datos sensibles como el hash de la contraseña
+  persona: {
+    include: {
+      cuenta_usuario: { select: { cuenta_rol: { select: { rol: { select: { nombre: true } } } } } },
+    },
+  },
   docente_componente: {
     include: {
       componente_curricular: true,
@@ -253,14 +258,15 @@ export class DocentesService {
   }
 
   /**
-   * Obtiene la lista completa de docentes registrados, opcionalmente filtrados por estado de actividad
+   * Obtiene la lista de docentes registrados, opcionalmente filtrados por estado de actividad; los
+   * docentes dados de baja desde la gestión de roles (fecha_eliminacion) no figuran en el listado
    * @param filtro Criterios opcionales de filtrado (activo/inactivo)
    * @returns Lista de entidades DocenteEntity ordenadas alfabéticamente por apellidos
    */
   async findAll(filtro?: FiltroDocente): Promise<DocenteEntity[]> {
     this.logger.log(`Consultando listado de docentes con filtros: ${JSON.stringify(filtro ?? {})}`);
 
-    const where: Prisma.docenteWhereInput = {};
+    const where: Prisma.docenteWhereInput = { fecha_eliminacion: null };
     if (filtro?.activo !== undefined) {
       where.activo = filtro.activo;
     }
@@ -297,6 +303,16 @@ export class DocentesService {
    * @throws {NotFoundException} Si el docente no es encontrado
    */
   async findOne(id: string): Promise<DocenteEntity> {
+    return DocenteEntity.fromPrisma(await this.buscarRegistro(id));
+  }
+
+  /**
+   * Lee el registro del docente con sus relaciones, tal como lo devuelve la base de datos
+   * @param id Identificador único del docente (UUID)
+   * @returns Registro del docente, incluida su fecha_eliminacion
+   * @throws {NotFoundException} Si el docente no es encontrado
+   */
+  private async buscarRegistro(id: string) {
     const docente = await this.prisma.docente.findUnique({
       where: { id },
       include: DOCENTE_INCLUDE_RELACIONES,
@@ -307,7 +323,7 @@ export class DocentesService {
       throw new NotFoundException('Docente no encontrado');
     }
 
-    return DocenteEntity.fromPrisma(docente);
+    return docente;
   }
 
   /**
@@ -316,10 +332,17 @@ export class DocentesService {
    * @param dto Datos a actualizar en el docente
    * @returns Entidad DocenteEntity actualizada
    * @throws {NotFoundException} Si el docente o algún componente curricular no existe
-   * @throws {ConflictException} Si el DNI o código docente colisiona con otro registro
+   * @throws {ConflictException} Si el DNI o código docente colisiona con otro registro, o si el
+   * docente fue dado de baja desde la gestión de roles (solo se reactiva dándole el rol Docente)
    */
   async update(id: string, dto: DatosActualizacionDocente): Promise<DocenteEntity> {
-    const docenteActual = await this.findOne(id);
+    const registroActual = await this.buscarRegistro(id);
+    if (registroActual.fecha_eliminacion) {
+      throw new ConflictException(
+        'Este docente fue dado de baja. Reactívelo dándole el rol Docente desde la gestión de roles.',
+      );
+    }
+    const docenteActual = DocenteEntity.fromPrisma(registroActual);
 
     // Validación de código de docente único si se intenta cambiar
     const nuevoCodigo = dto.codigoDocente;
