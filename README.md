@@ -25,7 +25,7 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
-## Instalación y ejecución local
+## Instalación & ejecución local
 
 ### 1. Requisitos previos:
 - **Node.js**: v20+ (verificar con `node --version`)
