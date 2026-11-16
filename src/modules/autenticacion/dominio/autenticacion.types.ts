@@ -32,6 +32,15 @@ export interface LoginResponse {
 }
 
 /**
+ * @description Respuesta al establecer o cambiar la contraseña: el token nuevo reemplaza al de la sesión,
+ * que queda anterior al cambio y ya no se acepta
+ */
+export interface CambioContrasenaResponse {
+  mensaje: string;
+  access_token: string;
+}
+
+/**
  * @description Credenciales de inicio de sesión
  */
 export interface CredencialesLogin {

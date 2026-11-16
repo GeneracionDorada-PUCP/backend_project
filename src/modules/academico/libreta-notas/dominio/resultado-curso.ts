@@ -236,9 +236,7 @@ function agruparPorUnidad(
       }));
 
     const subunidades: UnidadLibreta[] =
-      padreId !== null
-        ? hijos.filter((h) => !h.esHoja).map((sub) => construirUnidad(sub.id))
-        : [];
+      padreId !== null ? hijos.filter((h) => !h.esHoja).map((sub) => construirUnidad(sub.id)) : [];
 
     return {
       id: padreId,

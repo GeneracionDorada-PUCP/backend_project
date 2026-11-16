@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/unbound-method -- se lee la metadata de roles del método del controlador, no se lo invoca. */
 import 'reflect-metadata';
 
 import { Reflector } from '@nestjs/core';

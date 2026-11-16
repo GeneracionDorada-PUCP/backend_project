@@ -36,16 +36,24 @@ interface Opciones {
 }
 
 function crearServicio(opciones: Opciones = {}) {
-  const { tutorActual = null, conCuenta = true, rolTutorExiste = true, otrasTutoriasVigentes = 0 } =
-    opciones;
+  const {
+    tutorActual = null,
+    conCuenta = true,
+    rolTutorExiste = true,
+    otrasTutoriasVigentes = 0,
+  } = opciones;
   const tx = {
     seccion_grado_anio: {
-      create: vi.fn().mockImplementation(({ data }: { data: { tutor_docente_id: string | null } }) =>
-        Promise.resolve(registroSeccion(data.tutor_docente_id)),
-      ),
-      update: vi.fn().mockImplementation(({ data }: { data: { tutor_docente_id: string | null } }) =>
-        Promise.resolve(registroSeccion(data.tutor_docente_id)),
-      ),
+      create: vi
+        .fn()
+        .mockImplementation(({ data }: { data: { tutor_docente_id: string | null } }) =>
+          Promise.resolve(registroSeccion(data.tutor_docente_id)),
+        ),
+      update: vi
+        .fn()
+        .mockImplementation(({ data }: { data: { tutor_docente_id: string | null } }) =>
+          Promise.resolve(registroSeccion(data.tutor_docente_id)),
+        ),
       count: vi.fn().mockResolvedValue(otrasTutoriasVigentes),
     },
     cuenta_usuario: {
@@ -67,9 +75,9 @@ function crearServicio(opciones: Opciones = {}) {
       findFirst: vi.fn().mockResolvedValue(null),
     },
     docente: { findUnique: vi.fn().mockResolvedValue({ id: DOCENTE_ID, activo: true }) },
-    $transaction: vi.fn().mockImplementation((operacion: (cliente: typeof tx) => Promise<unknown>) =>
-      operacion(tx),
-    ),
+    $transaction: vi
+      .fn()
+      .mockImplementation((operacion: (cliente: typeof tx) => Promise<unknown>) => operacion(tx)),
   };
   const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const servicio = new SeccionesGradoAnioService(
@@ -121,9 +129,9 @@ describe('SeccionesGradoAnioService.asignarTutor: rol Tutor', () => {
     it('si la sección ya tiene tutor la rechaza sin tocar la base ni los roles', async () => {
       const { servicio, prisma, tx } = crearServicio({ tutorActual: 'otro-docente' });
 
-      await expect(servicio.asignarTutor(SECCION_ID, { docenteId: DOCENTE_ID })).rejects.toBeInstanceOf(
-        ConflictException,
-      );
+      await expect(
+        servicio.asignarTutor(SECCION_ID, { docenteId: DOCENTE_ID }),
+      ).rejects.toBeInstanceOf(ConflictException);
 
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(tx.cuenta_rol.upsert).not.toHaveBeenCalled();

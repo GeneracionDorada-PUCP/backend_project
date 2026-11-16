@@ -83,17 +83,32 @@ export class CompetenciasExigiblesService {
     });
 
     if (!oferta) {
-      return this.respuestaBase(asignacionCursoId, seccion.anio_escolar_id, seccion.grado_id, componente.id, componente.area_curricular_id, 'INCOMPLETA', [], ['El componente no está ofertado para el grado de la asignación']);
+      return this.respuestaBase(
+        asignacionCursoId,
+        seccion.anio_escolar_id,
+        seccion.grado_id,
+        componente.id,
+        componente.area_curricular_id,
+        'INCOMPLETA',
+        [],
+        ['El componente no está ofertado para el grado de la asignación'],
+      );
     }
 
     const observaciones: string[] = [];
     const validas = oferta.componente_grado_competencia.filter((fila) => {
       if (fila.competencia.area_curricular_id !== componente.area_curricular_id) {
-        observaciones.push(`La competencia ${fila.competencia.id} pertenece a otra área curricular`);
+        observaciones.push(
+          `La competencia ${fila.competencia.id} pertenece a otra área curricular`,
+        );
         return false;
       }
-      if (fila.ciclo_aplicable.trim().toUpperCase() !== fila.competencia.ciclo.trim().toUpperCase()) {
-        observaciones.push(`La competencia ${fila.competencia.id} no corresponde al ciclo aplicable`);
+      if (
+        fila.ciclo_aplicable.trim().toUpperCase() !== fila.competencia.ciclo.trim().toUpperCase()
+      ) {
+        observaciones.push(
+          `La competencia ${fila.competencia.id} no corresponde al ciclo aplicable`,
+        );
         return false;
       }
       return true;
@@ -108,7 +123,9 @@ export class CompetenciasExigiblesService {
         componente.area_curricular_id,
         'INCOMPLETA',
         [],
-        observaciones.length ? observaciones : ['El componente evaluable no tiene competencias configuradas'],
+        observaciones.length
+          ? observaciones
+          : ['El componente evaluable no tiene competencias configuradas'],
       );
     }
 
@@ -156,14 +173,23 @@ export class CompetenciasExigiblesService {
       throw new NotFoundException('Competencia no encontrada o eliminada');
     }
     if (!oferta.componente_curricular.area_curricular_id) {
-      throw new ConflictException('Un componente sin área curricular no puede configurarse como evaluable');
+      throw new ConflictException(
+        'Un componente sin área curricular no puede configurarse como evaluable',
+      );
     }
     if (competencia.area_curricular_id !== oferta.componente_curricular.area_curricular_id) {
-      throw new BadRequestException('La competencia no pertenece al área curricular del componente');
+      throw new BadRequestException(
+        'La competencia no pertenece al área curricular del componente',
+      );
     }
     const cicloAplicable = datos.cicloAplicable.trim();
-    if (!cicloAplicable || cicloAplicable.toUpperCase() !== competencia.ciclo.trim().toUpperCase()) {
-      throw new BadRequestException('El ciclo aplicable debe coincidir con el ciclo de la competencia');
+    if (
+      !cicloAplicable ||
+      cicloAplicable.toUpperCase() !== competencia.ciclo.trim().toUpperCase()
+    ) {
+      throw new BadRequestException(
+        'El ciclo aplicable debe coincidir con el ciclo de la competencia',
+      );
     }
 
     try {

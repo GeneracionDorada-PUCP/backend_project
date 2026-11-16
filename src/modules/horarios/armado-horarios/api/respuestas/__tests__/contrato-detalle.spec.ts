@@ -5,6 +5,7 @@ import { HorarioEntity as HorarioAnterior } from '../../../../horario/dominio/ho
 import { AsignacionCursoEntity as AsignacionAnterior } from '../../../../asignaciones-curso/dominio/asignacion-curso.entity.js';
 import { AsignacionCursoDetalleRespuesta } from '../asignacion-curso-detalle.respuesta.js';
 import { HorarioDetalleRespuesta } from '../horario-detalle.respuesta.js';
+import { EstadoHorario } from '../../../dominio/modelo/estado-horario.js';
 
 /**
  * Equivalencia con las entidades anteriores: las clases de respuesta de este módulo deben producir
@@ -105,7 +106,7 @@ describe('HorarioDetalleRespuesta equivale al HorarioEntity anterior', () => {
     const nuevo = aJson(HorarioDetalleRespuesta.fromPrisma(registroHorarioAprobado));
 
     expect(nuevo).toEqual(aJson(HorarioAnterior.fromPrisma(registroHorarioAprobado)));
-    expect(nuevo).toMatchObject({ aprobadoPorId: 'cuenta-1', estado: 'PUBLICADO' });
+    expect(nuevo).toMatchObject({ aprobadoPorId: 'cuenta-1', estado: EstadoHorario.PUBLICADO });
   });
 
   it('produce el mismo JSON cuando trae la sección anidada', () => {

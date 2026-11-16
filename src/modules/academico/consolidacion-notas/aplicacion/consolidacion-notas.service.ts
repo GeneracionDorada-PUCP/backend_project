@@ -47,6 +47,12 @@ interface NodoEntregable {
   estado: estado_entregable;
   entregable_padre_id: string | null;
   competencia_id: string | null;
+  asignacion_curso_id?: string;
+  asignacion_curso?: {
+    docente_componente?: {
+      componente_curricular?: { nombre: string; codigo?: string | null } | null;
+    } | null;
+  } | null;
   competencia: { id: string; nombre: string } | null;
   other_entregable: { id: string }[];
   evidencia: EvidenciaCalculable[];
@@ -54,6 +60,16 @@ interface NodoEntregable {
 
 export type EstadoConsolidacion =
   'CALIFICADO' | 'PENDIENTE' | 'EXONERADO_SIN_NOTA' | 'NO_VERIFICABLE';
+
+export interface AporteEvidenciaConsolidacion {
+  cursoId: string;
+  cursoNombre: string;
+  entregableId: string;
+  entregableTitulo: string;
+  notaNumerica: number | null;
+  nivelLogro: string | null;
+  peso?: number;
+}
 
 /** Hoja exigida sin nota para un estudiante. */
 export interface HojaPendienteConsolidacion {
@@ -67,6 +83,13 @@ export interface HojaNoVerificableConsolidacion {
   id: string;
   titulo: string;
   motivo: string;
+}
+
+export interface ValidacionManualEstudiante {
+  matriculaId: string;
+  competenciaId: string;
+  nivel: string;
+  observacion?: string;
 }
 
 export interface ResultadoConsolidacion {
@@ -83,11 +106,23 @@ export interface ResultadoConsolidacion {
   promedioExacto: string | null;
   promedioMostrado: string | null;
   nivelLogro: { id: string; nombre: string; valorOrdinal: number } | null;
+  /** Nivel de logro sugerido matemáticamente a partir de las evidencias */
+  nivelLogroSugerido?: { id: string; nombre: string; valorOrdinal: number } | null;
+  /** Indica si el nivel fue validado/modificado manualmente por el docente */
+  esValidacionManual?: boolean;
+  /** Observación o justificación docente */
+  observacion?: string | null;
+  /** Docente o usuario validador */
+  docenteValidador?: string | null;
+  /** Fecha en la que se registró la validación */
+  fechaValidacion?: Date | string | null;
   completo: boolean;
   faltantes: string[];
   /** Detalle de lo que falta; vacío en resultados leídos desde la persistencia oficial. */
   hojasPendientes: HojaPendienteConsolidacion[];
   hojasNoVerificables: HojaNoVerificableConsolidacion[];
+  /** Aportes de evidencias de todos los cursos del área que nutren esta competencia */
+  aportes?: AporteEvidenciaConsolidacion[];
 }
 
 /**
@@ -108,6 +143,7 @@ export interface ConsolidacionNotasRespuesta {
   completo: boolean;
   observaciones: string[];
   origen: OrigenConsolidacion;
+  cursosArea?: Array<{ id: string; nombre: string; codigo?: string }>;
 }
 
 /** Resultado oficial guardado de una competencia en un periodo. */
@@ -277,6 +313,7 @@ export class ConsolidacionNotasService {
     asignacionCursoId: string,
     periodoAcademicoId: string,
     cuentaUsuarioId: string,
+    validaciones?: ValidacionManualEstudiante[],
   ): Promise<ConsolidacionNotasRespuesta> {
     return this.prisma.$transaction(
       async (tx) => {
@@ -295,6 +332,88 @@ export class ConsolidacionNotasService {
           );
         }
         const resultado = await this.calcular(tx, contexto);
+
+        if (validaciones && validaciones.length > 0) {
+          const nivelesLogro = await tx.nivel_logro.findMany();
+          const mapaNiveles = new Map(nivelesLogro.map((n) => [n.nombre.toUpperCase(), n]));
+          const mapaNivelesId = new Map(nivelesLogro.map((n) => [n.id, n]));
+
+          for (const val of validaciones) {
+            const nivelObj =
+              mapaNiveles.get(val.nivel.trim().toUpperCase()) ??
+              mapaNivelesId.get(val.nivel);
+            if (!nivelObj) {
+              throw new BadRequestException(`El nivel de logro "${val.nivel}" no es válido`);
+            }
+            const item = resultado.resultados.find(
+              (r) => r.matriculaId === val.matriculaId && r.competenciaId === val.competenciaId,
+            );
+
+            const valores = {
+              nivel_logro_id: nivelObj.id,
+              promedio_ordinal:
+                contexto.tipoRegistro === tipo_registro.CUALITATIVO && item?.promedioExacto
+                  ? new Prisma.Decimal(item.promedioExacto)
+                  : null,
+              valor_numerico:
+                contexto.tipoRegistro === tipo_registro.CUANTITATIVO && item?.promedioExacto
+                  ? new Prisma.Decimal(item.promedioExacto)
+                  : null,
+              estado: estado_resultado_competencia.CALIFICADO,
+            };
+
+            const registro = await tx.nota_competencia_periodo.upsert({
+              where: {
+                matricula_id_competencia_id_periodo_academico_id: {
+                  matricula_id: val.matriculaId,
+                  competencia_id: val.competenciaId,
+                  periodo_academico_id: contexto.periodoAcademicoId,
+                },
+              },
+              create: {
+                matricula_id: val.matriculaId,
+                competencia_id: val.competenciaId,
+                periodo_academico_id: contexto.periodoAcademicoId,
+                ...valores,
+              },
+              update: { ...valores, fecha_modificacion: new Date() },
+            });
+
+            await tx.log_auditoria.create({
+              data: {
+                cuenta_usuario_id: cuentaUsuarioId,
+                accion: 'VALIDAR_NOTA_COMPETENCIA',
+                entidad_afectada: 'nota_competencia_periodo',
+                entidad_id: registro.id,
+                datos_antes: {
+                  nivelSugerido:
+                    item?.nivelLogroSugerido?.nombre ?? item?.nivelLogro?.nombre ?? null,
+                },
+                datos_despues: {
+                  nivelValidado: nivelObj.nombre,
+                  observacion: val.observacion ?? null,
+                  matriculaId: val.matriculaId,
+                  competenciaId: val.competenciaId,
+                  periodoAcademicoId: contexto.periodoAcademicoId,
+                },
+                resultado: 'EXITO',
+              },
+            });
+
+            if (item) {
+              item.nivelLogro = {
+                id: nivelObj.id,
+                nombre: nivelObj.nombre,
+                valorOrdinal: nivelObj.valor_ordinal,
+              };
+              item.esValidacionManual = true;
+              item.observacion = val.observacion ?? null;
+              item.estado = 'CALIFICADO';
+              item.completo = true;
+            }
+          }
+        }
+
         const notasPersistidas = await this.persistirResultadosOficiales(tx, resultado);
         return { ...resultado, notasPersistidas };
       },
@@ -335,6 +454,34 @@ export class ConsolidacionNotasService {
       },
       include: { competencia: true, nivel_logro: true },
     });
+    const filaIds = filas.map((f) => f.id).filter(Boolean);
+    const auditLogs =
+      filaIds.length > 0
+        ? await prisma.log_auditoria.findMany({
+            where: {
+              entidad_id: { in: filaIds },
+              accion: 'VALIDAR_NOTA_COMPETENCIA',
+            },
+            orderBy: { fecha_hora: 'desc' },
+            include: {
+              cuenta_usuario: {
+                select: {
+                  persona: {
+                    select: { nombres: true, apellido_paterno: true, apellido_materno: true },
+                  },
+                },
+              },
+            },
+          })
+        : [];
+
+    const mapaAudit = new Map<string, (typeof auditLogs)[0]>();
+    for (const log of auditLogs) {
+      if (log.entidad_id && !mapaAudit.has(log.entidad_id)) {
+        mapaAudit.set(log.entidad_id, log);
+      }
+    }
+
     const exigibles = await this.competenciasExigibles.consultar(contexto.asignacionCursoId);
     const porClave = new Map(
       filas.map((fila) => [`${fila.matricula_id}:${fila.competencia_id}`, fila]),
@@ -357,6 +504,11 @@ export class ConsolidacionNotasService {
             promedioExacto: null,
             promedioMostrado: null,
             nivelLogro: null,
+            nivelLogroSugerido: null,
+            esValidacionManual: false,
+            observacion: null,
+            docenteValidador: null,
+            fechaValidacion: null,
             completo: false,
             faltantes: ['SIN_CONSOLIDAR'],
             hojasPendientes: [],
@@ -364,6 +516,22 @@ export class ConsolidacionNotasService {
           });
           continue;
         }
+
+        const audit = mapaAudit.get(fila.id);
+        let observacionPersistida: string | null = null;
+        let docenteValidador: string | null = null;
+        let fechaValidacion: Date | null = null;
+
+        if (audit?.datos_despues && typeof audit.datos_despues === 'object') {
+          const dd = audit.datos_despues as { observacion?: string };
+          observacionPersistida = dd.observacion ?? null;
+          if (audit.cuenta_usuario?.persona) {
+            const p = audit.cuenta_usuario.persona;
+            docenteValidador = `${p.apellido_paterno} ${p.apellido_materno ?? ''}, ${p.nombres}`.trim();
+          }
+          fechaValidacion = audit.fecha_hora;
+        }
+
         resultados.push({
           matriculaId: fila.matricula_id,
           estudiante: matricula.estudiante,
@@ -384,6 +552,17 @@ export class ConsolidacionNotasService {
                 valorOrdinal: fila.nivel_logro.valor_ordinal,
               }
             : null,
+          nivelLogroSugerido: fila.promedio_ordinal
+            ? {
+                id: fila.nivel_logro_id!,
+                nombre: fila.nivel_logro?.nombre ?? '',
+                valorOrdinal: fila.nivel_logro?.valor_ordinal ?? 0,
+              }
+            : null,
+          esValidacionManual: Boolean(audit),
+          observacion: observacionPersistida,
+          docenteValidador,
+          fechaValidacion,
           completo:
             fila.estado === estado_resultado_competencia.CALIFICADO ||
             fila.estado === estado_resultado_competencia.EXONERADO_SIN_NOTA,
@@ -393,6 +572,35 @@ export class ConsolidacionNotasService {
         });
       }
     }
+    const asignacionesArea = await prisma.asignacion_curso.findMany({
+      where: {
+        horario: {
+          seccion_grado_anio_id: contexto.seccionGradoAnioId,
+        },
+        docente_componente: {
+          componente_curricular: {
+            area_curricular_id: contexto.areaCurricularId,
+          },
+        },
+      },
+      select: {
+        id: true,
+        docente_componente: {
+          select: {
+            componente_curricular: {
+              select: { id: true, nombre: true, codigo: true },
+            },
+          },
+        },
+      },
+    });
+
+    const cursosArea = asignacionesArea.map((a) => ({
+      id: a.id,
+      nombre: a.docente_componente?.componente_curricular?.nombre ?? 'Curso',
+      codigo: a.docente_componente?.componente_curricular?.codigo ?? '',
+    }));
+
     return {
       asignacionCursoId: contexto.asignacionCursoId,
       periodoAcademicoId: contexto.periodoAcademicoId,
@@ -407,6 +615,7 @@ export class ConsolidacionNotasService {
         resultados.every((resultado) => resultado.completo),
       observaciones: exigibles.observaciones,
       origen: 'PERSISTIDO',
+      cursosArea,
     };
   }
 
@@ -433,7 +642,25 @@ export class ConsolidacionNotasService {
     }
     const contexto = await this.construirContexto(prisma, asignacionCursoId, periodoAcademicoId);
     if (contexto.docenteId !== docente.id) {
-      throw new ForbiddenException('El docente no es titular de la asignación de curso');
+      const colegaArea = await prisma.asignacion_curso.findFirst({
+        where: {
+          docente_id: docente.id,
+          horario: {
+            seccion_grado_anio_id: contexto.seccionGradoAnioId,
+          },
+          docente_componente: {
+            componente_curricular: {
+              area_curricular_id: contexto.areaCurricularId,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      if (!colegaArea) {
+        throw new ForbiddenException(
+          'El docente no es titular ni docente colegiado del área en esta sección',
+        );
+      }
     }
     return contexto;
   }
@@ -557,11 +784,41 @@ export class ConsolidacionNotasService {
     contexto: ContextoConsolidacion,
   ): Promise<ConsolidacionNotasRespuesta> {
     const exigibles = await this.competenciasExigibles.consultar(contexto.asignacionCursoId);
-    const [matriculas, nodos] = await Promise.all([
+    const [asignacionesArea, matriculas] = await Promise.all([
+      prisma.asignacion_curso.findMany({
+        where: {
+          horario: {
+            seccion_grado_anio_id: contexto.seccionGradoAnioId,
+          },
+          docente_componente: {
+            componente_curricular: {
+              area_curricular_id: contexto.areaCurricularId,
+            },
+          },
+        },
+        select: {
+          id: true,
+          docente_componente: {
+            select: {
+              componente_curricular: {
+                select: { id: true, nombre: true, codigo: true },
+              },
+            },
+          },
+        },
+      }),
       this.matriculasConfirmadas(prisma, contexto.seccionGradoAnioId),
+    ]);
+
+    const asignacionesAreaIds =
+      asignacionesArea.length > 0
+        ? asignacionesArea.map((a) => a.id)
+        : [contexto.asignacionCursoId];
+
+    const [nodos, notasExistentes] = await Promise.all([
       prisma.entregable.findMany({
         where: {
-          asignacion_curso_id: contexto.asignacionCursoId,
+          asignacion_curso_id: { in: asignacionesAreaIds },
           periodo_academico_id: contexto.periodoAcademicoId,
           fecha_eliminacion: null,
         },
@@ -571,6 +828,18 @@ export class ConsolidacionNotasService {
           estado: true,
           entregable_padre_id: true,
           competencia_id: true,
+          asignacion_curso_id: true,
+          asignacion_curso: {
+            select: {
+              docente_componente: {
+                select: {
+                  componente_curricular: {
+                    select: { nombre: true, codigo: true },
+                  },
+                },
+              },
+            },
+          },
           competencia: { select: { id: true, nombre: true } },
           other_entregable: { where: { fecha_eliminacion: null }, select: { id: true } },
           evidencia: {
@@ -586,7 +855,45 @@ export class ConsolidacionNotasService {
         },
         orderBy: { fecha_creacion: 'asc' },
       }),
+      prisma.nota_competencia_periodo.findMany({
+        where: {
+          periodo_academico_id: contexto.periodoAcademicoId,
+          matricula_id: { in: matriculas.map((m) => m.id) },
+        },
+        include: { nivel_logro: true },
+      }),
     ]);
+
+    const notaIds = notasExistentes.map((n) => n.id).filter(Boolean);
+    const auditLogs =
+      notaIds.length > 0
+        ? await prisma.log_auditoria.findMany({
+            where: {
+              entidad_id: { in: notaIds },
+              accion: 'VALIDAR_NOTA_COMPETENCIA',
+            },
+            orderBy: { fecha_hora: 'desc' },
+            include: {
+              cuenta_usuario: {
+                select: {
+                  persona: {
+                    select: { nombres: true, apellido_paterno: true, apellido_materno: true },
+                  },
+                },
+              },
+            },
+          })
+        : [];
+
+    const mapaAudit = new Map<string, (typeof auditLogs)[0]>();
+    for (const log of auditLogs) {
+      if (log.entidad_id && !mapaAudit.has(log.entidad_id)) {
+        mapaAudit.set(log.entidad_id, log);
+      }
+    }
+    const mapaNotasExistentes = new Map(
+      notasExistentes.map((n) => [`${n.matricula_id}:${n.competencia_id}`, n]),
+    );
 
     const mapa = new Map(nodos.map((nodo) => [nodo.id, nodo as NodoEntregable]));
     const hojas = nodos.filter((nodo) => nodo.other_entregable.length === 0) as NodoEntregable[];
@@ -685,33 +992,156 @@ export class ConsolidacionNotasService {
                   .map((item) => ({ id: item.nivel_logro_id!, nombre: item.nivel_logro!.nombre })),
               )
             : null;
+        const nivelSugerido = calculo
+          ? {
+              id: calculo.equivalencia.nivelLogroId,
+              nombre: calculo.equivalencia.nombre,
+              valorOrdinal: calculo.equivalencia.valorOrdinal,
+            }
+          : cualitativo
+            ? {
+                id: cualitativo.nivel.id,
+                nombre: cualitativo.nivel.nombre,
+                valorOrdinal: cualitativo.valorOrdinal,
+              }
+            : null;
+
+        const notaExistente = mapaNotasExistentes.get(`${matricula.id}:${competencia.id}`);
+        const audit = notaExistente ? mapaAudit.get(notaExistente.id) : undefined;
+        let observacionPersistida: string | null = null;
+        let docenteValidador: string | null = null;
+        let fechaValidacion: Date | null = null;
+
+        if (audit?.datos_despues && typeof audit.datos_despues === 'object') {
+          const dd = audit.datos_despues as { observacion?: string };
+          observacionPersistida = dd.observacion ?? null;
+          if (audit.cuenta_usuario?.persona) {
+            const p = audit.cuenta_usuario.persona;
+            docenteValidador = `${p.apellido_paterno} ${p.apellido_materno ?? ''}, ${p.nombres}`.trim();
+          }
+          fechaValidacion = audit.fecha_hora;
+        }
+
+        const aportes: AporteEvidenciaConsolidacion[] = [];
+        for (const { hoja, evidencias } of entregables) {
+          const cursoNom =
+            hoja.asignacion_curso?.docente_componente?.componente_curricular?.nombre ??
+            'Curso';
+          for (const ev of evidencias) {
+            if (evidenciaCalificada(ev, contexto.tipoRegistro)) {
+              let lvlNombre: string | null = null;
+              if (
+                contexto.tipoRegistro === tipo_registro.CUANTITATIVO &&
+                ev.nota_original !== null &&
+                ev.nota_original !== undefined
+              ) {
+                const notaNum = Number(ev.nota_original);
+                const eq = contexto.equivalencias.find(
+                  (e) =>
+                    e.valorMinimo !== null &&
+                    e.valorMaximo !== null &&
+                    notaNum >= Number(e.valorMinimo) &&
+                    notaNum <= Number(e.valorMaximo),
+                );
+                lvlNombre =
+                  eq?.nombre?.toUpperCase() ?? (ev.nivel_logro?.nombre?.toUpperCase() ?? null);
+              } else if (ev.nivel_logro?.nombre) {
+                lvlNombre = ev.nivel_logro.nombre.toUpperCase();
+              }
+              aportes.push({
+                cursoId: hoja.asignacion_curso_id ?? '',
+                cursoNombre: cursoNom,
+                entregableId: hoja.id,
+                entregableTitulo: hoja.titulo,
+                notaNumerica:
+                  ev.nota_original !== null && ev.nota_original !== undefined
+                    ? Number(ev.nota_original)
+                    : null,
+                nivelLogro: lvlNombre,
+              });
+            }
+          }
+        }
+
+        // Identificar los niveles de logro alcanzados en cada evidencia calificada para detectar empates
+        const frecuenciasNiveles: Record<string, number> = { AD: 0, A: 0, B: 0, C: 0 };
+        let totalEvidenciasConNivel = 0;
+
+        for (const ap of aportes) {
+          if (ap.nivelLogro && ap.nivelLogro in frecuenciasNiveles) {
+            frecuenciasNiveles[ap.nivelLogro]++;
+            totalEvidenciasConNivel++;
+          }
+        }
+
+        const maxFreq = Math.max(
+          frecuenciasNiveles.AD,
+          frecuenciasNiveles.A,
+          frecuenciasNiveles.B,
+          frecuenciasNiveles.C,
+        );
+        const empatados = ['AD', 'A', 'B', 'C'].filter(
+          (k) => frecuenciasNiveles[k] === maxFreq && maxFreq > 0,
+        );
+        const esEmpateBimodal = totalEvidenciasConNivel > 1 && empatados.length > 1;
+
+        let estadoFinal: EstadoConsolidacion = estado;
+        let nivelOficial = notaExistente?.nivel_logro
+          ? {
+              id: notaExistente.nivel_logro_id!,
+              nombre: notaExistente.nivel_logro.nombre,
+              valorOrdinal: notaExistente.nivel_logro.valor_ordinal,
+            }
+          : nivelSugerido;
+
+        if (esEmpateBimodal) {
+          if (notaExistente?.nivel_logro) {
+            estadoFinal = 'CALIFICADO';
+            nivelOficial = {
+              id: notaExistente.nivel_logro_id!,
+              nombre: notaExistente.nivel_logro.nombre,
+              valorOrdinal: notaExistente.nivel_logro.valor_ordinal,
+            };
+          } else {
+            estadoFinal = hojasPendientes.length === 0 ? 'CALIFICADO' : 'PENDIENTE';
+            nivelOficial = nivelSugerido;
+            faltantes.push('EMPATE_SIN_RESOLVER');
+          }
+        } else if (notaExistente?.nivel_logro && estado === 'PENDIENTE') {
+          estadoFinal = 'CALIFICADO';
+        }
+
+        const esValidacionManual =
+          Boolean(audit) ||
+          (notaExistente?.nivel_logro !== null &&
+            notaExistente?.nivel_logro !== undefined &&
+            nivelSugerido !== null &&
+            nivelSugerido.id !== notaExistente?.nivel_logro_id);
+
         resultados.push({
           matriculaId: matricula.id,
           estudiante: matricula.estudiante,
           competenciaId: competencia.id,
           competencia: competencia.nombre,
-          estado,
+          estado: estadoFinal,
           entregablesAplicables: aplicables.length,
           evidenciasCalificadas: calificadas.length,
           evidenciasPendientes: hojasPendientes.length,
           exoneraciones: entregables.length - aplicables.length,
           promedioExacto:
-            calculo?.promedioExacto.toString() ?? cualitativo?.promedioExacto.toString() ?? null,
-          promedioMostrado: calculo?.promedioMostrado ?? null,
-          nivelLogro: calculo
-            ? {
-                id: calculo.equivalencia.nivelLogroId,
-                nombre: calculo.equivalencia.nombre,
-                valorOrdinal: calculo.equivalencia.valorOrdinal,
-              }
-            : cualitativo
-              ? {
-                  id: cualitativo.nivel.id,
-                  nombre: cualitativo.nivel.nombre,
-                  valorOrdinal: cualitativo.valorOrdinal,
-                }
+            estadoFinal === 'CALIFICADO'
+              ? (calculo?.promedioExacto.toString() ?? cualitativo?.promedioExacto.toString() ?? null)
               : null,
-          completo: estado === 'CALIFICADO' || estado === 'EXONERADO_SIN_NOTA',
+          promedioMostrado: estadoFinal === 'CALIFICADO' ? (calculo?.promedioMostrado ?? null) : null,
+          nivelLogro: nivelOficial,
+          nivelLogroSugerido: esEmpateBimodal ? null : nivelSugerido,
+          esValidacionManual,
+          observacion: observacionPersistida,
+          docenteValidador,
+          fechaValidacion,
+          completo:
+            (estadoFinal === 'CALIFICADO' || estadoFinal === 'EXONERADO_SIN_NOTA') &&
+            !faltantes.length,
           faltantes,
           hojasPendientes,
           hojasNoVerificables: noVerificables.map(({ hoja, cobertura }) => ({
@@ -719,9 +1149,17 @@ export class ConsolidacionNotasService {
             titulo: hoja.titulo,
             motivo: cobertura.motivo,
           })),
+          aportes,
         });
       }
     }
+
+    const cursosArea = asignacionesArea.map((a) => ({
+      id: a.id,
+      nombre: a.docente_componente?.componente_curricular?.nombre ?? 'Curso',
+      codigo: a.docente_componente?.componente_curricular?.codigo ?? '',
+    }));
+
     return {
       asignacionCursoId: contexto.asignacionCursoId,
       periodoAcademicoId: contexto.periodoAcademicoId,
@@ -743,6 +1181,7 @@ export class ConsolidacionNotasService {
             : []),
       ],
       origen: 'CALCULADO',
+      cursosArea,
     };
   }
 

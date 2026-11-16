@@ -1,17 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  asignacion_curso as PrismaAsignacionCurso,
-} from '@prisma/client';
+import { asignacion_curso as PrismaAsignacionCurso } from '@prisma/client';
 import { DocenteEntity } from '../../../usuarios/docentes/dominio/docente.entity.js';
-import { ComponenteCurricularEntity } from '../../../estructura-escolar/componentes-curriculares/dominio/componente-curricular.entity.js';
-import { HorarioEntity } from '../../horario/dominio/horario.entity.js';
+import {
+  ComponenteCurricularEntity,
+  type PrismaComponenteCurricularWithRelations,
+} from '../../../estructura-escolar/componentes-curriculares/dominio/componente-curricular.entity.js';
+import {
+  HorarioEntity,
+  type PrismaHorarioWithRelations,
+} from '../../horario/dominio/horario.entity.js';
 
 export type PrismaAsignacionCursoWithRelations = PrismaAsignacionCurso & {
   docente_componente?: {
-    docente?: any;
-    componente_curricular?: any;
+    docente?: Parameters<typeof DocenteEntity.fromPrisma>[0];
+    componente_curricular?: PrismaComponenteCurricularWithRelations;
   } | null;
-  horario?: any;
+  horario?: PrismaHorarioWithRelations;
 };
 
 /**
@@ -69,9 +73,7 @@ export class AsignacionCursoEntity {
   /**
    * Mapea un registro Prisma (con relaciones opcionales) a AsignacionCursoEntity
    */
-  static fromPrisma(
-    record: PrismaAsignacionCursoWithRelations,
-  ): AsignacionCursoEntity {
+  static fromPrisma(record: PrismaAsignacionCursoWithRelations): AsignacionCursoEntity {
     return new AsignacionCursoEntity({
       id: record.id,
       horarioId: record.horario_id,
@@ -81,13 +83,9 @@ export class AsignacionCursoEntity {
         ? DocenteEntity.fromPrisma(record.docente_componente.docente)
         : undefined,
       componenteCurricular: record.docente_componente?.componente_curricular
-        ? ComponenteCurricularEntity.fromPrisma(
-            record.docente_componente.componente_curricular,
-          )
+        ? ComponenteCurricularEntity.fromPrisma(record.docente_componente.componente_curricular)
         : undefined,
-      horario: record.horario
-        ? HorarioEntity.fromPrisma(record.horario)
-        : undefined,
+      horario: record.horario ? HorarioEntity.fromPrisma(record.horario) : undefined,
     });
   }
 }

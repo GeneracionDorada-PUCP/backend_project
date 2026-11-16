@@ -12,6 +12,8 @@ import type {
   OcupacionDocente,
 } from '../../tipos/horario.types.js';
 import { Jornada } from '../jornada.js';
+import { CodigoAdvertencia } from '../codigo-advertencia.js';
+import { TipoCruce } from '../tipo-cruce.js';
 
 const jornada = new Jornada(
   Array.from({ length: 8 }, (_, indice) => ({
@@ -153,7 +155,9 @@ describe('Horario.colocarClase', () => {
     );
 
     expect(error.codigo).toBe(CodigoErrorHorario.CRUCE);
-    expect(error.detalle).toEqual([{ tipo: 'SECCION', dia: DiaSemana.LUNES, franjaId: 'f2' }]);
+    expect(error.detalle).toEqual([
+      { tipo: TipoCruce.SECCION, dia: DiaSemana.LUNES, franjaId: 'f2' },
+    ]);
     expect(horario.buscarAsignacion('ing')).toBeUndefined();
   });
 
@@ -390,7 +394,7 @@ describe('Horario.aprobar y reabrir', () => {
         [],
         [
           {
-            codigo: 'DOCENTE_NO_DISPONIBLE',
+            codigo: CodigoAdvertencia.DOCENTE_NO_DISPONIBLE,
             mensaje: 'El docente ya no está disponible',
             componenteId: 'mat',
             docenteId: 'd1',

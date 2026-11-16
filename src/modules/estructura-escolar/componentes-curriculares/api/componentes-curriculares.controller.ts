@@ -37,9 +37,7 @@ import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('componente-curricular')
 export class ComponentesCurricularesController {
-  constructor(
-    private readonly componenteCurricularService: ComponentesCurricularesService,
-  ) {}
+  constructor(private readonly componenteCurricularService: ComponentesCurricularesService) {}
 
   @Post()
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
@@ -58,9 +56,7 @@ export class ComponentesCurricularesController {
     status: 409,
     description: 'El código interno ya está registrado',
   })
-  create(
-    @Body() createDto: CreateComponenteCurricularDto,
-  ): Promise<ComponenteCurricularEntity> {
+  create(@Body() createDto: CreateComponenteCurricularDto): Promise<ComponenteCurricularEntity> {
     return this.componenteCurricularService.create(createDto);
   }
 
@@ -117,9 +113,7 @@ export class ComponentesCurricularesController {
     status: 404,
     description: 'Componente curricular no encontrado',
   })
-  findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<ComponenteCurricularEntity> {
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<ComponenteCurricularEntity> {
     return this.componenteCurricularService.findOne(id);
   }
 

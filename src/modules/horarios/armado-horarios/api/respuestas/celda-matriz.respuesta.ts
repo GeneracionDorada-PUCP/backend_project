@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { TipoCelda } from '../../dominio/modelo/tipo-celda.js';
 
 /**
  * @description Celda de la matriz para un día y una franja. `VACIA` no tiene clase; `INICIO` es la
@@ -8,10 +9,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class CeldaMatrizRespuesta {
   @ApiProperty({
     description: 'Tipo de celda',
-    enum: ['VACIA', 'INICIO', 'CONTINUACION'],
+    enum: TipoCelda,
     enumName: 'TipoCeldaMatriz',
   })
-  tipo: 'VACIA' | 'INICIO' | 'CONTINUACION';
+  tipo: TipoCelda;
 
   @ApiPropertyOptional({
     description: 'Curso de la clase (solo en INICIO y CONTINUACION)',

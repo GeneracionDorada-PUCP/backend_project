@@ -81,7 +81,10 @@ export class DiaAsistencia {
   cargar(alumnos: readonly AlumnoConfirmado[], registros: readonly RegistroGuardado[]): void {
     this.alumnos = [...alumnos];
     this.registros = new Map(
-      registros.map(({ matriculaId, estado, observacion }) => [matriculaId, { estado, observacion }]),
+      registros.map(({ matriculaId, estado, observacion }) => [
+        matriculaId,
+        { estado, observacion },
+      ]),
     );
   }
 

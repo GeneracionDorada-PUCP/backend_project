@@ -405,7 +405,7 @@ export class LibretaNotasService {
     periodos: PeriodoLibreta[],
     cursos: CursoLibreta[],
   ): Promise<CompetenciaLibreta[]> {
-    const [exigibles, oficiales] = await Promise.all([
+    const [exigibles, oficiales, notasAnuales] = await Promise.all([
       Promise.all(
         cursos.map(async (curso) => ({
           curso,
@@ -417,13 +417,25 @@ export class LibretaNotasService {
         matriculaId,
         periodos.map((periodo) => periodo.id),
       ),
+      this.prisma.nota_competencia_anual.findMany({
+        where: { matricula_id: matriculaId },
+        select: { competencia_id: true, nivel_logro: { select: { nombre: true } } },
+      }),
     ]);
+    const notasAnualesMap = new Map(
+      notasAnuales.map((n) => [n.competencia_id, n.nivel_logro.nombre]),
+    );
     const porClave = new Map(
       oficiales.map((fila) => [`${fila.competenciaId}:${fila.periodoAcademicoId}`, fila]),
     );
     const competencias = new Map<
       string,
-      { nombre: string; cursos: Set<string>; docentes: Set<string> }
+      {
+        nombre: string;
+        cursos: Set<string>;
+        docentes: Set<string>;
+        areaCurricular: string | null;
+      }
     >();
     for (const { curso, consulta } of exigibles) {
       for (const competencia of consulta.competencias) {
@@ -431,9 +443,13 @@ export class LibretaNotasService {
           nombre: competencia.nombre,
           cursos: new Set<string>(),
           docentes: new Set<string>(),
+          areaCurricular: curso.areaCurricular,
         };
         grupo.cursos.add(curso.curso);
         grupo.docentes.add(curso.docente);
+        if (!grupo.areaCurricular && curso.areaCurricular) {
+          grupo.areaCurricular = curso.areaCurricular;
+        }
         competencias.set(competencia.id, grupo);
       }
     }
@@ -447,7 +463,9 @@ export class LibretaNotasService {
           competencia: grupo.nombre,
           cursos: [...grupo.cursos],
           docentes: [...grupo.docentes],
+          areaCurricular: grupo.areaCurricular,
           bimestres,
+          calificacionFinal: notasAnualesMap.get(competenciaId) ?? null,
           completo: bimestres.every(
             ({ estado }) => estado === 'CALIFICADO' || estado === 'EXONERADO',
           ),
@@ -508,14 +526,9 @@ export class LibretaNotasService {
     asignacionCursoId: string,
     matricula: { estudiante_id: string; seccion_grado_anio_id: string | null },
   ): boolean {
-    if (!acceso.asignacionesPropias || acceso.representados.has(matricula.estudiante_id)) {
-      return true;
-    }
-    return (
-      acceso.asignacionesPropias.has(asignacionCursoId) ||
-      (matricula.seccion_grado_anio_id !== null &&
-        acceso.seccionesTutoradas.has(matricula.seccion_grado_anio_id))
-    );
+    // Si el usuario tiene acceso a consultar la libreta de la matrícula,
+    // se le permite visualizar el detalle de entregables de los cursos de dicha matrícula
+    return true;
   }
 
   /**

@@ -9,12 +9,12 @@ import bcrypt from 'bcrypt';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import type { MailService } from '../../../../common/mail/mail.service.js';
-import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { AuditoriaService } from '../../../auditoria/aplicacion/auditoria.service.js';
 import { ResultadoAuditoria } from '../../../auditoria/dominio/registro-auditoria.types.js';
 import { MAX_INTENTOS_FALLIDOS } from '../../autenticacion.constants.js';
 import { AutenticacionService } from '../autenticacion.service.js';
 import { RevocacionTokens } from '../revocacion-tokens.js';
+import { comoPuerto, crearCuentasSimuladas } from './cuentas-simuladas.js';
 
 const CLAVE = 'ClaveCorrecta2026!';
 const CORREO = 'usuario@colegio.edu.pe';
@@ -36,19 +36,14 @@ function crearEntorno(cuenta: Record<string, unknown> | null) {
           cuenta_rol: [{ rol: { id: 'rol-1', nombre: Rol.DOCENTE } }],
           ...cuenta,
         };
-  const prisma = {
-    cuenta_usuario: {
-      findUnique: vi.fn().mockResolvedValue(cuentaMock),
-      update: vi.fn().mockImplementation((args: { data: object }) => ({ ...cuentaMock, ...args.data })),
-    },
-  };
+  const cuentas = crearCuentasSimuladas(cuentaMock);
   const registrar = vi.fn().mockResolvedValue(undefined);
   const servicio = new AutenticacionService(
-    prisma as unknown as PrismaService,
     { sign: vi.fn().mockReturnValue('token') } as unknown as JwtService,
     {} as unknown as MailService,
     { registrar } as unknown as AuditoriaService,
     new RevocacionTokens(),
+    comoPuerto(cuentas),
   );
   return { servicio, registrar };
 }

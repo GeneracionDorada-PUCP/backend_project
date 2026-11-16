@@ -1,15 +1,10 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { RequestMethod, ValidationPipe } from '@nestjs/common';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { LoggerService } from './common/logger/logger.service.js';
-import {
-  agruparEsquemasPorEtiqueta,
-  ordenarEsquemasPorGrupos,
-} from './common/swagger/agrupar-esquemas.js';
-import { crearScriptAgrupacion } from './common/swagger/crear-script-agrupacion.js';
+import { configurarSwagger } from './common/swagger/configurar-swagger.js';
 
-async function bootstrap() {
+async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, {
     logger: new LoggerService(),
     // Conserva el cuerpo crudo para verificar la firma de los webhooks de Stripe (AD-H06)
@@ -20,26 +15,7 @@ async function bootstrap() {
     exclude: [{ path: 'docs', method: RequestMethod.ALL }],
   });
 
-  const config = new DocumentBuilder()
-    .setTitle('API del Sistema de Gestión Escolar')
-    .setDescription(
-      'API REST del colegio de secundaria. Para probar los endpoints, inicie sesión en POST /api/auth/login y pegue el access_token en el botón Authorize. Los errores de negocio incluyen un codigo estable y, cuando aplica, un detalle del conflicto.',
-    )
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  const documento = SwaggerModule.createDocument(app, config);
-  const gruposDeEsquemas = agruparEsquemasPorEtiqueta(documento);
-  if (documento.components?.schemas) {
-    documento.components.schemas = ordenarEsquemasPorGrupos(
-      documento.components.schemas,
-      gruposDeEsquemas,
-    );
-  }
-  SwaggerModule.setup('docs', app, documento, {
-    swaggerOptions: { tagsSorter: 'alpha', docExpansion: 'none', filter: true },
-    customJsStr: crearScriptAgrupacion(gruposDeEsquemas),
-  });
+  configurarSwagger(app);
 
   app.useGlobalPipes(
     new ValidationPipe({

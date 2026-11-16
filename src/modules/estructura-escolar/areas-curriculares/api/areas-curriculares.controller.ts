@@ -32,9 +32,7 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('area-curricular')
 export class AreasCurricularesController {
-  constructor(
-    private readonly areaCurricularService: AreasCurricularesService,
-  ) {}
+  constructor(private readonly areaCurricularService: AreasCurricularesService) {}
 
   @Post()
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)

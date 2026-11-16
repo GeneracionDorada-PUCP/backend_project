@@ -1,25 +1,14 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Ip,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, HttpStatus, Ip, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AutenticacionService } from '../aplicacion/autenticacion.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { GenerarCredencialesApoderadoDto } from './dto/generar-credenciales-apoderado.dto.js';
 import { GenerarCredencialesPersonaDto } from './dto/generar-credenciales-persona.dto.js';
 import { CambiarPasswordInicialDto } from './dto/cambiar-password-inicial.dto.js';
+import { CambiarContrasenaDto } from './dto/cambiar-contrasena.dto.js';
+import { Auditar } from '../../auditoria/api/auditar.decorator.js';
 import type {
+  CambioContrasenaResponse,
   CredencialesApoderadoResponse,
   CredencialesPersonaResponse,
   LoginResponse,
@@ -123,10 +112,7 @@ export class AutenticacionController {
     status: 401,
     description: 'No autenticado, token ausente o inválido',
   })
-  logout(
-    @CurrentUser() user: UsuarioAutenticado,
-    @Ip() ip: string,
-  ): { message: string } {
+  logout(@CurrentUser() user: UsuarioAutenticado, @Ip() ip: string): { message: string } {
     return this.autenticacionService.cerrarSesion(user.id, ip, user.sesion);
   }
 
@@ -152,7 +138,8 @@ export class AutenticacionController {
       properties: {
         mensaje: {
           type: 'string',
-          example: 'Credenciales generadas y enviadas exitosamente al correo apoderado.perez@correo.com',
+          example:
+            'Credenciales generadas y enviadas exitosamente al correo apoderado.perez@correo.com',
         },
         correoAcceso: {
           type: 'string',
@@ -196,8 +183,7 @@ export class AutenticacionController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Generar credenciales de acceso para una persona',
-    description:
-      'Crea cuenta en estado PENDIENTE, clave temporal y envía correo de bienvenida.',
+    description: 'Crea cuenta en estado PENDIENTE, clave temporal y envía correo de bienvenida.',
   })
   @ApiResponse({
     status: 201,
@@ -235,21 +221,54 @@ export class AutenticacionController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Contraseña actualizada y cuenta activada exitosamente',
+    description:
+      'Contraseña actualizada y cuenta activada. Devuelve un token nuevo que reemplaza al de la sesión',
   })
   @ApiResponse({
     status: 400,
-    description: 'Contraseña no cumple requisitos o es igual a la temporal',
+    description:
+      'Contraseña no cumple requisitos, es igual a la temporal o la cuenta ya no está pendiente',
   })
   @ApiResponse({ status: 401, description: 'No autenticado o cuenta no válida' })
   async cambiarPasswordInicial(
     @CurrentUser() user: UsuarioAutenticado,
     @Body() dto: CambiarPasswordInicialDto,
-  ): Promise<{ mensaje: string }> {
-    return this.autenticacionService.cambiarPasswordInicial(
-      user.id,
-      dto.nuevaContrasena,
-    );
+  ): Promise<CambioContrasenaResponse> {
+    return this.autenticacionService.cambiarPasswordInicial(user.id, dto.nuevaContrasena);
+  }
+
+  /**
+   * Cambio de contraseña con la sesión iniciada (TR-H16). Exige la contraseña actual y cierra las demás
+   * sesiones de la cuenta. Una contraseña actual incorrecta responde 400 y no 401, porque el cliente trata
+   * un 401 como sesión inválida y la cerraría.
+   */
+  @Post('cambiar-contrasena')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Auditar('CAMBIAR_CONTRASENA', 'cuenta_usuario', {
+    entidadId: (solicitud) => (solicitud.user as UsuarioAutenticado | undefined)?.id,
+  })
+  @ApiOperation({
+    summary: 'Cambiar la contraseña con la sesión iniciada',
+    description:
+      'Exige la contraseña actual y una nueva que cumpla la política. Cierra las demás sesiones de la cuenta y devuelve un token nuevo para la sesión en curso. La contraseña actual incorrecta suma un intento fallido y puede bloquear la cuenta.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Contraseña cambiada. Devuelve un token nuevo que reemplaza al de la sesión',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Contraseña actual incorrecta, nueva igual a la actual, política incumplida o cuenta pendiente de su contraseña inicial',
+  })
+  @ApiResponse({ status: 401, description: 'No autenticado o cuenta no válida' })
+  async cambiarContrasena(
+    @CurrentUser() user: UsuarioAutenticado,
+    @Body() dto: CambiarContrasenaDto,
+    @Ip() ip: string,
+  ): Promise<CambioContrasenaResponse> {
+    return this.autenticacionService.cambiarContrasena(user.id, dto, ip);
   }
 }
-

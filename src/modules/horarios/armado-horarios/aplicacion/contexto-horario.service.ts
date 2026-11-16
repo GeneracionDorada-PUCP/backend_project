@@ -11,6 +11,7 @@ import { ConsultaJornada } from '../dominio/puertos/consulta-jornada.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import type { SeccionResumen } from '../dominio/tipos/consultas.types.js';
 import type { CursoDelGrado } from '../dominio/tipos/horario.types.js';
+import { EstadoAnioEscolar } from '../dominio/modelo/estado-anio-escolar.js';
 
 /** Mensaje cuando el año no tiene jornada: quien arma los horarios no puede configurarla. */
 export const MENSAJE_SIN_JORNADA =
@@ -86,7 +87,7 @@ export class ContextoHorarioService {
   }
 
   exigirAnioAbierto(seccion: SeccionResumen): void {
-    if (seccion.estadoAnio === 'CERRADO') {
+    if (seccion.estadoAnio === EstadoAnioEscolar.CERRADO) {
       throw new ConflictException('El año escolar está cerrado y no admite cambios');
     }
   }

@@ -25,7 +25,12 @@ function registro(
 }
 
 /** `cantidad` días consecutivos de marzo de 2026 con el mismo estado. */
-function dias(matriculaId: string, cantidad: number, estado: RegistroDetallado['estado'], desde = 1) {
+function dias(
+  matriculaId: string,
+  cantidad: number,
+  estado: RegistroDetallado['estado'],
+  desde = 1,
+) {
   return Array.from({ length: cantidad }, (_, i) =>
     registro(matriculaId, `2026-03-${String(desde + i).padStart(2, '0')}`, estado),
   );
@@ -82,7 +87,11 @@ describe('calcularResumenAlumnos', () => {
 
     const [resumen] = calcularResumenAlumnos([alumno('m1')], registros, '2026-10-29');
 
-    expect(resumen).toMatchObject({ diasConRegistro: 2, inasistencias: 1, porcentajeAsistencia: 50 });
+    expect(resumen).toMatchObject({
+      diasConRegistro: 2,
+      inasistencias: 1,
+      porcentajeAsistencia: 50,
+    });
   });
 
   it('cuenta cuántas incidencias están justificadas, separadas por tipo', () => {

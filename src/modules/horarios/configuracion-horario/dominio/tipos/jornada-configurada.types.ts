@@ -1,9 +1,6 @@
+import { EstadoAnioEscolar } from '../../../armado-horarios/dominio/modelo/estado-anio-escolar.js';
+import { MotivoBloqueoJornada } from '../modelo/motivo-bloqueo-jornada.js';
 import type { RecesoHorario } from './configuracion-horario.types.js';
-
-export type EstadoAnioEscolar = 'POR_ABRIR' | 'ACTIVO' | 'CERRADO';
-
-/** Por qué la jornada de un año ya no se puede modificar. */
-export type MotivoBloqueoJornada = 'ANIO_CERRADO' | 'CLASES_INICIADAS';
 
 /** Datos del año escolar con los que se decide si su jornada admite cambios. */
 export interface AnioConfigurable {

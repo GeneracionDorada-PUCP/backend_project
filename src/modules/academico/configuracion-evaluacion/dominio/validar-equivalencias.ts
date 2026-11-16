@@ -58,7 +58,14 @@ export function validarTablaEquivalencias(
       errores.push(`El nivel ${nombre} debe tener nota mínima y nota máxima.`);
       continue;
     }
-    if (valores.some((valor) => Number.isFinite(valor) && !Number.isInteger(valor) && `${valor}`.split('.')[1]?.length > 2)) {
+    if (
+      valores.some(
+        (valor) =>
+          Number.isFinite(valor) &&
+          !Number.isInteger(valor) &&
+          `${valor}`.split('.')[1]?.length > 2,
+      )
+    ) {
       errores.push(`Las notas del nivel ${nombre} deben ser números enteros.`);
       continue;
     }
@@ -97,7 +104,10 @@ export function validarTablaEquivalencias(
     const actual = ordenados[indice];
     const real = actual.valorMinimo;
     const esperado = Number(
-      (anterior.valorMaximo + (Number.isInteger(anterior.valorMaximo) && Number.isInteger(real) ? 1 : 0.01)).toFixed(2),
+      (
+        anterior.valorMaximo +
+        (Number.isInteger(anterior.valorMaximo) && Number.isInteger(real) ? 1 : 0.01)
+      ).toFixed(2),
     );
 
     if (real < esperado) {

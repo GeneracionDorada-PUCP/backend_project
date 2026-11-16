@@ -2,10 +2,10 @@ import { UnauthorizedException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { estado_cuenta } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { RevocacionTokens } from '../aplicacion/revocacion-tokens.js';
-import type { JwtPayload } from '../dominio/autenticacion.types.js';
-import { JwtStrategy } from './jwt.strategy.js';
+import type { PrismaService } from '../../../../prisma/prisma.service.js';
+import { RevocacionTokens } from '../../aplicacion/revocacion-tokens.js';
+import type { JwtPayload } from '../../dominio/autenticacion.types.js';
+import { JwtStrategy } from '../jwt.strategy.js';
 
 /** La fila que devuelve la consulta única de la estrategia: cuenta, persona y roles ya agrupados. */
 const FILA = {
@@ -13,6 +13,7 @@ const FILA = {
   correo_acceso: 'a@colegio.edu.pe',
   estado: estado_cuenta.ACTIVA as string,
   bloqueado_hasta: null as Date | null,
+  contrasena_cambiada_en: null as Date | null,
   nombres: 'Ana' as string | null,
   apellido_paterno: 'Pérez' as string | null,
   apellido_materno: null as string | null,
@@ -87,6 +88,57 @@ describe('JwtStrategy: sesión del token', () => {
   });
 });
 
+describe('JwtStrategy: sesiones anteriores al último cambio de contraseña', () => {
+  /** Fecha del cambio de contraseña a partir de un instante en segundos desde 1970 (más los milisegundos). */
+  const cambioEn = (segundos: number, milisegundos = 0): Date =>
+    new Date(segundos * 1000 + milisegundos);
+
+  it('rechaza un token emitido antes del cambio con el código SESION_CERRADA', async () => {
+    const { estrategia } = crear({ ...FILA, contrasena_cambiada_en: cambioEn(2_000) });
+
+    const error: unknown = await estrategia.validate(PAYLOAD).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(UnauthorizedException);
+    expect((error as UnauthorizedException).getResponse()).toMatchObject({
+      message: 'La sesión fue cerrada',
+      codigo: 'SESION_CERRADA',
+    });
+  });
+
+  it('acepta un token emitido después del cambio', async () => {
+    const { estrategia } = crear({ ...FILA, contrasena_cambiada_en: cambioEn(500) });
+
+    await expect(estrategia.validate(PAYLOAD)).resolves.toMatchObject({ id: 'cta-1' });
+  });
+
+  it('acepta un token emitido en el mismo segundo del cambio, aunque el cambio traiga milisegundos', async () => {
+    const { estrategia } = crear({ ...FILA, contrasena_cambiada_en: cambioEn(1_000, 700) });
+
+    await expect(estrategia.validate(PAYLOAD)).resolves.toMatchObject({ id: 'cta-1' });
+  });
+
+  it('no rechaza ningún token mientras la cuenta no haya cambiado nunca su contraseña', async () => {
+    const { estrategia } = crear({ ...FILA, contrasena_cambiada_en: null });
+
+    await expect(estrategia.validate(PAYLOAD)).resolves.toMatchObject({ id: 'cta-1' });
+  });
+
+  it('un token sin instante de emisión no se compara y sigue valiendo hasta vencer', async () => {
+    const { estrategia } = crear({ ...FILA, contrasena_cambiada_en: cambioEn(2_000) });
+    const { iat: _iat, ...sinIat } = PAYLOAD;
+
+    await expect(estrategia.validate(sinIat)).resolves.toMatchObject({ id: 'cta-1' });
+  });
+
+  it('lee la fecha del cambio en la misma consulta de la cuenta, sin agregar otra', async () => {
+    const { estrategia, prisma } = crear({ ...FILA, contrasena_cambiada_en: cambioEn(500) });
+
+    await estrategia.validate(PAYLOAD);
+
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('JwtStrategy: datos de la cuenta con una sola consulta', () => {
   it('valida la cuenta con una única consulta a la base', async () => {
     const { estrategia, prisma } = crear();
@@ -97,7 +149,11 @@ describe('JwtStrategy: datos de la cuenta con una sola consulta', () => {
   });
 
   it('arma el usuario con el nombre, el correo y todos los roles de la cuenta', async () => {
-    const { estrategia } = crear({ ...FILA, apellido_materno: 'Ruiz', roles: ['Tutor', 'Docente'] });
+    const { estrategia } = crear({
+      ...FILA,
+      apellido_materno: 'Ruiz',
+      roles: ['Tutor', 'Docente'],
+    });
 
     const usuario = await estrategia.validate(PAYLOAD);
 

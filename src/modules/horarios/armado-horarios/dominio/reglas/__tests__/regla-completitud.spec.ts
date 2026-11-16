@@ -3,6 +3,7 @@ import { AsignacionCursoEntity } from '../../modelo/asignacion-curso.entity.js';
 import { BloqueHorarioEntity } from '../../modelo/bloque-horario.entity.js';
 import { DiaSemana } from '../../modelo/dia-semana.js';
 import { ReglaCompletitud } from '../regla-completitud.js';
+import { EstadoCurso } from '../../modelo/estado-curso.js';
 
 const regla = new ReglaCompletitud();
 
@@ -45,7 +46,7 @@ describe('ReglaCompletitud', () => {
     );
 
     expect(resultado.completo).toBe(true);
-    expect(resultado.cursos.every((curso) => curso.estado === 'COMPLETO')).toBe(true);
+    expect(resultado.cursos.every((curso) => curso.estado === EstadoCurso.COMPLETO)).toBe(true);
   });
 
   it('marca como incompleto un curso con menos horas, o sin asignar', () => {
@@ -58,7 +59,10 @@ describe('ReglaCompletitud', () => {
     );
 
     expect(resultado.completo).toBe(false);
-    expect(resultado.cursos.map((curso) => curso.estado)).toEqual(['INCOMPLETO', 'INCOMPLETO']);
+    expect(resultado.cursos.map((curso) => curso.estado)).toEqual([
+      EstadoCurso.INCOMPLETO,
+      EstadoCurso.INCOMPLETO,
+    ]);
     expect(resultado.cursos[1].horasAsignadas).toBe(0);
     expect(resultado.cursos[1].docenteId).toBeNull();
   });
@@ -70,7 +74,7 @@ describe('ReglaCompletitud', () => {
     );
 
     expect(resultado.completo).toBe(false);
-    expect(resultado.cursos[0].estado).toBe('EXCEDIDO');
+    expect(resultado.cursos[0].estado).toBe(EstadoCurso.EXCEDIDO);
   });
 
   it('no permite completar un horario con un curso sin horas definidas', () => {
@@ -83,7 +87,7 @@ describe('ReglaCompletitud', () => {
     );
 
     expect(resultado.completo).toBe(false);
-    expect(resultado.cursos[1].estado).toBe('SIN_HORAS_DEFINIDAS');
+    expect(resultado.cursos[1].estado).toBe(EstadoCurso.SIN_HORAS_DEFINIDAS);
   });
 
   it('no está completo si el grado no tiene cursos', () => {

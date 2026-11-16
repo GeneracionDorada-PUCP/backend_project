@@ -20,10 +20,7 @@ export class DocentesComponentesService {
   /**
    * Verifica la existencia de docente y componente curricular
    */
-  private async ensureExists(
-    docenteId: string,
-    componenteId: string,
-  ): Promise<void> {
+  private async ensureExists(docenteId: string, componenteId: string): Promise<void> {
     const [docente, componente] = await Promise.all([
       this.prisma.docente.findUnique({
         where: { id: docenteId },
@@ -37,29 +34,22 @@ export class DocentesComponentesService {
       throw new NotFoundException(`Docente con id '${docenteId}' no existe`);
     }
     if (!componente) {
-      throw new NotFoundException(
-        `Componente curricular con id '${componenteId}' no existe`,
-      );
+      throw new NotFoundException(`Componente curricular con id '${componenteId}' no existe`);
     }
   }
 
   /**
    * Registra una nueva asociación entre un docente y un componente curricular
    */
-  async create(
-    datos: DatosRegistroDocenteComponente,
-  ): Promise<DocenteComponenteEntity> {
+  async create(datos: DatosRegistroDocenteComponente): Promise<DocenteComponenteEntity> {
     const docenteId = datos.docenteId ?? datos.docente_id;
-    const componenteId =
-      datos.componenteCurricularId ?? datos.componente_curricular_id;
+    const componenteId = datos.componenteCurricularId ?? datos.componente_curricular_id;
 
     if (!docenteId) {
       throw new BadRequestException('El ID del docente es obligatorio');
     }
     if (!componenteId) {
-      throw new BadRequestException(
-        'El ID del componente curricular es obligatorio',
-      );
+      throw new BadRequestException('El ID del componente curricular es obligatorio');
     }
 
     await this.ensureExists(docenteId, componenteId);
@@ -81,11 +71,8 @@ export class DocentesComponentesService {
       });
 
       return DocenteComponenteEntity.fromPrisma(record);
-    } catch (err: any) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === 'P2002'
-      ) {
+    } catch (err: unknown) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         throw new ConflictException(
           'La relación docente ↔ componente curricular ya está registrada',
         );
@@ -97,9 +84,7 @@ export class DocentesComponentesService {
   /**
    * Obtiene la lista completa de asociaciones docente-componente
    */
-  async findAll(
-    filtro?: FiltroDocenteComponente,
-  ): Promise<DocenteComponenteEntity[]> {
+  async findAll(filtro?: FiltroDocenteComponente): Promise<DocenteComponenteEntity[]> {
     const where: Prisma.docente_componenteWhereInput = {};
 
     if (filtro?.docenteId) {
@@ -121,18 +106,13 @@ export class DocentesComponentesService {
       },
     });
 
-    return records.map((record) =>
-      DocenteComponenteEntity.fromPrisma(record),
-    );
+    return records.map((record) => DocenteComponenteEntity.fromPrisma(record));
   }
 
   /**
    * Obtiene una asociación por su clave primaria compuesta
    */
-  async findOne(
-    docenteId: string,
-    componenteId: string,
-  ): Promise<DocenteComponenteEntity> {
+  async findOne(docenteId: string, componenteId: string): Promise<DocenteComponenteEntity> {
     const record = await this.prisma.docente_componente.findUnique({
       where: {
         docente_id_componente_curricular_id: {
@@ -175,17 +155,13 @@ export class DocentesComponentesService {
       },
     });
 
-    return records.map((record) =>
-      DocenteComponenteEntity.fromPrisma(record),
-    );
+    return records.map((record) => DocenteComponenteEntity.fromPrisma(record));
   }
 
   /**
    * Obtiene los docentes asignados a un componente curricular
    */
-  async findByComponente(
-    componenteId: string,
-  ): Promise<DocenteComponenteEntity[]> {
+  async findByComponente(componenteId: string): Promise<DocenteComponenteEntity[]> {
     const records = await this.prisma.docente_componente.findMany({
       where: { componente_curricular_id: componenteId },
       include: {
@@ -198,9 +174,7 @@ export class DocentesComponentesService {
       },
     });
 
-    return records.map((record) =>
-      DocenteComponenteEntity.fromPrisma(record),
-    );
+    return records.map((record) => DocenteComponenteEntity.fromPrisma(record));
   }
 
   /**
@@ -213,12 +187,9 @@ export class DocentesComponentesService {
   ): Promise<DocenteComponenteEntity> {
     await this.findOne(docenteId, componenteId);
 
-    const nuevoDocenteId =
-      datos.docenteId ?? datos.docente_id ?? docenteId;
+    const nuevoDocenteId = datos.docenteId ?? datos.docente_id ?? docenteId;
     const nuevoComponenteId =
-      datos.componenteCurricularId ??
-      datos.componente_curricular_id ??
-      componenteId;
+      datos.componenteCurricularId ?? datos.componente_curricular_id ?? componenteId;
 
     if (nuevoDocenteId === docenteId && nuevoComponenteId === componenteId) {
       return this.findOne(docenteId, componenteId);
@@ -258,10 +229,7 @@ export class DocentesComponentesService {
   /**
    * Elimina físicamente la asociación usando la clave primaria compuesta
    */
-  async remove(
-    docenteId: string,
-    componenteId: string,
-  ): Promise<DocenteComponenteEntity> {
+  async remove(docenteId: string, componenteId: string): Promise<DocenteComponenteEntity> {
     const existing = await this.findOne(docenteId, componenteId);
 
     await this.prisma.docente_componente.delete({

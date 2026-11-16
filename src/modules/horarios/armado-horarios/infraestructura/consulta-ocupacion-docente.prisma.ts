@@ -1,8 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-docente.js';
 import type { OcupacionDocente } from '../dominio/tipos/horario.types.js';
 import { aDiaSemana } from './mapeadores.js';
+
+/** Lo que se lee de cada bloque ocupado: su día y franja, y el docente y la sección del horario. */
+const SELECCION_BLOQUE = {
+  dia_semana: true,
+  franja_horaria_id: true,
+  asignacion_curso: {
+    select: { docente_id: true, horario: { select: { seccion_grado_anio_id: true } } },
+  },
+} satisfies Prisma.bloque_horarioSelect;
 
 /**
  * @description Lee las franjas que los docentes ocupan en los horarios de las demás secciones del
@@ -31,13 +41,7 @@ export class ConsultaOcupacionDocentePrisma implements ConsultaOcupacionDocente 
           },
         },
       },
-      select: {
-        dia_semana: true,
-        franja_horaria_id: true,
-        asignacion_curso: {
-          select: { docente_id: true, horario: { select: { seccion_grado_anio_id: true } } },
-        },
-      },
+      select: SELECCION_BLOQUE,
     });
 
     return bloques.map((bloque) => ({

@@ -67,7 +67,8 @@ export class ResumenAlumnoRespuesta {
   diasConRegistro: number;
 
   @ApiProperty({
-    description: '(presentes + tardanzas) / días con registro, con un decimal; nulo si no hay registros',
+    description:
+      '(presentes + tardanzas) / días con registro, con un decimal; nulo si no hay registros',
     nullable: true,
     type: Number,
   })

@@ -54,7 +54,9 @@ export class GradosController {
     description: 'Grado escolar registrado exitosamente',
     type: GradoEntity,
   })
-  @ApiBadRequestResponse({ description: 'Datos de entrada inválidos o edadInferior > edadSuperior' })
+  @ApiBadRequestResponse({
+    description: 'Datos de entrada inválidos o edadInferior > edadSuperior',
+  })
   @ApiConflictResponse({ description: 'El nombre del grado ya se encuentra registrado' })
   async create(@Body() dto: CreateGradoDto): Promise<GradoEntity> {
     return await this.gradoService.create(dto);
@@ -109,7 +111,9 @@ export class GradosController {
     description: 'Grado actualizado exitosamente',
     type: GradoEntity,
   })
-  @ApiBadRequestResponse({ description: 'Datos de entrada inválidos o edadInferior > edadSuperior' })
+  @ApiBadRequestResponse({
+    description: 'Datos de entrada inválidos o edadInferior > edadSuperior',
+  })
   @ApiNotFoundResponse({ description: 'Grado no encontrado' })
   @ApiConflictResponse({ description: 'El nuevo nombre ya se encuentra registrado' })
   async update(

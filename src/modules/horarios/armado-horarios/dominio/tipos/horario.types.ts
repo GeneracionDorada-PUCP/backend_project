@@ -1,4 +1,7 @@
+import { CodigoAdvertencia } from '../modelo/codigo-advertencia.js';
 import { DiaSemana } from '../modelo/dia-semana.js';
+import { EstadoCurso } from '../modelo/estado-curso.js';
+import { TipoCruce } from '../modelo/tipo-cruce.js';
 import type { Jornada } from '../modelo/jornada.js';
 
 /** Hora pedagógica de la jornada. Las horas van en formato `HH:mm`. */
@@ -29,8 +32,6 @@ export interface OcupacionDocente {
   dia: DiaSemana;
   franjaId: string;
 }
-
-export type TipoCruce = 'SECCION' | 'DOCENTE';
 
 /** Conflicto detectado al colocar una clase. */
 export interface Cruce {
@@ -63,8 +64,6 @@ export interface Sesion {
   franjaIds: readonly string[];
 }
 
-export type EstadoCurso = 'COMPLETO' | 'INCOMPLETO' | 'EXCEDIDO' | 'SIN_HORAS_DEFINIDAS';
-
 /** Avance de un curso frente a las horas semanales que le corresponden. */
 export interface AvanceCurso {
   componenteId: string;
@@ -74,13 +73,6 @@ export interface AvanceCurso {
   docenteId: string | null;
   estado: EstadoCurso;
 }
-
-/**
- * Situaciones que dejan un horario desactualizado respecto de la configuración: un docente que ya
- * no está disponible, un curso que ya no es del grado, o horas semanales que cambiaron.
- */
-export type CodigoAdvertencia =
-  'DOCENTE_NO_DISPONIBLE' | 'CURSO_FUERA_DEL_GRADO' | 'HORAS_MODIFICADAS';
 
 /** Aviso sobre un curso del horario que requiere revisión; no impide ver el horario. */
 export interface Advertencia {

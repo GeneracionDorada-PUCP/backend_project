@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { NombreInstitucionService } from './nombre-institucion.service.js';
 import { InstitucionEntity } from '../dominio/institucion.entity.js';
 import {
   DatosRegistroInstitucion,
@@ -10,7 +11,10 @@ import {
 
 @Injectable()
 export class InstitucionesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly nombreInstitucion: NombreInstitucionService,
+  ) {}
 
   /**
    * Registra una nueva institución educativa
@@ -26,9 +30,10 @@ export class InstitucionesService {
           correo: datos.correo,
         },
       });
+      this.nombreInstitucion.invalidar();
       return InstitucionEntity.fromPrisma(record);
-    } catch (error: any) {
-      if (error?.code === 'P2002') {
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException(
           `El código modular '${datos.codigoModular}' ya está registrado`,
         );
@@ -100,9 +105,10 @@ export class InstitucionesService {
         where: { id },
         data,
       });
+      this.nombreInstitucion.invalidar();
       return InstitucionEntity.fromPrisma(updated);
-    } catch (error: any) {
-      if (error?.code === 'P2002') {
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException(
           `El código modular '${datos.codigoModular}' ya está registrado`,
         );
@@ -132,6 +138,7 @@ export class InstitucionesService {
     }
 
     const deleted = await this.prisma.institucion.delete({ where: { id } });
+    this.nombreInstitucion.invalidar();
     return InstitucionEntity.fromPrisma(deleted);
   }
 }

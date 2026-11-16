@@ -117,9 +117,7 @@ export class DocentesService {
       },
     });
     if (personaExistente && personaExistente.docente) {
-      this.logger.warn(
-        `Conflicto al crear docente: Ya existe un docente con el DNI '${dto.dni}'`,
-      );
+      this.logger.warn(`Conflicto al crear docente: Ya existe un docente con el DNI '${dto.dni}'`);
       throw new ConflictException(`Ya existe un docente registrado con el DNI '${dto.dni}'`);
     }
 
@@ -173,9 +171,15 @@ export class DocentesService {
       if (personaExistente) {
         personaId = personaExistente.id;
         const personaUpdateData: Prisma.personaUpdateInput = {};
-        if (dto.direccion) {personaUpdateData.direccion = dto.direccion.trim();}
-        if (dto.telefono) {personaUpdateData.telefono = dto.telefono.trim();}
-        if (dto.correo) {personaUpdateData.correo = dto.correo.trim().toLowerCase();}
+        if (dto.direccion) {
+          personaUpdateData.direccion = dto.direccion.trim();
+        }
+        if (dto.telefono) {
+          personaUpdateData.telefono = dto.telefono.trim();
+        }
+        if (dto.correo) {
+          personaUpdateData.correo = dto.correo.trim().toLowerCase();
+        }
 
         if (Object.keys(personaUpdateData).length > 0) {
           await tx.persona.update({
@@ -471,9 +475,7 @@ export class DocentesService {
           if (asignaciones.length > 0) {
             const nombresCursos = [
               ...new Set(
-                asignaciones.map(
-                  (a) => a.docente_componente.componente_curricular.nombre,
-                ),
+                asignaciones.map((a) => a.docente_componente.componente_curricular.nombre),
               ),
             ].join(', ');
             throw new ConflictException(

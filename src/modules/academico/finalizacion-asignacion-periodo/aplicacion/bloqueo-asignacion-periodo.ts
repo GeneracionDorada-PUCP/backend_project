@@ -7,7 +7,10 @@ export const BLOQUEO_ASIGNACION_PERIODO = 3909;
 
 type ClientePrisma = Prisma.TransactionClient | PrismaService;
 
-export function claveAsignacionPeriodo(asignacionCursoId: string, periodoAcademicoId: string): string {
+export function claveAsignacionPeriodo(
+  asignacionCursoId: string,
+  periodoAcademicoId: string,
+): string {
   return `${asignacionCursoId}:${periodoAcademicoId}`;
 }
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DiaSemana } from '../../dominio/modelo/dia-semana.js';
 import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
 import { crearEscenario } from './dobles-memoria.doble-spec.js';
+import { CodigoAdvertencia } from '../../dominio/modelo/codigo-advertencia.js';
 
 const AHORA = new Date('2026-10-18T10:00:00Z');
 
@@ -117,7 +118,12 @@ describe('AprobacionHorarioService: inconsistencias con la configuración', () =
     expect(error).toBeInstanceOf(ConflictException);
     expect(error.getResponse()).toMatchObject({
       codigo: 'HORARIO_INCONSISTENTE',
-      detalle: [expect.objectContaining({ codigo: 'DOCENTE_NO_DISPONIBLE', docenteId: 'd1' })],
+      detalle: [
+        expect.objectContaining({
+          codigo: CodigoAdvertencia.DOCENTE_NO_DISPONIBLE,
+          docenteId: 'd1',
+        }),
+      ],
     });
     expect(escenario.horarios.horarios.get('s1')?.estado).toBe(EstadoHorario.BORRADOR);
   });
@@ -144,7 +150,12 @@ describe('AprobacionHorarioService: inconsistencias con la configuración', () =
 
     expect(error.getResponse()).toMatchObject({
       codigo: 'HORARIO_INCONSISTENTE',
-      detalle: [expect.objectContaining({ codigo: 'CURSO_FUERA_DEL_GRADO', componenteId: 'mat' })],
+      detalle: [
+        expect.objectContaining({
+          codigo: CodigoAdvertencia.CURSO_FUERA_DEL_GRADO,
+          componenteId: 'mat',
+        }),
+      ],
     });
   });
 

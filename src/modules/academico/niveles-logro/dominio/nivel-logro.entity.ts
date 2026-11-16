@@ -1,8 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  condicion_nivel_logro,
-  nivel_logro as PrismaNivelLogro,
-} from '@prisma/client';
+import { condicion_nivel_logro, nivel_logro as PrismaNivelLogro } from '@prisma/client';
 
 /**
  * @description Nivel de logro oficial del MINEDU (AD, A, B, C). Es un dato maestro precargado:
@@ -19,8 +16,7 @@ export class NivelLogroEntity {
   nombre: string;
 
   @ApiProperty({
-    description:
-      'Valor numérico interno para promediar (C = 1, B = 2, A = 3, AD = 4)',
+    description: 'Valor numérico interno para promediar (C = 1, B = 2, A = 3, AD = 4)',
     example: 4,
   })
   valorOrdinal: number;

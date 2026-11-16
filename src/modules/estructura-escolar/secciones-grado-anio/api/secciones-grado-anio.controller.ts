@@ -89,9 +89,7 @@ export class SeccionesGradoAnioController {
     type: [SeccionGradoAnioEntity],
   })
   @ApiNotFoundResponse({ description: 'El año escolar o el grado no existen' })
-  async findAll(
-    @Query() filtro: FilterSeccionGradoAnioDto,
-  ): Promise<SeccionGradoAnioEntity[]> {
+  async findAll(@Query() filtro: FilterSeccionGradoAnioDto): Promise<SeccionGradoAnioEntity[]> {
     return await this.service.findAll(filtro);
   }
 
@@ -173,9 +171,7 @@ export class SeccionesGradoAnioController {
     type: SeccionGradoAnioEntity,
   })
   @ApiNotFoundResponse({ description: 'Sección no encontrada' })
-  async findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<SeccionGradoAnioEntity> {
+  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<SeccionGradoAnioEntity> {
     return await this.service.findOne(id);
   }
 

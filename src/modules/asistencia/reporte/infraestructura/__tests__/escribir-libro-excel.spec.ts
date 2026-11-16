@@ -8,13 +8,21 @@ const LIBRO: LibroDeReporte = {
   hojas: [
     {
       nombre: 'Resumen',
-      filas: [['Sección', '3ro A'], ['N.º', 'Estudiante'], [1, 'Huarote Aaron']],
+      filas: [
+        ['Sección', '3ro A'],
+        ['N.º', 'Estudiante'],
+        [1, 'Huarote Aaron'],
+      ],
       anchos: [14, 30],
       filaEncabezado: 1,
     },
     {
       nombre: '01 Huarote Aaron',
-      filas: [['Fecha', 'Observación'], ['07/05/2026', '=1+1 prueba'], ['08/05/2026', null]],
+      filas: [
+        ['Fecha', 'Observación'],
+        ['07/05/2026', '=1+1 prueba'],
+        ['08/05/2026', null],
+      ],
       anchos: [14, 40],
       filaEncabezado: 0,
     },
@@ -24,7 +32,9 @@ const LIBRO: LibroDeReporte = {
 async function abrir(libro: LibroDeReporte): Promise<Record<string, string>> {
   const contenido = await escribirLibroExcel(libro);
   const archivos = unzipSync(new Uint8Array(contenido));
-  return Object.fromEntries(Object.entries(archivos).map(([nombre, bytes]) => [nombre, strFromU8(bytes)]));
+  return Object.fromEntries(
+    Object.entries(archivos).map(([nombre, bytes]) => [nombre, strFromU8(bytes)]),
+  );
 }
 
 describe('escribirLibroExcel', () => {
@@ -38,7 +48,9 @@ describe('escribirLibroExcel', () => {
   it('el libro tiene las hojas con sus nombres, en orden', async () => {
     const archivos = await abrir(LIBRO);
 
-    const nombres = [...archivos['xl/workbook.xml'].matchAll(/<sheet [^>]*name="([^"]*)"/g)].map((m) => m[1]);
+    const nombres = [...archivos['xl/workbook.xml'].matchAll(/<sheet [^>]*name="([^"]*)"/g)].map(
+      (m) => m[1],
+    );
     expect(nombres).toEqual(['Resumen', '01 Huarote Aaron']);
   });
 

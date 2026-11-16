@@ -7,5 +7,4 @@ export const ROLES_KEY = 'roles';
  * @param roles Lista de nombres de roles autorizados
  * @example @Roles('Director', 'Administrador')
  */
-export const Roles = (...roles: string[]): CustomDecorator<string> =>
-  SetMetadata(ROLES_KEY, roles);
+export const Roles = (...roles: string[]): CustomDecorator<string> => SetMetadata(ROLES_KEY, roles);

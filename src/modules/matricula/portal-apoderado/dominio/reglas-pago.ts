@@ -85,13 +85,11 @@ export function diasRestantes(fechaLimite: Date, hoy: Date): number {
   return Math.round((fechaLimite.getTime() - hoy.getTime()) / 86_400_000);
 }
 
-
 export interface ConfiguracionMora {
   aplicaMora: boolean;
   porcentajeMora: number;
   diasGracia: number;
 }
-
 
 export function calcularMoraPension(
   cobro: {
@@ -104,7 +102,6 @@ export function calcularMoraPension(
   configuracion: ConfiguracionMora | null,
   hoy: Date,
 ): number {
-
   // Si el año escolar no aplica mora
   if (!configuracion?.aplicaMora) {
     return 0;
@@ -124,16 +121,10 @@ export function calcularMoraPension(
   }
 
   // Calcular días transcurridos desde el vencimiento
-  const diasVencidos = -diasRestantes(
-    cobro.fechaLimitePago,
-    hoy,
-  );
+  const diasVencidos = -diasRestantes(cobro.fechaLimitePago, hoy);
 
   // Descontar los días de gracia
-  const diasMora = Math.max(
-    0,
-    diasVencidos - configuracion.diasGracia,
-  );
+  const diasMora = Math.max(0, diasVencidos - configuracion.diasGracia);
 
   // Si no ha superado los días de gracia
   if (diasMora === 0) {
@@ -141,19 +132,14 @@ export function calcularMoraPension(
   }
 
   // Monto de la pensión después del descuento
-  const montoNeto = Math.max(
-    0,
-    cobro.montoBase - cobro.descuento,
-  );
+  const montoNeto = Math.max(0, cobro.montoBase - cobro.descuento);
 
   // Porcentaje configurado como tasa mensual
-  const tasaMensual =
-    configuracion.porcentajeMora / 100;
+  const tasaMensual = configuracion.porcentajeMora / 100;
 
   // Interés simple, proporcional a días,
   // usando meses convencionales de 30 días
-  const mora =
-    montoNeto * tasaMensual * (diasMora / 30);
+  const mora = montoNeto * tasaMensual * (diasMora / 30);
 
   // Redondear a dos decimales
   return Math.round(mora * 100) / 100;

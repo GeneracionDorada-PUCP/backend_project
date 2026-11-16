@@ -9,6 +9,7 @@ import { ExoneracionesModule } from './exoneraciones/exoneraciones.module.js';
 import { ConsolidacionNotasModule } from './consolidacion-notas/consolidacion-notas.module.js';
 import { LibretaNotasModule } from './libreta-notas/libreta-notas.module.js';
 import { CierreGeneralModule } from './cierre-general/cierre-general.module.js';
+import { PromocionModule } from './promocion/promocion.module.js';
 
 /**
  * @description Módulo agregador del dominio académico
@@ -25,6 +26,7 @@ import { CierreGeneralModule } from './cierre-general/cierre-general.module.js';
     ExoneracionesModule,
     LibretaNotasModule,
     CierreGeneralModule,
+    PromocionModule,
   ],
   exports: [
     ConfiguracionEvaluacionModule,
@@ -34,6 +36,7 @@ import { CierreGeneralModule } from './cierre-general/cierre-general.module.js';
     FinalizacionAsignacionPeriodoModule,
     ExoneracionesModule,
     ConsolidacionNotasModule,
+    PromocionModule,
   ],
 })
 export class AcademicoModule {}

@@ -3,6 +3,7 @@ import type { PrismaService } from '../../../../../prisma/prisma.service.js';
 import { DiaSemana } from '../../dominio/modelo/dia-semana.js';
 import { aHorario } from '../mapeadores.js';
 import { RepositorioHorarioPrisma } from '../repositorio-horario.prisma.js';
+import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
 
 const HORARIO_ID = 'horario-1';
 const MODIFICADO = new Date('2026-10-20T10:00:00.000Z');
@@ -19,11 +20,13 @@ function bloque(id: string, dia: string, franja: string) {
 }
 
 /** Horario guardado con un curso de 2 horas (martes, franjas f5 y f6) del docente d1 */
-function registroHorario(bloques = [bloque('b1', 'MARTES', 'f5'), bloque('b2', 'MARTES', 'f6')]) {
+function registroHorario(
+  bloques = [bloque('b1', DiaSemana.MARTES, 'f5'), bloque('b2', DiaSemana.MARTES, 'f6')],
+) {
   return {
     id: HORARIO_ID,
     seccion_grado_anio_id: 'seccion-1',
-    estado: 'BORRADOR',
+    estado: EstadoHorario.BORRADOR,
     aprobado_por_id: null,
     fecha_publicacion: null,
     fecha_creacion: MODIFICADO,

@@ -13,6 +13,15 @@ export interface DatosCorreoCredenciales {
   rol: string;
 }
 
+/** Datos del correo con el enlace para restablecer la contraseña (TR-H15). */
+export interface DatosCorreoRestablecimiento {
+  destinatario: string;
+  nombrePersona: string;
+  /** Enlace completo, con el token en claro; no debe escribirse en ningún registro. */
+  enlace: string;
+  vigenciaMinutos: number;
+}
+
 export interface ResultadoEnvioCorreo {
   exito: boolean;
   mensajeId?: string;

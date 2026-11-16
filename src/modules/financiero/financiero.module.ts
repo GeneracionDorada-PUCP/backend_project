@@ -1,4 +1,3 @@
-
 import { Module } from '@nestjs/common';
 import { PagosModule } from './pagos/pagos.module.js';
 import { ConfiguracionFinancieraModule } from './configuracion-financiera/configuracion-financiera.module.js';

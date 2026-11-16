@@ -1,8 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  politica_promocion as PrismaPoliticaPromocion,
-  estado_politica,
-} from '@prisma/client';
+import { politica_promocion as PrismaPoliticaPromocion, estado_politica } from '@prisma/client';
 
 /**
  * @description Entidad de dominio que representa una política de promoción

@@ -53,25 +53,25 @@ function autorizada(overrides: Record<string, unknown> = {}) {
 
 describe('ExoneracionesService.verificarCoberturaExoneracion', () => {
   it('aplica una autorización de área que cubre todo el período', async () => {
-    const service = new ExoneracionesService(
-      prismaParaCobertura([autorizada()]) as never,
-    );
+    const service = new ExoneracionesService(prismaParaCobertura([autorizada()]) as never);
 
     await expect(
       service.verificarCoberturaExoneracion(IDS.matricula, IDS.entregable, IDS.periodo),
     ).resolves.toMatchObject({ resultado: 'APLICA', exoneracionId: IDS.exoneracion });
   });
 
-  it.each([estado_exoneracion.PENDIENTE, estado_exoneracion.RECHAZADA, estado_exoneracion.REVOCADA])(
-    'no aplica para una exoneración %s', async () => {
-      const prisma = prismaParaCobertura([]);
-      const service = new ExoneracionesService(prisma as never);
+  it.each([
+    estado_exoneracion.PENDIENTE,
+    estado_exoneracion.RECHAZADA,
+    estado_exoneracion.REVOCADA,
+  ])('no aplica para una exoneración %s', async () => {
+    const prisma = prismaParaCobertura([]);
+    const service = new ExoneracionesService(prisma as never);
 
-      await expect(
-        service.verificarCoberturaExoneracion(IDS.matricula, IDS.entregable, IDS.periodo),
-      ).resolves.toMatchObject({ resultado: 'NO_APLICA' });
-    },
-  );
+    await expect(
+      service.verificarCoberturaExoneracion(IDS.matricula, IDS.entregable, IDS.periodo),
+    ).resolves.toMatchObject({ resultado: 'NO_APLICA' });
+  });
 
   it('devuelve NO_VERIFICABLE para una autorización parcial sin fecha de evaluación', async () => {
     const service = new ExoneracionesService(
@@ -138,7 +138,9 @@ describe('ExoneracionesService.transiciones', () => {
     const prisma = {
       $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(tx)),
       tx: undefined,
-      matricula: { findUnique: vi.fn().mockResolvedValue({ id: IDS.matricula, anio_escolar_id: 'anio-2026' }) },
+      matricula: {
+        findUnique: vi.fn().mockResolvedValue({ id: IDS.matricula, anio_escolar_id: 'anio-2026' }),
+      },
       area_curricular: { findUnique: vi.fn().mockResolvedValue({ id: IDS.area }) },
       exoneracion: {
         findFirst: vi.fn().mockResolvedValue(null),
@@ -156,7 +158,9 @@ describe('ExoneracionesService.transiciones', () => {
       area_curricular: prisma.area_curricular,
       exoneracion: prisma.exoneracion,
     };
-    prisma.$transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
+    prisma.$transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) =>
+      callback(tx),
+    );
     const service = new ExoneracionesService(prisma as never);
 
     await expect(
@@ -175,7 +179,9 @@ describe('ExoneracionesService.transiciones', () => {
   it('rechaza una autorización solapada del mismo alcance', async () => {
     const tx = {
       $executeRaw: vi.fn(),
-      matricula: { findUnique: vi.fn().mockResolvedValue({ id: IDS.matricula, anio_escolar_id: 'anio-2026' }) },
+      matricula: {
+        findUnique: vi.fn().mockResolvedValue({ id: IDS.matricula, anio_escolar_id: 'anio-2026' }),
+      },
       area_curricular: { findUnique: vi.fn().mockResolvedValue({ id: IDS.area }) },
       exoneracion: {
         findFirst: vi.fn().mockResolvedValue({ id: IDS.exoneracion }),

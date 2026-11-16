@@ -1,6 +1,29 @@
-import { Injectable, LoggerService as NestLoggerService } from "@nestjs/common";
-import { createLogger, Logger, format, transports } from "winston";
-import "winston-daily-rotate-file";
+import { Injectable, LoggerService as NestLoggerService } from '@nestjs/common';
+import { createLogger, Logger, format, transports } from 'winston';
+import 'winston-daily-rotate-file';
+import { formatearLinea } from './formato-linea.js';
+
+/**
+ * Registro de winston que rota su archivo por día en `log/<carpeta>` y conserva 7 días. El registro
+ * general (`conConsola`) escribe además en la consola.
+ */
+function crearRegistro(carpeta: string, nivel?: string, conConsola = false): Logger {
+  return createLogger({
+    ...(nivel ? { level: nivel } : {}),
+    format: format.combine(
+      format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+      format.printf(formatearLinea),
+    ),
+    transports: [
+      new transports.DailyRotateFile({
+        filename: `log/${carpeta}/${carpeta}-%DATE%.log`,
+        datePattern: 'YYYY-MM-DD',
+        maxFiles: '7d',
+      }),
+      ...(conConsola ? [new transports.Console()] : []),
+    ],
+  });
+}
 
 /**
  * @description Servicio de logging centralizado basado en Winston con rotación de archivos.
@@ -8,128 +31,75 @@ import "winston-daily-rotate-file";
  */
 @Injectable()
 export class LoggerService implements NestLoggerService {
-    private loggerInfo: Logger;
-    private loggerError: Logger;
-    private loggerWarn: Logger;
-    private loggerAll: Logger;
+  private loggerInfo: Logger;
+  private loggerError: Logger;
+  private loggerWarn: Logger;
+  private loggerAll: Logger;
 
-    constructor() {
-        this.createLoggers();
-        this.replaceConsole();
-    }
+  constructor() {
+    this.createLoggers();
+    this.replaceConsole();
+  }
 
-    createLoggers() {
-        const dateFormat = format.timestamp({
-            format: "YYYY-MM-DD HH:mm:ss",
-        });
+  createLoggers(): void {
+    this.loggerInfo = crearRegistro('info', 'info');
+    this.loggerError = crearRegistro('error', 'error');
+    this.loggerWarn = crearRegistro('warn', 'warn');
+    this.loggerAll = crearRegistro('all', undefined, true);
+  }
 
-        const textFormat = format.printf((log) => {
-            const contextStr = log.context ? ` [${log.context}]` : "";
-            const stackStr = log.stack ? `\n${log.stack}` : "";
-            return `${log.timestamp} - [${log.level.toUpperCase().charAt(0)}]${contextStr} ${log.message}${stackStr}`;
-        });
+  replaceConsole(): void {
+    console.log = (message, params) => {
+      if (params) {
+        this.loggerInfo.info(message + ' ' + JSON.stringify(params));
+        this.loggerAll.info(message + ' ' + JSON.stringify(params));
+      } else {
+        this.loggerInfo.info(message);
+        this.loggerAll.info(message);
+      }
+    };
 
-        this.loggerInfo = createLogger({
-            level: "info",
-            format: format.combine(dateFormat, textFormat),
-            transports: [
-                new transports.DailyRotateFile({
-                    filename: "log/info/info-%DATE%.log",
-                    datePattern: "YYYY-MM-DD",
-                    maxFiles: "7d",
-                }),
-            ],
-        });
+    console.error = (message, params) => {
+      if (params) {
+        this.loggerError.error(message + ' ' + JSON.stringify(params));
+        this.loggerAll.error(message + ' ' + JSON.stringify(params));
+      } else {
+        this.loggerError.error(message);
+        this.loggerAll.error(message);
+      }
+    };
 
-        this.loggerError = createLogger({
-            level: "error",
-            format: format.combine(dateFormat, textFormat),
-            transports: [
-                new transports.DailyRotateFile({
-                    filename: "log/error/error-%DATE%.log",
-                    datePattern: "YYYY-MM-DD",
-                    maxFiles: "7d",
-                }),
-            ],
-        });
+    console.warn = (message, params) => {
+      if (params) {
+        this.loggerWarn.warn(message + ' ' + JSON.stringify(params));
+        this.loggerAll.warn(message + ' ' + JSON.stringify(params));
+      } else {
+        this.loggerWarn.warn(message);
+        this.loggerAll.warn(message);
+      }
+    };
+  }
 
-        this.loggerWarn = createLogger({
-            level: "warn",
-            format: format.combine(dateFormat, textFormat),
-            transports: [
-                new transports.DailyRotateFile({
-                    filename: "log/warn/warn-%DATE%.log",
-                    datePattern: "YYYY-MM-DD",
-                    maxFiles: "7d",
-                }),
-            ],
-        });
+  log(message: string, context?: string): void {
+    this.loggerInfo.info(message, { context });
+    this.loggerAll.info(message, { context });
+  }
 
-        this.loggerAll = createLogger({
-            format: format.combine(dateFormat, textFormat),
-            transports: [
-                new transports.DailyRotateFile({
-                    filename: "log/all/all-%DATE%.log",
-                    datePattern: "YYYY-MM-DD",
-                    maxFiles: "7d",
-                }),
-                new transports.Console(),
-            ],
-        });
-    }
+  error(message: string, stack?: string, context?: string): void {
+    this.loggerError.error(message, { stack, context });
+    this.loggerAll.error(message, { stack, context });
+  }
 
-    replaceConsole() {
-        console.log = (message, params) => {
-            if (params) {
-                this.loggerInfo.info(message + " " + JSON.stringify(params));
-                this.loggerAll.info(message + " " + JSON.stringify(params));
-            } else {
-                this.loggerInfo.info(message);
-                this.loggerAll.info(message);
-            }
-        };
+  warn(message: string, context?: string): void {
+    this.loggerWarn.warn(message, { context });
+    this.loggerAll.warn(message, { context });
+  }
 
-        console.error = (message, params) => {
-            if (params) {
-                this.loggerError.error(message + " " + JSON.stringify(params));
-                this.loggerAll.error(message + " " + JSON.stringify(params));
-            } else {
-                this.loggerError.error(message);
-                this.loggerAll.error(message);
-            }
-        };
+  debug(message: string, context?: string): void {
+    this.loggerAll.debug(message, { context });
+  }
 
-        console.warn = (message, params) => {
-            if (params) {
-                this.loggerWarn.warn(message + " " + JSON.stringify(params));
-                this.loggerAll.warn(message + " " + JSON.stringify(params));
-            } else {
-                this.loggerWarn.warn(message);
-                this.loggerAll.warn(message);
-            }
-        };
-    }
-
-    log(message: string, context?: string) {
-        this.loggerInfo.info(message, { context });
-        this.loggerAll.info(message, { context });
-    }
-
-    error(message: string, stack?: string, context?: string) {
-        this.loggerError.error(message, { stack, context });
-        this.loggerAll.error(message, { stack, context });
-    }
-
-    warn(message: string, context?: string) {
-        this.loggerWarn.warn(message, { context });
-        this.loggerAll.warn(message, { context });
-    }
-
-    debug(message: string, context?: string) {
-        this.loggerAll.debug(message, { context });
-    }
-
-    verbose(message: string, context?: string) {
-        this.loggerAll.verbose(message, { context });
-    }
+  verbose(message: string, context?: string): void {
+    this.loggerAll.verbose(message, { context });
+  }
 }

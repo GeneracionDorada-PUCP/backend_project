@@ -1,6 +1,4 @@
-/** Estado del año escolar, tal como lo informa Estructura Escolar. */
-export type EstadoAnioEscolar = 'POR_ABRIR' | 'ACTIVO' | 'CERRADO';
-
+import { EstadoAnioEscolar } from '../modelo/estado-anio-escolar.js';
 /** Sección de un grado en un año, con los datos que el armado necesita mostrar y validar. */
 export interface SeccionResumen {
   id: string;

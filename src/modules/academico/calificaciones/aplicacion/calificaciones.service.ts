@@ -93,10 +93,7 @@ export interface GuardarCalificacionesRespuesta {
  */
 @Injectable()
 export class CalificacionesService {
-  private readonly detalleCache = new Map<
-    string,
-    CacheEntry<DetalleCalificacionesRespuesta>
-  >();
+  private readonly detalleCache = new Map<string, CacheEntry<DetalleCalificacionesRespuesta>>();
   private readonly CACHE_TTL_MS = 60_000; // 60 segundos de caché en memoria
 
   constructor(
@@ -215,10 +212,7 @@ export class CalificacionesService {
    * @param cuentaId Identificador UUID de la cuenta de usuario docente
    * @returns Detalle pedagógico, configuración de evaluación y nómina de estudiantes
    */
-  async obtener(
-    entregableId: string,
-    cuentaId: string,
-  ): Promise<DetalleCalificacionesRespuesta> {
+  async obtener(entregableId: string, cuentaId: string): Promise<DetalleCalificacionesRespuesta> {
     const clave = `${cuentaId}:${entregableId}`;
     const enCache = this.detalleCache.get(clave);
     if (enCache && enCache.expiraEn > Date.now()) {
@@ -293,7 +287,10 @@ export class CalificacionesService {
     if (entregable.other_entregable.length > 0) {
       throw new BadRequestException('Solo se pueden calificar entregables hoja');
     }
-    if (operacion === 'registro' && entregable.periodo_academico?.estado !== estado_periodo.ABIERTO) {
+    if (
+      operacion === 'registro' &&
+      entregable.periodo_academico?.estado !== estado_periodo.ABIERTO
+    ) {
       throw new BadRequestException(
         'Solo se pueden registrar calificaciones en un periodo académico ABIERTO',
       );
@@ -384,13 +381,17 @@ export class CalificacionesService {
           nombre:
             `${matricula.estudiante.persona.apellido_paterno}, ` +
             `${matricula.estudiante.persona.nombres}`,
-          nota: evidencia?.nota_original == null ? null : Number(evidencia.nota_original),
+          nota:
+            evidencia?.nota_original === null || evidencia?.nota_original === undefined
+              ? null
+              : Number(evidencia.nota_original),
           nivel,
           estado: tieneExoneracion
             ? estado_evidencia.EXONERADO
             : (evidencia?.estado ?? estado_evidencia.PENDIENTE),
           coberturaExoneracion: cobertura?.resultado ?? 'NO_APLICA',
-          motivoExoneracion: cobertura?.resultado === 'NO_APLICA' ? null : (cobertura?.motivo ?? null),
+          motivoExoneracion:
+            cobertura?.resultado === 'NO_APLICA' ? null : (cobertura?.motivo ?? null),
         };
       }),
     };

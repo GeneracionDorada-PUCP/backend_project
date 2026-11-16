@@ -54,12 +54,18 @@ export function ordenarEsquemas<T>(esquemas: Record<string, T>): Record<string, 
   return Object.fromEntries(nombres.map((nombre) => [nombre, esquemas[nombre]]));
 }
 
+interface ClaveDeEsquema {
+  esOtro: number;
+  recurso: string;
+  rol: number;
+}
+
 /**
  * Compara dos nombres de esquema según el criterio de `ordenarEsquemas`: primero los modelos y
  * DTOs agrupados por recurso (el modelo antes que sus DTOs) y al final los demás, como los enums.
  */
 export function compararEsquemas(a: string, b: string): number {
-  const clave = (nombre: string) => ({
+  const clave = (nombre: string): ClaveDeEsquema => ({
     esOtro: rolDelEsquema(nombre) === ORDEN_OTROS ? 1 : 0,
     recurso: recursoDelEsquema(nombre),
     rol: rolDelEsquema(nombre),

@@ -13,6 +13,7 @@ import { AprobacionHorarioService } from '../aprobacion-horario.service.js';
 import { ArmadoHorarioService } from '../armado-horario.service.js';
 import { ConsultaHorarioService } from '../consulta-horario.service.js';
 import { ContextoHorarioService } from '../contexto-horario.service.js';
+import { EstadoAnioEscolar } from '../../dominio/modelo/estado-anio-escolar.js';
 
 /**
  * Dobles en memoria de los puertos, usados solo por las pruebas de la capa de aplicación.
@@ -172,7 +173,7 @@ export function crearEscenario() {
     gradoId: 'g1',
     gradoNombre: '1° Secundaria',
     anioEscolarId: 'a1',
-    estadoAnio: 'POR_ABRIR',
+    estadoAnio: EstadoAnioEscolar.POR_ABRIR,
     aforo: 30,
   });
   estructura.secciones = [seccion('s1', 'A'), seccion('s2', 'B')];

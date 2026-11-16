@@ -73,7 +73,9 @@ export class ExoneracionesService {
         const fechaInicio = this.fechaSoloDia(dto.fechaInicio);
         const fechaFin = dto.fechaFin ? this.fechaSoloDia(dto.fechaFin) : null;
         if (fechaFin && fechaFin < fechaInicio) {
-          throw new BadRequestException('La fecha de fin no puede ser anterior a la fecha de inicio');
+          throw new BadRequestException(
+            'La fecha de fin no puede ser anterior a la fecha de inicio',
+          );
         }
         const solapada = await tx.exoneracion.findFirst({
           where: {
@@ -86,7 +88,9 @@ export class ExoneracionesService {
           select: { id: true },
         });
         if (solapada) {
-          throw new ConflictException('Existe una autorización o solicitud solapada para el mismo alcance');
+          throw new ConflictException(
+            'Existe una autorización o solicitud solapada para el mismo alcance',
+          );
         }
         return tx.exoneracion.create({
           data: {
@@ -107,14 +111,19 @@ export class ExoneracionesService {
       return this.mapear(registro);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException('Ya existe una solicitud para el mismo alcance y fecha de inicio');
+        throw new ConflictException(
+          'Ya existe una solicitud para el mismo alcance y fecha de inicio',
+        );
       }
       throw error;
     }
   }
 
   async listarPorMatricula(matriculaId: string): Promise<ExoneracionRespuesta[]> {
-    const existe = await this.prisma.matricula.findUnique({ where: { id: matriculaId }, select: { id: true } });
+    const existe = await this.prisma.matricula.findUnique({
+      where: { id: matriculaId },
+      select: { id: true },
+    });
     if (!existe) {
       throw new NotFoundException('Matrícula no encontrada');
     }
@@ -203,7 +212,10 @@ export class ExoneracionesService {
       { alcance: alcance_exoneracion.ENTREGABLE, entregable_id: { in: contexto.entregableIds } },
     ];
     if (contexto.competenciaId) {
-      alcances.push({ alcance: alcance_exoneracion.COMPETENCIA, competencia_id: contexto.competenciaId });
+      alcances.push({
+        alcance: alcance_exoneracion.COMPETENCIA,
+        competencia_id: contexto.competenciaId,
+      });
     }
     const autorizadas = await this.prisma.exoneracion.findMany({
       where: {
@@ -288,7 +300,10 @@ export class ExoneracionesService {
         where: { id: dto.matriculaId },
         select: { id: true, anio_escolar_id: true },
       }),
-      prisma.area_curricular.findUnique({ where: { id: dto.areaCurricularId }, select: { id: true } }),
+      prisma.area_curricular.findUnique({
+        where: { id: dto.areaCurricularId },
+        select: { id: true },
+      }),
     ]);
     if (!matricula) {
       throw new NotFoundException('Matrícula no encontrada');
@@ -300,7 +315,10 @@ export class ExoneracionesService {
     if (dto.alcance === alcance_exoneracion.AREA && (dto.competenciaId || dto.entregableId)) {
       throw new BadRequestException('El alcance AREA no admite competencia ni entregable');
     }
-    if (dto.alcance === alcance_exoneracion.COMPETENCIA && (!dto.competenciaId || dto.entregableId)) {
+    if (
+      dto.alcance === alcance_exoneracion.COMPETENCIA &&
+      (!dto.competenciaId || dto.entregableId)
+    ) {
       throw new BadRequestException('El alcance COMPETENCIA requiere solo competenciaId');
     }
     if (dto.alcance === alcance_exoneracion.ENTREGABLE && !dto.entregableId) {
@@ -308,7 +326,10 @@ export class ExoneracionesService {
     }
 
     if (dto.competenciaId) {
-      const competencia = await prisma.competencia.findUnique({ where: { id: dto.competenciaId }, select: { area_curricular_id: true } });
+      const competencia = await prisma.competencia.findUnique({
+        where: { id: dto.competenciaId },
+        select: { area_curricular_id: true },
+      });
       if (!competencia) {
         throw new NotFoundException('Competencia no encontrada');
       }
@@ -323,7 +344,9 @@ export class ExoneracionesService {
           periodo_academico: { select: { anio_escolar_id: true } },
           asignacion_curso: {
             select: {
-              docente_componente: { select: { componente_curricular: { select: { area_curricular_id: true } } } },
+              docente_componente: {
+                select: { componente_curricular: { select: { area_curricular_id: true } } },
+              },
               horario: { select: { seccion_grado_anio_id: true } },
             },
           },
@@ -334,42 +357,83 @@ export class ExoneracionesService {
         throw new NotFoundException('Entregable no encontrado');
       }
       if (entregable.periodo_academico.anio_escolar_id !== matricula.anio_escolar_id) {
-        throw new ConflictException('La matrícula y el entregable pertenecen a años escolares distintos');
+        throw new ConflictException(
+          'La matrícula y el entregable pertenecen a años escolares distintos',
+        );
       }
-      if (entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id !== dto.areaCurricularId) {
+      if (
+        entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id !==
+        dto.areaCurricularId
+      ) {
         throw new BadRequestException('El entregable no pertenece al área curricular indicada');
       }
       if (dto.competenciaId && entregable.competencia_id !== dto.competenciaId) {
         throw new BadRequestException('La competencia no corresponde al entregable indicado');
       }
-      const seccion = await prisma.matricula.findUnique({ where: { id: dto.matriculaId }, select: { seccion_grado_anio_id: true } });
-      if (seccion?.seccion_grado_anio_id && seccion.seccion_grado_anio_id !== entregable.asignacion_curso.horario.seccion_grado_anio_id) {
-        throw new ConflictException('La matrícula y el entregable no pertenecen a la misma sección');
+      const seccion = await prisma.matricula.findUnique({
+        where: { id: dto.matriculaId },
+        select: { seccion_grado_anio_id: true },
+      });
+      if (
+        seccion?.seccion_grado_anio_id &&
+        seccion.seccion_grado_anio_id !== entregable.asignacion_curso.horario.seccion_grado_anio_id
+      ) {
+        throw new ConflictException(
+          'La matrícula y el entregable no pertenecen a la misma sección',
+        );
       }
     }
     return { areaCurricularId: dto.areaCurricularId };
   }
 
-  private async contextoCobertura(matriculaId: string, entregableId: string, periodoAcademicoId: string) {
+  private async contextoCobertura(
+    matriculaId: string,
+    entregableId: string,
+    periodoAcademicoId: string,
+  ) {
     const entregable = await this.prisma.entregable.findUnique({
       where: { id: entregableId },
       select: {
         competencia_id: true,
         entregable_padre_id: true,
         periodo_academico_id: true,
-        periodo_academico: { select: { anio_escolar_id: true, fecha_inicio: true, fecha_fin: true } },
-        asignacion_curso: { select: { horario: { select: { seccion_grado_anio_id: true } }, docente_componente: { select: { componente_curricular: { select: { area_curricular_id: true } } } } } },
+        periodo_academico: {
+          select: { anio_escolar_id: true, fecha_inicio: true, fecha_fin: true },
+        },
+        asignacion_curso: {
+          select: {
+            horario: { select: { seccion_grado_anio_id: true } },
+            docente_componente: {
+              select: { componente_curricular: { select: { area_curricular_id: true } } },
+            },
+          },
+        },
       },
     });
-    const matricula = await this.prisma.matricula.findUnique({ where: { id: matriculaId }, select: { anio_escolar_id: true, seccion_grado_anio_id: true } });
-    const periodo = await this.prisma.periodo_academico.findUnique({ where: { id: periodoAcademicoId }, select: { anio_escolar_id: true, fecha_inicio: true, fecha_fin: true } });
+    const matricula = await this.prisma.matricula.findUnique({
+      where: { id: matriculaId },
+      select: { anio_escolar_id: true, seccion_grado_anio_id: true },
+    });
+    const periodo = await this.prisma.periodo_academico.findUnique({
+      where: { id: periodoAcademicoId },
+      select: { anio_escolar_id: true, fecha_inicio: true, fecha_fin: true },
+    });
     if (!entregable || !matricula || !periodo) {
       throw new NotFoundException('Contexto de exoneración no encontrado');
     }
-    if (entregable.periodo_academico_id !== periodoAcademicoId || matricula.anio_escolar_id !== periodo.anio_escolar_id || entregable.periodo_academico.anio_escolar_id !== periodo.anio_escolar_id) {
-      throw new ConflictException('Matrícula, entregable y período deben pertenecer al mismo año y período');
+    if (
+      entregable.periodo_academico_id !== periodoAcademicoId ||
+      matricula.anio_escolar_id !== periodo.anio_escolar_id ||
+      entregable.periodo_academico.anio_escolar_id !== periodo.anio_escolar_id
+    ) {
+      throw new ConflictException(
+        'Matrícula, entregable y período deben pertenecer al mismo año y período',
+      );
     }
-    if (matricula.seccion_grado_anio_id && matricula.seccion_grado_anio_id !== entregable.asignacion_curso.horario.seccion_grado_anio_id) {
+    if (
+      matricula.seccion_grado_anio_id &&
+      matricula.seccion_grado_anio_id !== entregable.asignacion_curso.horario.seccion_grado_anio_id
+    ) {
       throw new ConflictException('La matrícula y el entregable no pertenecen a la misma sección');
     }
     // Una autorización ENTREGABLE sobre un ancestro también cubre la hoja, y la competencia de
@@ -387,7 +451,8 @@ export class ExoneracionesService {
       padreId = padre?.entregable_padre_id ?? null;
     }
     return {
-      areaCurricularId: entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id,
+      areaCurricularId:
+        entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id,
       competenciaId,
       entregableIds,
       fechaInicio: periodo.fecha_inicio,
@@ -414,17 +479,38 @@ export class ExoneracionesService {
   }
 
   private mapear(registro: {
-    id: string; matricula_id: string; area_curricular_id: string; alcance: alcance_exoneracion;
-    competencia_id: string | null; entregable_id: string | null; estado: estado_exoneracion;
-    fecha_inicio: Date; fecha_fin: Date | null; motivo: string | null; solicitada_por_id: string;
-    autorizada_por_id: string | null; fecha_autorizacion: Date | null; revocada_por_id: string | null; fecha_revocacion: Date | null;
+    id: string;
+    matricula_id: string;
+    area_curricular_id: string;
+    alcance: alcance_exoneracion;
+    competencia_id: string | null;
+    entregable_id: string | null;
+    estado: estado_exoneracion;
+    fecha_inicio: Date;
+    fecha_fin: Date | null;
+    motivo: string | null;
+    solicitada_por_id: string;
+    autorizada_por_id: string | null;
+    fecha_autorizacion: Date | null;
+    revocada_por_id: string | null;
+    fecha_revocacion: Date | null;
   }): ExoneracionRespuesta {
     return {
-      id: registro.id, matriculaId: registro.matricula_id, areaCurricularId: registro.area_curricular_id,
-      alcance: registro.alcance, competenciaId: registro.competencia_id, entregableId: registro.entregable_id,
-      estado: registro.estado, fechaInicio: registro.fecha_inicio, fechaFin: registro.fecha_fin, motivo: registro.motivo,
-      solicitadaPorId: registro.solicitada_por_id, autorizadaPorId: registro.autorizada_por_id,
-      fechaAutorizacion: registro.fecha_autorizacion, revocadaPorId: registro.revocada_por_id, fechaRevocacion: registro.fecha_revocacion,
+      id: registro.id,
+      matriculaId: registro.matricula_id,
+      areaCurricularId: registro.area_curricular_id,
+      alcance: registro.alcance,
+      competenciaId: registro.competencia_id,
+      entregableId: registro.entregable_id,
+      estado: registro.estado,
+      fechaInicio: registro.fecha_inicio,
+      fechaFin: registro.fecha_fin,
+      motivo: registro.motivo,
+      solicitadaPorId: registro.solicitada_por_id,
+      autorizadaPorId: registro.autorizada_por_id,
+      fechaAutorizacion: registro.fecha_autorizacion,
+      revocadaPorId: registro.revocada_por_id,
+      fechaRevocacion: registro.fecha_revocacion,
     };
   }
 }
