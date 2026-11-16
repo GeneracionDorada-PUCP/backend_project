@@ -8,11 +8,15 @@ import {
 import {
   Prisma,
   estado_asignacion_periodo_enum,
+  estado_resultado_competencia,
   estado_periodo,
   type tipo_registro,
 } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { bloquearAsignacionPeriodo } from './bloqueo-asignacion-periodo.js';
+import {
+  asegurarAsignacionPeriodoNoFinalizada,
+  bloquearAsignacionPeriodo,
+} from './bloqueo-asignacion-periodo.js';
 import {
   PROVEEDOR_COMPETENCIAS_EXIGIBLES,
   PROVEEDOR_RESULTADOS_COMPETENCIA,
@@ -23,6 +27,7 @@ import {
 } from '../dominio/puertos-finalizacion.js';
 import {
   CODIGO_FINALIZACION_BLOQUEADA,
+  CodigoBloqueoFinalizacion,
   evaluarFinalizacion,
   type ResultadoValidacionFinalizacion,
 } from '../dominio/validacion-finalizacion.js';
@@ -40,6 +45,7 @@ export interface EstadoAsignacionPeriodoRespuesta {
 /** Estado actual y, si aún está EN_PROCESO, lo que falta para poder finalizar. */
 export interface VerificacionFinalizacionRespuesta extends EstadoAsignacionPeriodoRespuesta {
   validacion: ResultadoValidacionFinalizacion | null;
+  competencias: Array<{ id: string; nombre: string; noTrabajada: boolean }>;
 }
 
 type ClientePrisma = Prisma.TransactionClient;
@@ -88,6 +94,97 @@ export class FinalizacionAsignacionPeriodoService {
     return this.respuesta(contexto, asignacionCursoId, periodoAcademicoId, estado);
   }
 
+  /** Marca una competencia como no trabajada para todas las matrículas confirmadas de la sección. */
+  async marcarNoTrabajada(
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+    competenciaId: string,
+    cuentaUsuarioId: string,
+  ): Promise<{
+    asignacionCursoId: string;
+    periodoAcademicoId: string;
+    competenciaId: string;
+    matriculas: number;
+  }> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
+      await bloquearAsignacionPeriodo(tx, asignacionCursoId, periodoAcademicoId, 'UPDATE');
+      const contexto = await this.validarContexto(
+        tx,
+        asignacionCursoId,
+        periodoAcademicoId,
+        cuentaUsuarioId,
+      );
+      if (contexto.periodo.estado !== estado_periodo.ABIERTO) {
+        throw new ConflictException(
+          'Solo se puede marcar una competencia mientras el periodo está ABIERTO',
+        );
+      }
+      await asegurarAsignacionPeriodoNoFinalizada(tx, asignacionCursoId, periodoAcademicoId);
+      const configuracion = await this.proveedorCompetencias.consultar(asignacionCursoId);
+      if (
+        configuracion.estadoConfiguracion !== 'CONFIGURADA' ||
+        !configuracion.competencias.some((competencia) => competencia.id === competenciaId)
+      ) {
+        throw new NotFoundException('La competencia no es exigible para esta asignación');
+      }
+      const matriculas = await tx.matricula.findMany({
+        where: {
+          seccion_grado_anio_id: contexto.seccionGradoAnioId,
+          estado: 'CONFIRMADA',
+        },
+        select: { id: true },
+      });
+      if (!matriculas.length) {
+        throw new ConflictException('La sección no tiene matrículas confirmadas');
+      }
+      const ids = matriculas.map((matricula) => matricula.id);
+      const registros = await tx.nota_competencia_periodo.findMany({
+        where: {
+          matricula_id: { in: ids },
+          competencia_id: competenciaId,
+          periodo_academico_id: periodoAcademicoId,
+        },
+        select: { matricula_id: true, estado: true },
+      });
+      const incompatibles = registros.filter(
+        (registro) => registro.estado !== estado_resultado_competencia.NO_TRABAJADA,
+      );
+      if (incompatibles.length) {
+        throw new ConflictException(
+          'No se puede marcar como no trabajada: ya existen resultados registrados para la competencia',
+        );
+      }
+      for (const matriculaId of ids) {
+        await tx.nota_competencia_periodo.upsert({
+          where: {
+            matricula_id_competencia_id_periodo_academico_id: {
+              matricula_id: matriculaId,
+              competencia_id: competenciaId,
+              periodo_academico_id: periodoAcademicoId,
+            },
+          },
+          create: {
+            matricula_id: matriculaId,
+            competencia_id: competenciaId,
+            periodo_academico_id: periodoAcademicoId,
+            estado: estado_resultado_competencia.NO_TRABAJADA,
+            nivel_logro_id: null,
+            promedio_ordinal: null,
+            valor_numerico: null,
+          },
+          update: {
+            estado: estado_resultado_competencia.NO_TRABAJADA,
+            nivel_logro_id: null,
+            promedio_ordinal: null,
+            valor_numerico: null,
+          },
+        });
+      }
+      return { asignacionCursoId, periodoAcademicoId, competenciaId, matriculas: ids.length };
+    });
+  }
+
   /**
    * Validación previa de solo lectura: indica si el docente puede finalizar y, si no, por qué.
    * No toma bloqueos; la decisión definitiva se repite dentro de `finalizar`.
@@ -108,15 +205,15 @@ export class FinalizacionAsignacionPeriodoService {
     const estado = await this.buscarEstado(this.prisma, asignacionCursoId, periodoAcademicoId);
     const respuesta = this.respuesta(contexto, asignacionCursoId, periodoAcademicoId, estado);
     if (respuesta.estado === estado_asignacion_periodo_enum.FINALIZADO) {
-      return { ...respuesta, validacion: null };
+      return { ...respuesta, validacion: null, competencias: [] };
     }
-    const { validacion } = await this.validar(
+    const { validacion, competencias } = await this.validar(
       this.prisma,
       asignacionCursoId,
       periodoAcademicoId,
       contexto.tipoRegistro,
     );
-    return { ...respuesta, validacion };
+    return { ...respuesta, validacion, competencias };
   }
 
   /**
@@ -156,7 +253,7 @@ export class FinalizacionAsignacionPeriodoService {
             );
           }
 
-          const { validacion, registrarResultados } = await this.validar(
+          const { validacion } = await this.validar(
             tx,
             asignacionCursoId,
             periodoAcademicoId,
@@ -170,8 +267,6 @@ export class FinalizacionAsignacionPeriodoService {
             });
           }
 
-          // Lo que queda como oficial (A3) es exactamente lo que se acaba de validar.
-          await registrarResultados();
           const registro = await this.registrarFinalizado(
             tx,
             asignacionCursoId,
@@ -206,7 +301,7 @@ export class FinalizacionAsignacionPeriodoService {
   /**
    * Reúne lo que informan A1 (PV-04), A2 (cobertura) y los resultados oficiales de A3, y decide
    * con las reglas de dominio. NO_EVALUABLE no exige hojas ni notas; INCOMPLETA bloquea sin
-   * revisar notas. Devuelve además cómo registrar como oficiales los resultados validados.
+   * revisar notas. Finalizar solo cambia el estado de la asignación.
    */
   private async validar(
     cliente: ClientePrisma,
@@ -215,14 +310,16 @@ export class FinalizacionAsignacionPeriodoService {
     tipoRegistro: tipo_registro | null,
   ): Promise<{
     validacion: ResultadoValidacionFinalizacion;
-    registrarResultados: () => Promise<void>;
+    competencias: Array<{ id: string; nombre: string; noTrabajada: boolean }>;
   }> {
-    const sinResultados = async (): Promise<void> => undefined;
     const configuracion = await this.proveedorCompetencias.consultar(asignacionCursoId);
     if (configuracion.estadoConfiguracion !== 'CONFIGURADA') {
       return {
         validacion: evaluarFinalizacion(configuracion, null, []),
-        registrarResultados: sinResultados,
+        competencias: configuracion.competencias.map((competencia) => ({
+          ...competencia,
+          noTrabajada: false,
+        })),
       };
     }
     if (!tipoRegistro) {
@@ -233,23 +330,153 @@ export class FinalizacionAsignacionPeriodoService {
       };
       return {
         validacion: evaluarFinalizacion(incompleta, null, []),
-        registrarResultados: sinResultados,
+        competencias: configuracion.competencias.map((competencia) => ({
+          ...competencia,
+          noTrabajada: false,
+        })),
       };
     }
 
+    const asignacion = await cliente.asignacion_curso.findUnique({
+      where: { id: asignacionCursoId },
+      select: { horario: { select: { seccion_grado_anio_id: true } } },
+    });
+    const seccionId = asignacion?.horario.seccion_grado_anio_id;
+    const matriculasSeccion = seccionId
+      ? await cliente.matricula.findMany({
+          where: { seccion_grado_anio_id: seccionId, estado: 'CONFIRMADA' },
+          select: { id: true },
+        })
+      : [];
+    const matriculaIds = matriculasSeccion.map((matricula) => matricula.id);
+    const marcadasNoTrabajadas = matriculaIds.length
+      ? await cliente.nota_competencia_periodo.findMany({
+          where: {
+            matricula_id: { in: matriculaIds },
+            competencia_id: { in: configuracion.competencias.map((competencia) => competencia.id) },
+            periodo_academico_id: periodoAcademicoId,
+            estado: estado_resultado_competencia.NO_TRABAJADA,
+          },
+          select: { matricula_id: true, competencia_id: true },
+        })
+      : [];
+    const noTrabajadaPorCompetencia = new Map<string, Set<string>>();
+    for (const registro of marcadasNoTrabajadas) {
+      const ids = noTrabajadaPorCompetencia.get(registro.competencia_id) ?? new Set<string>();
+      ids.add(registro.matricula_id);
+      noTrabajadaPorCompetencia.set(registro.competencia_id, ids);
+    }
+    const competenciasNoTrabajadas = new Set(
+      [...noTrabajadaPorCompetencia]
+        .filter(([, ids]) => ids.size === matriculaIds.length && matriculaIds.length > 0)
+        .map(([competenciaId]) => competenciaId),
+    );
+    const competenciasAValidar = configuracion.competencias.filter(
+      (competencia) => !competenciasNoTrabajadas.has(competencia.id),
+    );
+    const configuracionValidada = { ...configuracion, competencias: competenciasAValidar };
     const cobertura = await this.validadorCobertura.validarCobertura(
       cliente,
       asignacionCursoId,
       periodoAcademicoId,
-      configuracion.competencias,
+      competenciasAValidar,
     );
     const oficiales = await this.proveedorResultados.consultarResultados(cliente, {
       asignacionCursoId,
       periodoAcademicoId,
     });
+    let validacion = evaluarFinalizacion(
+      configuracionValidada,
+      cobertura,
+      oficiales.resultados.filter(
+        (resultado) => !competenciasNoTrabajadas.has(resultado.competenciaId),
+      ),
+    );
+    validacion = await this.validarCoberturaAnual(
+      cliente,
+      periodoAcademicoId,
+      seccionId,
+      configuracion.competencias,
+      validacion,
+    );
     return {
-      validacion: evaluarFinalizacion(configuracion, cobertura, oficiales.resultados),
-      registrarResultados: () => oficiales.registrarComoOficiales(),
+      validacion,
+      competencias: configuracion.competencias.map((competencia) => ({
+        ...competencia,
+        noTrabajada: competenciasNoTrabajadas.has(competencia.id),
+      })),
+    };
+  }
+
+  private async validarCoberturaAnual(
+    cliente: ClientePrisma,
+    periodoAcademicoId: string,
+    seccionId: string | undefined,
+    competencias: Array<{ id: string; nombre: string }>,
+    validacion: ResultadoValidacionFinalizacion,
+  ): Promise<ResultadoValidacionFinalizacion> {
+    const periodo = await cliente.periodo_academico.findUnique({
+      where: { id: periodoAcademicoId },
+      select: { anio_escolar_id: true },
+    });
+    if (!periodo || !seccionId || !competencias.length) return validacion;
+    const ultimo = await cliente.periodo_academico.findFirst({
+      where: { anio_escolar_id: periodo.anio_escolar_id },
+      orderBy: { orden: 'desc' },
+      select: { id: true },
+    });
+    if (ultimo?.id !== periodoAcademicoId) return validacion;
+    const matriculas = await cliente.matricula.findMany({
+      where: { seccion_grado_anio_id: seccionId, estado: 'CONFIRMADA' },
+      select: { id: true },
+    });
+    if (!matriculas.length) return validacion;
+    const filas = await cliente.nota_competencia_periodo.findMany({
+      where: {
+        matricula_id: { in: matriculas.map((matricula) => matricula.id) },
+        competencia_id: { in: competencias.map((competencia) => competencia.id) },
+        periodo_academico: { anio_escolar_id: periodo.anio_escolar_id },
+      },
+      select: {
+        matricula_id: true,
+        competencia_id: true,
+        estado: true,
+        periodo_academico_id: true,
+        periodo_academico: { select: { orden: true } },
+      },
+    });
+    const motivos = [...validacion.motivos];
+    for (const matricula of matriculas) {
+      for (const competencia of competencias) {
+        const periodosTrabajados = [
+          ...new Map(
+            filas
+              .filter(
+                (fila) =>
+                  fila.matricula_id === matricula.id &&
+                  fila.competencia_id === competencia.id &&
+                  fila.estado !== estado_resultado_competencia.NO_TRABAJADA,
+              )
+              .map((fila) => [fila.periodo_academico_id, fila.periodo_academico.orden]),
+          ).values(),
+        ].sort((a, b) => a - b);
+        if (periodosTrabajados.length < 2) {
+          motivos.push({
+            codigo: CodigoBloqueoFinalizacion.COBERTURA_ANUAL_INSUFICIENTE,
+            competencia: competencia.nombre,
+            estudiante: matricula.id,
+            periodos: periodosTrabajados,
+            mensaje:
+              `La matrícula ${matricula.id} solo trabajó "${competencia.nombre}" en ` +
+              `${periodosTrabajados.length} periodo(s); se requieren al menos dos.`,
+          });
+        }
+      }
+    }
+    return {
+      ...validacion,
+      puedeFinalizar: motivos.length === 0,
+      motivos,
     };
   }
 
@@ -336,6 +563,7 @@ export class FinalizacionAsignacionPeriodoService {
         docente_id: true,
         horario: {
           select: {
+            seccion_grado_anio_id: true,
             seccion_grado_anio: {
               select: {
                 anio_escolar_id: true,
@@ -357,7 +585,7 @@ export class FinalizacionAsignacionPeriodoService {
 
     const periodo = await prisma.periodo_academico.findUnique({
       where: { id: periodoAcademicoId },
-      select: { estado: true, anio_escolar_id: true },
+      select: { estado: true, anio_escolar_id: true, orden: true },
     });
     if (!periodo) {
       throw new NotFoundException('Periodo académico no encontrado');
@@ -371,6 +599,7 @@ export class FinalizacionAsignacionPeriodoService {
 
     return {
       anioEscolarId: seccion.anio_escolar_id,
+      seccionGradoAnioId: asignacion.horario.seccion_grado_anio_id,
       periodo,
       tipoRegistro: seccion.anio_escolar.configuracion_evaluacion?.tipo_registro ?? null,
     };

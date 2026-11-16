@@ -59,7 +59,7 @@ interface NodoEntregable {
 }
 
 export type EstadoConsolidacion =
-  'CALIFICADO' | 'PENDIENTE' | 'EXONERADO_SIN_NOTA' | 'NO_VERIFICABLE';
+  'CALIFICADO' | 'PENDIENTE' | 'EXONERADO_SIN_NOTA' | 'NO_VERIFICABLE' | 'NO_TRABAJADA';
 
 export interface AporteEvidenciaConsolidacion {
   cursoId: string;
@@ -215,7 +215,7 @@ export class ConsolidacionNotasService {
    * Contrato oficial de resultados por asignación y periodo para otros módulos (A4, A5).
    * No valida la cuenta: quien llama ya autorizó la operación. Con la asignación FINALIZADA
    * devuelve lo persistido; si está EN_PROCESO, el cálculo actual del motor. Distingue
-   * CALIFICADO, PENDIENTE, EXONERADO_SIN_NOTA y NO_VERIFICABLE sin inventar valores.
+   * CALIFICADO, PENDIENTE, EXONERADO_SIN_NOTA, NO_VERIFICABLE y NO_TRABAJADA sin inventar valores.
    *
    * @param cliente cliente Prisma o la transacción de quien llama, para leer bajo sus bloqueos
    */
@@ -340,8 +340,7 @@ export class ConsolidacionNotasService {
 
           for (const val of validaciones) {
             const nivelObj =
-              mapaNiveles.get(val.nivel.trim().toUpperCase()) ??
-              mapaNivelesId.get(val.nivel);
+              mapaNiveles.get(val.nivel.trim().toUpperCase()) ?? mapaNivelesId.get(val.nivel);
             if (!nivelObj) {
               throw new BadRequestException(`El nivel de logro "${val.nivel}" no es válido`);
             }
@@ -527,7 +526,8 @@ export class ConsolidacionNotasService {
           observacionPersistida = dd.observacion ?? null;
           if (audit.cuenta_usuario?.persona) {
             const p = audit.cuenta_usuario.persona;
-            docenteValidador = `${p.apellido_paterno} ${p.apellido_materno ?? ''}, ${p.nombres}`.trim();
+            docenteValidador =
+              `${p.apellido_paterno} ${p.apellido_materno ?? ''}, ${p.nombres}`.trim();
           }
           fechaValidacion = audit.fecha_hora;
         }
@@ -1017,7 +1017,8 @@ export class ConsolidacionNotasService {
           observacionPersistida = dd.observacion ?? null;
           if (audit.cuenta_usuario?.persona) {
             const p = audit.cuenta_usuario.persona;
-            docenteValidador = `${p.apellido_paterno} ${p.apellido_materno ?? ''}, ${p.nombres}`.trim();
+            docenteValidador =
+              `${p.apellido_paterno} ${p.apellido_materno ?? ''}, ${p.nombres}`.trim();
           }
           fechaValidacion = audit.fecha_hora;
         }
@@ -1025,8 +1026,7 @@ export class ConsolidacionNotasService {
         const aportes: AporteEvidenciaConsolidacion[] = [];
         for (const { hoja, evidencias } of entregables) {
           const cursoNom =
-            hoja.asignacion_curso?.docente_componente?.componente_curricular?.nombre ??
-            'Curso';
+            hoja.asignacion_curso?.docente_componente?.componente_curricular?.nombre ?? 'Curso';
           for (const ev of evidencias) {
             if (evidenciaCalificada(ev, contexto.tipoRegistro)) {
               let lvlNombre: string | null = null;
@@ -1044,7 +1044,7 @@ export class ConsolidacionNotasService {
                     notaNum <= Number(e.valorMaximo),
                 );
                 lvlNombre =
-                  eq?.nombre?.toUpperCase() ?? (ev.nivel_logro?.nombre?.toUpperCase() ?? null);
+                  eq?.nombre?.toUpperCase() ?? ev.nivel_logro?.nombre?.toUpperCase() ?? null;
               } else if (ev.nivel_logro?.nombre) {
                 lvlNombre = ev.nivel_logro.nombre.toUpperCase();
               }
@@ -1130,9 +1130,12 @@ export class ConsolidacionNotasService {
           exoneraciones: entregables.length - aplicables.length,
           promedioExacto:
             estadoFinal === 'CALIFICADO'
-              ? (calculo?.promedioExacto.toString() ?? cualitativo?.promedioExacto.toString() ?? null)
+              ? (calculo?.promedioExacto.toString() ??
+                cualitativo?.promedioExacto.toString() ??
+                null)
               : null,
-          promedioMostrado: estadoFinal === 'CALIFICADO' ? (calculo?.promedioMostrado ?? null) : null,
+          promedioMostrado:
+            estadoFinal === 'CALIFICADO' ? (calculo?.promedioMostrado ?? null) : null,
           nivelLogro: nivelOficial,
           nivelLogroSugerido: esEmpateBimodal ? null : nivelSugerido,
           esValidacionManual,

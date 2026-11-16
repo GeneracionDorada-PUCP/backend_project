@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -508,6 +509,15 @@ export class CalificacionesService {
         detalle.asignacionCursoId,
         detalle.periodoAcademicoId,
       );
+      const periodo = await tx.periodo_academico.findUnique({
+        where: { id: detalle.periodoAcademicoId },
+        select: { estado: true },
+      });
+      if (periodo?.estado !== estado_periodo.ABIERTO) {
+        throw new ConflictException(
+          'El periodo académico está cerrado y no admite cambios de evidencias',
+        );
+      }
       for (const matriculaId of eliminaciones) {
         await tx.evidencia.deleteMany({
           where: { matricula_id: matriculaId, entregable_id: entregableId },

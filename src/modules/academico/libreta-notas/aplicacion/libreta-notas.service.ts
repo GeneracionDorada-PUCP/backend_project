@@ -493,6 +493,9 @@ export class LibretaNotasService {
     if (fila?.estado === 'NO_VERIFICABLE') {
       return { ...celda, estado: 'NO_VERIFICABLE', resultado: null, nivelLogro: null };
     }
+    if (fila?.estado === 'NO_TRABAJADA') {
+      return { ...celda, estado: 'NO_TRABAJADA', resultado: null, nivelLogro: null };
+    }
     return {
       ...celda,
       estado: periodo.estado === estado_periodo.ABIERTO ? 'PENDIENTE' : 'VACIO',

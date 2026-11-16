@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { PeriodosAcademicosService } from './periodos-academicos.service.js';
@@ -73,5 +73,20 @@ describe('PeriodosAcademicosService.configurar', () => {
       /no pueden superponerse/,
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('PeriodosAcademicosService.update', () => {
+  it('rechaza reabrir un periodo CERRADO por la ruta administrativa', async () => {
+    const prisma = {
+      periodo_academico: {
+        findUnique: vi.fn().mockResolvedValue({ estado: 'CERRADO' }),
+      },
+    };
+    const service = new PeriodosAcademicosService(prisma as unknown as PrismaService);
+
+    await expect(service.update('periodo-cerrado', { estado: 'ABIERTO' })).rejects.toBeInstanceOf(
+      ConflictException,
+    );
   });
 });

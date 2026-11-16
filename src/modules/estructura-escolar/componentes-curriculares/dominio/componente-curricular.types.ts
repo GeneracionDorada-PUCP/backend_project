@@ -6,6 +6,8 @@ export interface DatosRegistroComponenteCurricular {
   nombre: string;
   /** Código interno único del componente, por ejemplo "ROB-01" */
   codigo: string;
+  /** Grados en los que se ofrece el componente. */
+  gradoIds: string[];
   /** Área curricular del MINEDU a la que se asocia; es opcional (por ejemplo, Tutoría no tiene área) */
   areaCurricularId?: string | null;
   /** Descripción detallada del componente curricular */

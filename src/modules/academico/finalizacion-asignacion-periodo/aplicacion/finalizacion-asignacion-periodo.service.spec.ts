@@ -56,6 +56,7 @@ interface Opciones {
   configuracion?: Partial<ConsultaCompetenciasExigibles>;
   cobertura?: CoberturaHojas;
   resultados?: ResultadoEstudianteCompetencia[];
+  ultimoPeriodo?: boolean;
 }
 
 function resultado(
@@ -90,6 +91,7 @@ function crearServicio(opciones: Opciones = {}) {
       findUnique: vi.fn().mockResolvedValue({
         docente_id: DOCENTE_ID,
         horario: {
+          seccion_grado_anio_id: 'section-1',
           seccion_grado_anio: {
             anio_escolar_id: ANIO_ID,
             anio_escolar: {
@@ -106,7 +108,16 @@ function crearServicio(opciones: Opciones = {}) {
       findUnique: vi.fn().mockResolvedValue({
         estado: opciones.periodoEstado ?? estado_periodo.ABIERTO,
         anio_escolar_id: opciones.periodoAnioId ?? ANIO_ID,
+        orden: 1,
       }),
+      findFirst: vi.fn().mockResolvedValue(opciones.ultimoPeriodo ? { id: PERIODO_ID } : null),
+    },
+    matricula: {
+      findMany: vi.fn().mockResolvedValue([{ id: 'm1' }]),
+    },
+    nota_competencia_periodo: {
+      findMany: vi.fn().mockResolvedValue([]),
+      upsert: vi.fn().mockResolvedValue({}),
     },
     estado_asignacion_periodo: {
       findUnique: vi.fn().mockImplementation(() => Promise.resolve(fila)),
@@ -144,12 +155,9 @@ function crearServicio(opciones: Opciones = {}) {
       .fn()
       .mockResolvedValue(opciones.cobertura ?? { hojas: [HOJA], competenciasSinHojas: [] }),
   };
-  // Simula el contrato oficial de A3: registra como oficiales los mismos resultados validados.
-  const registrarComoOficiales = vi.fn().mockResolvedValue(undefined);
   const proveedorResultados: ProveedorResultadosCompetencia = {
     consultarResultados: vi.fn().mockResolvedValue({
       resultados: opciones.resultados ?? [resultado('CALIFICADO')],
-      registrarComoOficiales,
     }),
   };
 
@@ -166,7 +174,6 @@ function crearServicio(opciones: Opciones = {}) {
     proveedorCompetencias,
     validadorCobertura,
     proveedorResultados,
-    registrarComoOficiales,
   };
 }
 
@@ -271,6 +278,69 @@ describe('FinalizacionAsignacionPeriodoService', () => {
   });
 
   describe('validación académica antes de finalizar (A4)', () => {
+    it('permite marcar una competencia como no trabajada sin asignarle un nivel', async () => {
+      const { service, tx } = crearServicio();
+
+      await expect(
+        service.marcarNoTrabajada(ASIGNACION_ID, PERIODO_ID, COMPETENCIA.id, CUENTA_ID),
+      ).resolves.toMatchObject({ matriculas: 1 });
+
+      expect(tx.nota_competencia_periodo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            nivel_logro_id: null,
+            estado: 'NO_TRABAJADA',
+          }),
+        }),
+      );
+    });
+
+    it('no bloquea por una competencia marcada NO_TRABAJADA', async () => {
+      const { service, tx, validadorCobertura } = crearServicio();
+      vi.spyOn(tx.nota_competencia_periodo, 'findMany').mockResolvedValue([
+        { matricula_id: 'm1', competencia_id: COMPETENCIA.id, estado: 'NO_TRABAJADA' },
+      ] as never);
+
+      const respuesta = await service.verificar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.validacion?.puedeFinalizar).toBe(true);
+      expect(validadorCobertura.validarCobertura).toHaveBeenCalledWith(
+        expect.anything(),
+        ASIGNACION_ID,
+        PERIODO_ID,
+        [],
+      );
+    });
+
+    it('bloquea la cobertura anual cuando la competencia solo se trabajó en un periodo', async () => {
+      const { service, tx } = crearServicio({ ultimoPeriodo: true });
+      vi.spyOn(tx.nota_competencia_periodo, 'findMany').mockImplementation(async (args: never) => {
+        const query = args as { where?: { estado?: string } };
+        return query.where?.estado === 'NO_TRABAJADA'
+          ? []
+          : [
+              {
+                matricula_id: 'm1',
+                competencia_id: COMPETENCIA.id,
+                estado: 'CALIFICADO',
+                periodo_academico_id: PERIODO_ID,
+                periodo_academico: { orden: 4 },
+              },
+            ];
+      });
+
+      const error = await capturarBloqueo(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID));
+
+      expect(error.detalle.motivos).toContainEqual(
+        expect.objectContaining({
+          codigo: CodigoBloqueoFinalizacion.COBERTURA_ANUAL_INSUFICIENTE,
+          competencia: COMPETENCIA.nombre,
+          estudiante: 'm1',
+          periodos: [4],
+        }),
+      );
+    });
+
     it('no finaliza si una competencia exigible no tiene hojas en el bimestre', async () => {
       const { service, tx, proveedorResultados } = crearServicio({
         configuracion: {
@@ -318,25 +388,13 @@ describe('FinalizacionAsignacionPeriodoService', () => {
       expect(tx.estado_asignacion_periodo.create).not.toHaveBeenCalled();
     });
 
-    it('registra como oficiales los resultados validados de A3 antes de marcar FINALIZADO', async () => {
-      const { service, tx, registrarComoOficiales } = crearServicio();
+    it('finalizar solo cambia el estado de asignación y no escribe notas', async () => {
+      const { service, tx } = crearServicio();
 
       await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
 
-      expect(registrarComoOficiales).toHaveBeenCalledOnce();
-      expect(registrarComoOficiales.mock.invocationCallOrder[0]).toBeLessThan(
-        tx.estado_asignacion_periodo.create.mock.invocationCallOrder[0],
-      );
-    });
-
-    it('no persiste resultados oficiales si la finalización se bloquea', async () => {
-      const { service, registrarComoOficiales } = crearServicio({
-        resultados: [resultado('PENDIENTE')],
-      });
-
-      await capturarBloqueo(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID));
-
-      expect(registrarComoOficiales).not.toHaveBeenCalled();
+      expect(tx.nota_competencia_periodo.upsert).not.toHaveBeenCalled();
+      expect(tx.estado_asignacion_periodo.create).toHaveBeenCalledOnce();
     });
 
     it('permite finalizar cuando el único faltante está cubierto por exoneración válida', async () => {
