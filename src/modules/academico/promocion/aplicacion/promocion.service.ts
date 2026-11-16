@@ -85,7 +85,7 @@ export class PromocionService {
 
   async consultar(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
     const matricula = await this.obtenerMatricula(matriculaId);
-    if (!matricula.resultado_promocion) return this.calcular(matriculaId);
+    if (!matricula.resultado_promocion) {return this.calcular(matriculaId);}
     return this.respuesta(
       matricula,
       matricula.resultado_promocion.resultado as SituacionPromocion,
@@ -135,7 +135,7 @@ export class PromocionService {
         resultado_promocion: true,
       },
     });
-    if (!matricula) throw new NotFoundException('Matrícula no encontrada');
+    if (!matricula) {throw new NotFoundException('Matrícula no encontrada');}
     return matricula;
   }
 
