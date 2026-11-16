@@ -26,6 +26,7 @@ const MENSAJE_ESTUDIANTES_SIN_APODERADO =
 const MENSAJE_ESTUDIANTE_NO_EXISTE =
   'Uno de los estudiantes seleccionados no existe o está dado de baja';
 const MENSAJE_DNI_REPETIDO_EN_SOLICITUD = 'Dos personas nuevas no pueden tener el mismo DNI';
+const MENSAJE_CORREO_REPETIDO_EN_SOLICITUD = 'Dos personas nuevas no pueden tener el mismo correo';
 
 /** Roles con los que se puede dar de alta una persona; Tutor y Estudiante se asignan por otras vías. */
 export type RolRegistrable =
@@ -57,6 +58,14 @@ export interface PersonaRegistrada {
   perfilesActivados: PerfilGestionado[];
   /** Estudiantes creados y enlazados al apoderado; solo viene si se indicaron estudiantes a cargo. */
   vinculos?: ResultadoVinculacion;
+}
+
+/** El correo de contacto de un estudiante nuevo se guarda sin espacios ni mayúsculas. */
+function conCorreoNormalizado(vinculo: VinculoConEstudiante): VinculoConEstudiante {
+  const { nuevo } = vinculo;
+  return nuevo?.correo
+    ? { ...vinculo, nuevo: { ...nuevo, correo: nuevo.correo.trim().toLowerCase() } }
+    : vinculo;
 }
 
 /** Perfiles que acompañan a cada rol pedido, en el orden de los roles; Director y Administrador no tienen. */
@@ -152,13 +161,40 @@ export class RegistrarPersonaService {
     return perfiles;
   }
 
+  /**
+   * El correo de contacto de un estudiante nuevo, si se escribió, debe ser único: distinto del correo de acceso
+   * de esta alta y de los demás estudiantes nuevos (400), y no estar ya en uso por otra persona o cuenta (409).
+   */
+  private async exigirCorreosDeContactoLibres(
+    datos: DatosPersonaARegistrar,
+    estudiantes: readonly VinculoConEstudiante[],
+  ): Promise<void> {
+    const correos = estudiantes.flatMap((e) =>
+      e.nuevo?.correo ? [e.nuevo.correo.trim().toLowerCase()] : [],
+    );
+    if (correos.length === 0) {
+      return;
+    }
+    const todos = [...correos, datos.correoAcceso.trim().toLowerCase()];
+    if (new Set(todos).size !== todos.length) {
+      throw new BadRequestException(MENSAJE_CORREO_REPETIDO_EN_SOLICITUD);
+    }
+    const enUso = await this.vinculos.correosEnUso(correos);
+    if (enUso.length > 0) {
+      throw new ConflictException(`El correo ${enUso[0]} ya está registrado en el sistema`);
+    }
+  }
+
   /** Enlaza los estudiantes a cargo al perfil de apoderado recién creado; sin estudiantes no consulta nada. */
   private async vincularEstudiantes(
     personaId: string,
     estudiantes: readonly VinculoConEstudiante[],
   ): Promise<ResultadoVinculacion | undefined> {
     return estudiantes.length > 0
-      ? this.vinculos.vincularEstudiantes(personaId, estudiantes)
+      ? this.vinculos.vincularEstudiantes(
+          personaId,
+          estudiantes.map((vinculo) => conCorreoNormalizado(vinculo)),
+        )
       : undefined;
   }
 
@@ -183,6 +219,7 @@ export class RegistrarPersonaService {
     if (dnisNuevos.includes(datos.dni)) {
       throw new BadRequestException(MENSAJE_DNI_REPETIDO_EN_SOLICITUD);
     }
+    await this.exigirCorreosDeContactoLibres(datos, estudiantes);
     const existentes = estudiantes.flatMap((e) => (e.estudianteId ? [e.estudianteId] : []));
     if (!(await this.vinculos.estudiantesVigentesExisten(existentes))) {
       throw new UnprocessableEntityException(MENSAJE_ESTUDIANTE_NO_EXISTE);

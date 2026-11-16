@@ -168,16 +168,24 @@ describe('RepositorioVinculosPrisma · comprobaciones', () => {
     });
   });
 
-  it('correosDeAccesoEnUso: devuelve los correos de cualquier cuenta', async () => {
+  it('CA-26: correosEnUso devuelve los correos de cualquier cuenta y los de personas vigentes', async () => {
     const { prisma, repositorio } = crear();
     prisma.cuenta_usuario.findMany.mockResolvedValue([{ correo_acceso: 'a@colegio.edu.pe' }]);
+    prisma.persona.findMany.mockResolvedValue([{ correo: 'familia@correo.com' }, { correo: null }]);
 
-    expect(await repositorio.correosDeAccesoEnUso(['a@colegio.edu.pe'])).toEqual([
-      'a@colegio.edu.pe',
-    ]);
+    const enUso = await repositorio.correosEnUso(['a@colegio.edu.pe', 'familia@correo.com']);
+
+    expect(enUso).toEqual(['a@colegio.edu.pe', 'familia@correo.com']);
     expect(prisma.cuenta_usuario.findMany).toHaveBeenCalledWith({
-      where: { correo_acceso: { in: ['a@colegio.edu.pe'] } },
+      where: { correo_acceso: { in: ['a@colegio.edu.pe', 'familia@correo.com'] } },
       select: { correo_acceso: true },
+    });
+    expect(prisma.persona.findMany).toHaveBeenCalledWith({
+      where: {
+        correo: { in: ['a@colegio.edu.pe', 'familia@correo.com'] },
+        fecha_eliminacion: null,
+      },
+      select: { correo: true },
     });
   });
 });

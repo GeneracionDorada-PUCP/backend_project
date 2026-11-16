@@ -246,12 +246,22 @@ export class RepositorioVinculosPrisma extends RepositorioVinculos {
     return filas.map((fila) => fila.dni);
   }
 
-  async correosDeAccesoEnUso(correos: readonly string[]): Promise<string[]> {
-    const filas = await this.prisma.cuenta_usuario.findMany({
-      where: { correo_acceso: { in: sinRepetidos(correos) } },
-      select: { correo_acceso: true },
-    });
-    return filas.map((fila) => fila.correo_acceso);
+  async correosEnUso(correos: readonly string[]): Promise<string[]> {
+    const lista = sinRepetidos(correos);
+    const [cuentas, personas] = await Promise.all([
+      this.prisma.cuenta_usuario.findMany({
+        where: { correo_acceso: { in: lista } },
+        select: { correo_acceso: true },
+      }),
+      this.prisma.persona.findMany({
+        where: { correo: { in: lista }, fecha_eliminacion: null },
+        select: { correo: true },
+      }),
+    ]);
+    return [
+      ...cuentas.map((cuenta) => cuenta.correo_acceso),
+      ...personas.flatMap((persona) => (persona.correo ? [persona.correo] : [])),
+    ];
   }
 
   async crearEstudianteConApoderados(datos: DatosEstudianteNuevo): Promise<EstudianteCreado> {

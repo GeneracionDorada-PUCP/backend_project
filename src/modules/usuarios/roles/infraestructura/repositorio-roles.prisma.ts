@@ -383,11 +383,17 @@ export class RepositorioRolesPrisma implements RepositorioRoles {
   }
 
   async correoDeAccesoEnUso(correo: string): Promise<boolean> {
-    const cuenta = await this.prisma.cuenta_usuario.findUnique({
-      where: { correo_acceso: correo },
-      select: { id: true },
-    });
-    return cuenta !== null;
+    const [cuenta, persona] = await Promise.all([
+      this.prisma.cuenta_usuario.findUnique({
+        where: { correo_acceso: correo },
+        select: { id: true },
+      }),
+      this.prisma.persona.findFirst({
+        where: { correo, fecha_eliminacion: null },
+        select: { id: true },
+      }),
+    ]);
+    return cuenta !== null || persona !== null;
   }
 
   crearPersona(datos: DatosPersonaNueva): Promise<{ id: string }> {

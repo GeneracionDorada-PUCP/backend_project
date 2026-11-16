@@ -1052,18 +1052,35 @@ describe('RepositorioRolesPrisma (alta de personas)', () => {
     });
   });
 
-  it('CA-13: correoDeAccesoEnUso busca el correo entre las cuentas', async () => {
+  it('CA-13: correoDeAccesoEnUso busca el correo entre las cuentas y entre las personas vigentes', async () => {
     const findUnique = vi.fn().mockResolvedValue({ id: 'cuenta-1' });
-    const repositorio = new RepositorioRolesPrisma({ cuenta_usuario: { findUnique } } as never);
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const repositorio = new RepositorioRolesPrisma({
+      cuenta_usuario: { findUnique },
+      persona: { findFirst },
+    } as never);
 
     expect(await repositorio.correoDeAccesoEnUso('ana@colegio.edu.pe')).toBe(true);
     expect(findUnique).toHaveBeenCalledWith({
       where: { correo_acceso: 'ana@colegio.edu.pe' },
       select: { id: true },
     });
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { correo: 'ana@colegio.edu.pe', fecha_eliminacion: null },
+      select: { id: true },
+    });
 
     findUnique.mockResolvedValue(null);
     expect(await repositorio.correoDeAccesoEnUso('ana@colegio.edu.pe')).toBe(false);
+  });
+
+  it('CA-26: un correo que ya es el de contacto de otra persona también cuenta como en uso', async () => {
+    const repositorio = new RepositorioRolesPrisma({
+      cuenta_usuario: { findUnique: vi.fn().mockResolvedValue(null) },
+      persona: { findFirst: vi.fn().mockResolvedValue({ id: 'persona-7' }) },
+    } as never);
+
+    expect(await repositorio.correoDeAccesoEnUso('familia@correo.com')).toBe(true);
   });
 
   it('CA-13: crearPersona guarda los datos recortados y devuelve el id', async () => {

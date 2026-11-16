@@ -59,7 +59,7 @@ function crear(opciones: Opciones = {}) {
   const repositorio = {
     apoderadosVigentesExisten: vi.fn().mockResolvedValue(opciones.apoderadosExisten ?? true),
     dnisEnUso: vi.fn().mockResolvedValue(opciones.dnisEnUso ?? []),
-    correosDeAccesoEnUso: vi.fn().mockResolvedValue(opciones.correosEnUso ?? []),
+    correosEnUso: vi.fn().mockResolvedValue(opciones.correosEnUso ?? []),
     crearEstudianteConApoderados: vi.fn().mockResolvedValue({
       estudianteId: 'est-1',
       personaId: 'per-1',
@@ -152,10 +152,50 @@ describe('RegistrarEstudianteService.registrar', () => {
     const { servicio, repositorio } = crear({ correosEnUso: ['luis@familia.pe'] });
 
     await expect(servicio.registrar(datos([principalExistente, nuevoApoderado]))).rejects.toThrow(
-      'El correo de acceso ya está registrado en el sistema',
+      'El correo luis@familia.pe ya está registrado en el sistema',
     );
-    expect(repositorio.correosDeAccesoEnUso).toHaveBeenCalledWith(['luis@familia.pe']);
+    expect(repositorio.correosEnUso).toHaveBeenCalledWith(['luis@familia.pe']);
     expect(repositorio.crearEstudianteConApoderados).not.toHaveBeenCalled();
+  });
+
+  it('CA-26: el correo de contacto del estudiante debe ser único: en uso responde 409 sin escribir', async () => {
+    const { servicio, repositorio } = crear({ correosEnUso: ['familia@correo.com'] });
+
+    await expect(
+      servicio.registrar({
+        estudiante: { ...estudiante, correo: ' Familia@Correo.com ' },
+        apoderados: [principalExistente],
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(repositorio.correosEnUso).toHaveBeenCalledWith(['familia@correo.com']);
+    expect(repositorio.crearEstudianteConApoderados).not.toHaveBeenCalled();
+  });
+
+  it('CA-26: el estudiante y un apoderado nuevo no pueden compartir correo en la misma solicitud', async () => {
+    const { servicio, repositorio } = crear();
+
+    await expect(
+      servicio.registrar({
+        estudiante: { ...estudiante, correo: 'LUIS@familia.pe' },
+        apoderados: [principalExistente, nuevoApoderado],
+      }),
+    ).rejects.toThrow('Dos personas nuevas no pueden tener el mismo correo');
+    expect(repositorio.correosEnUso).not.toHaveBeenCalled();
+    expect(repositorio.crearEstudianteConApoderados).not.toHaveBeenCalled();
+  });
+
+  it('CA-26: guarda el correo de contacto del estudiante normalizado', async () => {
+    const { servicio, repositorio } = crear({ sinApoderadosNuevos: true });
+
+    await servicio.registrar({
+      estudiante: { ...estudiante, correo: ' Familia@Correo.com ' },
+      apoderados: [principalExistente],
+    });
+
+    const enviado = repositorio.crearEstudianteConApoderados.mock.calls[0]![0] as {
+      estudiante: { correo?: string };
+    };
+    expect(enviado.estudiante.correo).toBe('familia@correo.com');
   });
 
   it('CA-26: con un apoderado nuevo normaliza su correo y le genera la cuenta con el rol Apoderado', async () => {

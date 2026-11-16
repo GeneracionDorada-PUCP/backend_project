@@ -80,6 +80,7 @@ interface Opciones {
   fallaValidarCursos?: Error;
   estudiantesExisten?: boolean;
   dnisEnUso?: string[];
+  correosEnUso?: string[];
 }
 
 /** Dobles en memoria del puerto y de la autenticación; `orden` registra la secuencia de llamadas. */
@@ -123,6 +124,7 @@ function crear(opciones: Opciones = {}) {
   const vinculos = {
     estudiantesVigentesExisten: vi.fn().mockResolvedValue(opciones.estudiantesExisten ?? true),
     dnisEnUso: vi.fn().mockResolvedValue(opciones.dnisEnUso ?? []),
+    correosEnUso: vi.fn().mockResolvedValue(opciones.correosEnUso ?? []),
     vincularEstudiantes: anotar('vincular', { estudiantesCreados: 1, estudiantesVinculados: 1 }),
   };
   const servicio = new RegistrarPersonaService(
@@ -565,6 +567,33 @@ describe('RegistrarPersonaService.registrar · estudiantes a cargo', () => {
       ),
     ).rejects.toThrow(ConflictException);
     expect(vinculos.dnisEnUso).toHaveBeenCalledWith(['71234568']);
+    expect(repositorio.crearPersona).not.toHaveBeenCalled();
+  });
+
+  it('CA-29: el correo de contacto de un estudiante nuevo debe ser único: en uso responde 409 sin crear nada', async () => {
+    const { servicio, repositorio, vinculos } = crear({ correosEnUso: ['familia@correo.com'] });
+    const conCorreo: VinculoConEstudiante = {
+      ...nuevoEstudiante,
+      nuevo: { ...nuevoEstudiante.nuevo!, correo: ' Familia@Correo.com ' },
+    };
+
+    await expect(
+      servicio.registrar(datos({ roles: [Rol.APODERADO], estudiantesACargo: [conCorreo] }), ACTOR),
+    ).rejects.toThrow(ConflictException);
+    expect(vinculos.correosEnUso).toHaveBeenCalledWith(['familia@correo.com']);
+    expect(repositorio.crearPersona).not.toHaveBeenCalled();
+  });
+
+  it('CA-29: el apoderado y su estudiante nuevo no pueden compartir correo en la misma alta', async () => {
+    const { servicio, repositorio } = crear();
+    const conCorreo: VinculoConEstudiante = {
+      ...nuevoEstudiante,
+      nuevo: { ...nuevoEstudiante.nuevo!, correo: 'ana@colegio.edu.pe' },
+    };
+
+    await expect(
+      servicio.registrar(datos({ roles: [Rol.APODERADO], estudiantesACargo: [conCorreo] }), ACTOR),
+    ).rejects.toThrow('Dos personas nuevas no pueden tener el mismo correo');
     expect(repositorio.crearPersona).not.toHaveBeenCalled();
   });
 

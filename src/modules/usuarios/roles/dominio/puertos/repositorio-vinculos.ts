@@ -27,8 +27,11 @@ export abstract class RepositorioVinculos {
   /** De los DNI indicados, los que ya pertenecen a una persona no eliminada. */
   abstract dnisEnUso(dnis: readonly string[]): Promise<string[]>;
 
-  /** De los correos indicados, los que ya son el correo de acceso de una cuenta, en cualquier estado. */
-  abstract correosDeAccesoEnUso(correos: readonly string[]): Promise<string[]>;
+  /**
+   * De los correos indicados, los que ya son el correo de acceso de una cuenta (en cualquier estado) o el
+   * correo de una persona no eliminada: un correo pertenece a una sola persona.
+   */
+  abstract correosEnUso(correos: readonly string[]): Promise<string[]>;
 
   /**
    * Crea en una sola transacción la persona y el estudiante (código `EST-{dni}`, sin cuenta ni

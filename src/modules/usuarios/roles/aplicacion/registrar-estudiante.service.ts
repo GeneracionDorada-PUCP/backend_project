@@ -13,7 +13,7 @@ import type { EstudianteNuevo, VinculoConApoderado } from '../dominio/tipos/vinc
 
 const MENSAJE_APODERADO_NO_EXISTE =
   'Uno de los apoderados seleccionados no existe o está dado de baja';
-const MENSAJE_CORREO_EN_USO = 'El correo de acceso ya está registrado en el sistema';
+const MENSAJE_CORREO_REPETIDO = 'Dos personas nuevas no pueden tener el mismo correo';
 
 /** Datos del estudiante nuevo y de sus apoderados, existentes o nuevos. */
 export interface DatosEstudianteARegistrar {
@@ -58,16 +58,14 @@ export class RegistrarEstudianteService {
    */
   async registrar(datos: DatosEstudianteARegistrar): Promise<EstudianteRegistrado> {
     const apoderados = datos.apoderados.map((vinculo) => this.normalizar(vinculo));
+    const estudiante = this.normalizarEstudiante(datos.estudiante);
     const problema = problemaEnVinculosConApoderados(apoderados);
     if (problema) {
       throw new BadRequestException(problema);
     }
-    await this.exigirDatosValidos(datos.estudiante, apoderados);
+    await this.exigirDatosValidos(estudiante, apoderados);
 
-    const creado = await this.repositorio.crearEstudianteConApoderados({
-      estudiante: datos.estudiante,
-      apoderados,
-    });
+    const creado = await this.repositorio.crearEstudianteConApoderados({ estudiante, apoderados });
     const cuentasPendientes = await this.generarCuentas(creado.apoderadosNuevos);
 
     return {
@@ -90,7 +88,14 @@ export class RegistrarEstudianteService {
       : vinculo;
   }
 
-  /** Apoderados existentes vigentes, DNI libres y correos de acceso libres; no escribe nada. */
+  /** El correo de contacto del estudiante se guarda sin espacios ni mayúsculas, como el de las demás personas. */
+  private normalizarEstudiante(estudiante: EstudianteNuevo): EstudianteNuevo {
+    return estudiante.correo
+      ? { ...estudiante, correo: normalizarCorreo(estudiante.correo) }
+      : estudiante;
+  }
+
+  /** Apoderados existentes vigentes, DNI libres y correos libres (de acceso o de contacto); no escribe nada. */
   private async exigirDatosValidos(
     estudiante: EstudianteNuevo,
     apoderados: readonly VinculoConApoderado[],
@@ -107,9 +112,16 @@ export class RegistrarEstudianteService {
     if (dniEnUso.length > 0) {
       throw new ConflictException(`Ya existe una persona registrada con el DNI ${dniEnUso[0]}`);
     }
-    const correos = nuevos.map((n) => n.correoAcceso);
-    if (correos.length > 0 && (await this.repositorio.correosDeAccesoEnUso(correos)).length > 0) {
-      throw new ConflictException(MENSAJE_CORREO_EN_USO);
+    const correos = [
+      ...nuevos.map((n) => n.correoAcceso),
+      ...(estudiante.correo ? [estudiante.correo] : []),
+    ];
+    if (new Set(correos).size !== correos.length) {
+      throw new BadRequestException(MENSAJE_CORREO_REPETIDO);
+    }
+    const correosEnUso = correos.length > 0 ? await this.repositorio.correosEnUso(correos) : [];
+    if (correosEnUso.length > 0) {
+      throw new ConflictException(`El correo ${correosEnUso[0]} ya está registrado en el sistema`);
     }
   }
 

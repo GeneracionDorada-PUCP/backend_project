@@ -135,7 +135,7 @@ export abstract class RepositorioRoles {
    */
   abstract existePersonaConDni(dni: string, excluirPersonaId?: string): Promise<boolean>;
 
-  /** Indica si el correo de acceso ya pertenece a una cuenta, en cualquier estado. */
+  /** Indica si el correo ya es de una cuenta (en cualquier estado) o de una persona no eliminada. */
   abstract correoDeAccesoEnUso(correo: string): Promise<boolean>;
 
   /** Crea la persona (sin cuenta de acceso) y devuelve su identificador. */
