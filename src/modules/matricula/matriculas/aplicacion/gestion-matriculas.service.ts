@@ -95,6 +95,7 @@ export class GestionMatriculasService {
       observadas,
       matriculasActuales,
       origenes,
+      retirados,
     ] = await Promise.all([
       this.prisma.matricula.count({
         where: {
@@ -137,6 +138,9 @@ export class GestionMatriculasService {
         select: { estudiante_id: true },
       }),
       this.reglas.buscarOrigenesContinuidad(anio),
+      this.prisma.matricula.count({
+        where: { anio_escolar_id: anio.id, estado: estado_matricula.RETIRADO },
+      }),
     ]);
 
     const idsConMatricula = new Set(matriculasActuales.map((m) => m.estudiante_id));
@@ -156,6 +160,7 @@ export class GestionMatriculasService {
       pendienteActualizacion,
       pendientePago,
       matriculados,
+      retirados,
     };
   }
 
@@ -293,6 +298,18 @@ export class GestionMatriculasService {
         : [];
 
     const advertencias: string[] = [];
+    if (origen && estado === EstadoProcesoMatricula.PENDIENTE_VALIDACION) {
+      const resultado = await this.prisma.resultado_promocion.findUnique({
+        where: { matricula_id: origen.id },
+        select: { id: true },
+      });
+      if (!resultado) {
+        advertencias.push(
+          'Académico aún no registra el resultado de promoción; al aprobar, el estudiante ' +
+            'quedará como PROMOVIDO por decisión administrativa',
+        );
+      }
+    }
     const gradoDestinoId = matricula.seccion_grado_anio?.grado_id ?? solicitud?.gradoDestinoId;
     const secciones = gradoDestinoId
       ? await this.reglas.listarSeccionesConVacantes(anio.id, gradoDestinoId)
@@ -431,7 +448,10 @@ export class GestionMatriculasService {
     const origen = solicitud.matriculaOrigenId
       ? await this.prisma.matricula.findUnique({
           where: { id: solicitud.matriculaOrigenId },
-          include: { resultado_promocion: { select: { id: true } } },
+          include: {
+            resultado_promocion: { select: { id: true } },
+            anio_escolar: { select: { politica_promocion_id: true } },
+          },
         })
       : null;
     if (origen) {
@@ -485,10 +505,20 @@ export class GestionMatriculasService {
       await this.proceso.aplicarFicha(tx, matricula.estudiante_id, solicitud.propuesta);
 
       // AD-H01: el estudiante queda "Promovido" en la matrícula del año anterior.
-      // Si el módulo Académico ya registró el resultado, se respeta.
+      // Si el módulo Académico ya registró el resultado (AC-H27), se respeta; si no, la decisión
+      // es administrativa y queda marcada en el detalle para distinguirla del cálculo académico.
       if (origen && !origen.resultado_promocion) {
         await tx.resultado_promocion.create({
-          data: { matricula_id: origen.id, resultado: tipo_resultado_promocion.PROMOVIDO },
+          data: {
+            matricula_id: origen.id,
+            resultado: tipo_resultado_promocion.PROMOVIDO,
+            politica_promocion_id: origen.anio_escolar.politica_promocion_id,
+            detalle: {
+              origen: 'ADMINISTRACION',
+              motivo: 'Promoción registrada al aprobar la matrícula por continuidad (AD-H01)',
+              cuentaUsuarioId: usuario.id,
+            },
+          },
         });
       }
 

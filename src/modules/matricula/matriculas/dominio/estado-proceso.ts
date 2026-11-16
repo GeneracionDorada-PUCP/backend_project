@@ -12,6 +12,7 @@ import { estado_matricula } from '@prisma/client';
  * - PENDIENTE_PAGO: el administrador aprobó y se emitió la orden de pago (hay obligaciones).
  * - MATRICULADO: se pagó el derecho de matrícula (CONFIRMADA).
  * - ANULADA: la matrícula fue anulada.
+ * - RETIRADO: el estudiante se retiró del colegio; no continúa al año siguiente (AD-H01).
  */
 export enum EstadoProcesoMatricula {
   SIN_INICIAR = 'SIN_INICIAR',
@@ -20,6 +21,7 @@ export enum EstadoProcesoMatricula {
   PENDIENTE_PAGO = 'PENDIENTE_PAGO',
   MATRICULADO = 'MATRICULADO',
   ANULADA = 'ANULADA',
+  RETIRADO = 'RETIRADO',
 }
 
 /**
@@ -61,6 +63,10 @@ export function determinarEstadoProceso(
 
   if (params.estado === estado_matricula.ANULADA) {
     return EstadoProcesoMatricula.ANULADA;
+  }
+
+  if (params.estado === estado_matricula.RETIRADO) {
+    return EstadoProcesoMatricula.RETIRADO;
   }
 
   if (params.estado === estado_matricula.CONFIRMADA) {

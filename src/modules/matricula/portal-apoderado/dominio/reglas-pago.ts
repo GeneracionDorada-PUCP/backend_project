@@ -59,6 +59,17 @@ export function evaluarCobro(
   if (estadoMatricula === estado_matricula.ANULADA) {
     return { estado, pagable: false, motivo: 'La matrícula fue anulada' };
   }
+  if (estadoMatricula === estado_matricula.RETIRADO) {
+    // Las deudas anteriores al retiro se pueden liquidar; las actividades ya no aplican
+    if (cobro.tipoPago === tipo_pago.COBRO_ADICIONAL) {
+      return {
+        estado: 'NO_PARTICIPANTE',
+        pagable: false,
+        motivo: 'El estudiante fue retirado; esta actividad ya no aplica',
+      };
+    }
+    return { estado, pagable: true, motivo: null };
+  }
   if (cobro.tipoPago === tipo_pago.MATRICULA) {
     return { estado, pagable: true, motivo: null };
   }

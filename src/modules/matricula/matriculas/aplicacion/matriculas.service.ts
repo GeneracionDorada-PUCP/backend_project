@@ -161,6 +161,11 @@ export class MatriculasService {
     if (matricula.estado === estado_matricula.ANULADA) {
       throw new UnprocessableEntityException('No se puede modificar una matrícula anulada');
     }
+    if (matricula.estado === estado_matricula.RETIRADO) {
+      throw new UnprocessableEntityException(
+        'No se puede modificar el descuento de un estudiante retirado',
+      );
+    }
 
     const recalculables = matricula.obligacion_pago.filter(
       (o) =>

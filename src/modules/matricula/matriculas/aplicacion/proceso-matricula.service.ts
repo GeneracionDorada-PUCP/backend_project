@@ -190,6 +190,10 @@ export class ProcesoMatriculaService {
           seccionActual: origen.seccionOrigenNombre,
           porcentajeDescuento: origen.porcentajeDescuento,
           ordenPago: null,
+          resultadoPromocion: origen.resultadoPromocion,
+          bloqueoAcademico: origen.bloqueoAcademico,
+          fechaRetiro: null,
+          motivoRetiro: null,
         });
       }
     }
@@ -366,6 +370,10 @@ export class ProcesoMatriculaService {
               cuota.pago_transaccion.find((p) => p.comprobante_pago)?.comprobante_pago?.id ?? null,
           }
         : null,
+      resultadoPromocion: origen?.resultadoPromocion ?? null,
+      bloqueoAcademico: origen?.bloqueoAcademico ?? null,
+      fechaRetiro: m.fecha_retiro,
+      motivoRetiro: m.motivo_retiro,
     };
   }
 }

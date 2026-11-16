@@ -33,13 +33,19 @@ import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 import { MatriculasService } from '../aplicacion/matriculas.service.js';
+import { ContinuidadMatriculasService } from '../aplicacion/continuidad-matriculas.service.js';
 import { GestionMatriculasService } from '../aplicacion/gestion-matriculas.service.js';
+import { RetirosMatriculaService } from '../aplicacion/retiros-matricula.service.js';
 import { DocumentoMatriculaEntity } from '../dominio/documento-matricula.entity.js';
 import { MatriculaEntity } from '../dominio/matricula.entity.js';
 import type { ArchivoSubido } from '../dominio/matricula.types.js';
 import { ResultadoMatriculaEntity } from '../dominio/resultado-matricula.entity.js';
 import { FilaProcesoMatriculaEntity } from '../dominio/fila-proceso-matricula.entity.js';
 import { ListadoProcesoEntity, ResumenProcesoEntity } from '../dominio/resumen-proceso.entity.js';
+import {
+  ContinuidadIniciadaEntity,
+  ResultadoRetiroEntity,
+} from '../dominio/retiro-matricula.entity.js';
 import { RevisionSolicitudEntity } from '../dominio/revision-solicitud.entity.js';
 import { SeccionVacantesEntity } from '../dominio/seccion-vacantes.entity.js';
 import { TarifasAnioEscolarEntity } from '../dominio/tarifas-anio-escolar.entity.js';
@@ -55,6 +61,8 @@ import { FilterProcesoMatriculaDto } from './dto/filter-proceso-matricula.dto.js
 import { ObservarSolicitudDto } from './dto/observar-solicitud.dto.js';
 import { RegistrarEstudianteAdminDto } from './dto/registrar-estudiante-admin.dto.js';
 import { FilterSeccionVacantesDto } from './dto/filter-seccion-vacantes.dto.js';
+import { IniciarContinuidadDto } from './dto/iniciar-continuidad.dto.js';
+import { RegistrarRetiroDto } from './dto/registrar-retiro.dto.js';
 import { UpdateDescuentoMatriculaDto } from './dto/update-descuento-matricula.dto.js';
 
 /**
@@ -74,6 +82,8 @@ export class MatriculasController {
   constructor(
     private readonly matriculasService: MatriculasService,
     private readonly gestionService: GestionMatriculasService,
+    private readonly continuidadService: ContinuidadMatriculasService,
+    private readonly retirosService: RetirosMatriculaService,
   ) {}
 
   @Get('anios-escolares')
@@ -127,6 +137,27 @@ export class MatriculasController {
   })
   registrarEstudianteAdmin(@Body() dto: RegistrarEstudianteAdminDto) {
     return this.gestionService.registrarEstudianteAdmin(dto);
+  }
+
+  @Post('gestion/continuidad')
+  @HttpCode(HttpStatus.CREATED)
+  @Auditar('INICIAR_CONTINUIDAD_ADMIN', 'matricula', {
+    entidadId: (_solicitud, respuesta) => (respuesta as { matriculaId?: string }).matriculaId,
+  })
+  @ApiOperation({
+    summary: 'Iniciar la matrícula por continuidad de un estudiante (AD-H01)',
+    description:
+      'Crea la matrícula del año con la ficha vigente del estudiante y la deja pendiente de ' +
+      'validación. Respeta el resultado de promoción de Académico (AC-H27).',
+  })
+  @ApiResponse({ status: 201, type: ContinuidadIniciadaEntity })
+  @ApiResponse({ status: 409, description: 'El estudiante ya tiene matrícula en el año' })
+  @ApiResponse({ status: 422, description: 'Impedimentos administrativos o académicos' })
+  iniciarContinuidad(
+    @Body() dto: IniciarContinuidadDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ): Promise<ContinuidadIniciadaEntity> {
+    return this.continuidadService.iniciar(dto.estudianteId, dto.anioEscolarId, usuario);
   }
 
   @Get('gestion/apoderados/buscar')
@@ -199,6 +230,33 @@ export class MatriculasController {
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<RevisionSolicitudEntity> {
     return this.gestionService.observar(id, dto.observacion, usuario);
+  }
+
+  @Post(':id/retiro')
+  @HttpCode(HttpStatus.OK)
+  @Auditar('REGISTRAR_RETIRO_ESTUDIANTE', 'matricula')
+  @ApiOperation({
+    summary: 'Registrar el retiro del estudiante',
+    description:
+      'Marca la matrícula como RETIRADO para que no continúe al año siguiente, congela las ' +
+      'pensiones y actividades posteriores y anula la matrícula siguiente aún no pagada.',
+  })
+  @ApiResponse({ status: 200, type: ResultadoRetiroEntity })
+  @ApiResponse({ status: 409, description: 'El estudiante ya figura como retirado' })
+  registrarRetiro(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RegistrarRetiroDto,
+  ): Promise<ResultadoRetiroEntity> {
+    return this.retirosService.registrar(id, dto);
+  }
+
+  @Post(':id/retiro/revertir')
+  @HttpCode(HttpStatus.OK)
+  @Auditar('REVERTIR_RETIRO_ESTUDIANTE', 'matricula')
+  @ApiOperation({ summary: 'Revertir un retiro registrado por error' })
+  @ApiResponse({ status: 200, type: ResultadoRetiroEntity })
+  revertirRetiro(@Param('id', ParseUUIDPipe) id: string): Promise<ResultadoRetiroEntity> {
+    return this.retirosService.revertir(id);
   }
 
   @Get()

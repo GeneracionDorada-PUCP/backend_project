@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { estado_obligacion } from '@prisma/client';
+import { estado_obligacion, tipo_resultado_promocion } from '@prisma/client';
 import { EstadoProcesoMatricula, TipoSolicitudMatricula } from './estado-proceso.js';
 
 /**
@@ -94,4 +94,23 @@ export class FilaProcesoMatriculaEntity {
 
   @ApiPropertyOptional({ type: OrdenPagoEntity, nullable: true })
   ordenPago: OrdenPagoEntity | null;
+
+  @ApiPropertyOptional({
+    enum: tipo_resultado_promocion,
+    nullable: true,
+    description: 'Resultado de promoción del año de origen registrado por Académico (AC-H27)',
+  })
+  resultadoPromocion: tipo_resultado_promocion | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Motivo académico por el que aún no puede continuar al año siguiente',
+  })
+  bloqueoAcademico: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Fecha de retiro del estudiante' })
+  fechaRetiro: Date | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Motivo del retiro del estudiante' })
+  motivoRetiro: string | null;
 }

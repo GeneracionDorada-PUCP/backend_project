@@ -95,6 +95,7 @@ model cobro_extracurricular {
   fecha_inicio_pago DateTime          @db.Date
   monto             Decimal           @db.Decimal(10, 2)
   fecha_limite_pago DateTime          @db.Date
+  fecha_creacion    DateTime          @default(now()) @db.Timestamptz(6)
   cobro_seccion     cobro_seccion[]
   obligacion_pago   obligacion_pago[]
 }
@@ -406,6 +407,8 @@ model matricula {
   fecha_registro           DateTime                   @default(now()) @db.Timestamptz(6)
   fecha_conformidad        DateTime?                  @db.Timestamptz(6)
   fecha_modificacion       DateTime                   @default(now()) @db.Timestamptz(6)
+  fecha_retiro             DateTime?                  @db.Date
+  motivo_retiro            String?                    @db.VarChar(250)
   evidencia                evidencia[]
   exoneracion              exoneracion[]
   anio_escolar             anio_escolar               @relation(fields: [anio_escolar_id], references: [id], onUpdate: NoAction, map: "fk_matricula_anio_escolar")
@@ -536,6 +539,7 @@ model obligacion_pago {
   @@index([anio_escolar_id], map: "ix_obligacion_pago_anio_escolar_id")
   @@index([cobro_extracurricular_id], map: "ix_obligacion_pago_cobro_extracurricular_id")
   @@index([matricula_id], map: "ix_obligacion_pago_matricula_id")
+  @@index([anio_escolar_id, tipo_pago, estado_obligacion], map: "ix_obligacion_pago_anio_tipo_estado")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -867,6 +871,7 @@ enum estado_matricula {
   PENDIENTE
   CONFIRMADA
   ANULADA
+  RETIRADO
 }
 
 enum estado_obligacion {
