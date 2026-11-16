@@ -70,7 +70,7 @@ Y luego:
 npm rebuild bcrypt
 ```
 
-#### c) Configurar variables de entorno:
+#### c)  Configurar variables de entorno:
 - Copiar `.env.example` a `.env`:
   ```bash
   cp .env.example .env
