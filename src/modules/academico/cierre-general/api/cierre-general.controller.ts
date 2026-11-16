@@ -1,4 +1,13 @@
-import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
@@ -30,8 +39,10 @@ export class CierreGeneralController {
   @ApiParam({ name: 'periodoAcademicoId', description: 'ID del periodo académico' })
   verificar(
     @Param('periodoAcademicoId', ParseUUIDPipe) periodoAcademicoId: string,
+    @Query('seccionGradoAnioId', new ParseUUIDPipe({ optional: true }))
+    seccionGradoAnioId?: string,
   ): Promise<VerificacionCierreGeneral> {
-    return this.service.verificar(periodoAcademicoId);
+    return this.service.verificar(periodoAcademicoId, seccionGradoAnioId);
   }
 
   @Post(':periodoAcademicoId/cerrar')

@@ -41,7 +41,21 @@ export class LibretaNotasController {
     @Query() query: EstudiantesLibretaQueryDto,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<EstudianteLibreta[]> {
-    return this.service.listarEstudiantes(usuario, query.anioEscolarId, query.asignacionCursoId);
+    return this.service.listarEstudiantes(
+      usuario,
+      query.anioEscolarId,
+      query.asignacionCursoId,
+      query.seccionGradoAnioId,
+    );
+  }
+
+  @Get('secciones')
+  @ApiOperation({ summary: 'Listar las secciones accesibles de un año escolar' })
+  listarSecciones(
+    @Query('anioEscolarId', ParseUUIDPipe) anioEscolarId: string,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ) {
+    return this.service.listarSecciones(usuario, anioEscolarId);
   }
 
   @Get('matriculas/:matriculaId')

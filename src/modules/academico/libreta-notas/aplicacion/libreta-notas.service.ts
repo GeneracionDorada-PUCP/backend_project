@@ -3,6 +3,7 @@ import { Prisma, estado_exoneracion, estado_matricula, estado_periodo } from '@p
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { RepositorioSeccionTutor } from '../../../asistencia/compartido/dominio/puertos/repositorio-seccion-tutor.js';
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
 import {
   ConsolidacionNotasService,
@@ -39,6 +40,12 @@ interface AccesoLibreta {
   representados: Set<string>;
 }
 
+export interface SeccionLibreta {
+  id: string;
+  nombre: string;
+  grado: string;
+}
+
 const SIN_ACCESO: Prisma.matriculaWhereInput = { id: { in: [] } };
 
 function nombreCompleto(persona: {
@@ -66,6 +73,7 @@ export class LibretaNotasService {
     private readonly consolidacion: ConsolidacionNotasService,
     private readonly competenciasExigibles: CompetenciasExigiblesService,
     private readonly exoneraciones: ExoneracionesService,
+    private readonly seccionTutor: RepositorioSeccionTutor,
   ) {}
 
   /** Años escolares en los que el usuario puede consultar alguna libreta. */
@@ -89,6 +97,7 @@ export class LibretaNotasService {
     usuario: UsuarioAutenticado,
     anioEscolarId: string,
     asignacionCursoId?: string,
+    seccionGradoAnioId?: string,
   ): Promise<EstudianteLibreta[]> {
     const { filtro } = await this.accesoDe(usuario);
     let seccionId: string | undefined;
@@ -102,11 +111,12 @@ export class LibretaNotasService {
       }
       seccionId = asignacion.horario.seccion_grado_anio_id;
     }
+    const seccionFiltrada = seccionGradoAnioId ?? seccionId;
     const matriculas = await this.prisma.matricula.findMany({
       where: {
         anio_escolar_id: anioEscolarId,
         estado: estado_matricula.CONFIRMADA,
-        ...(seccionId ? { seccion_grado_anio_id: seccionId } : {}),
+        ...(seccionFiltrada ? { seccion_grado_anio_id: seccionFiltrada } : {}),
         ...filtro,
       },
       select: {
@@ -145,6 +155,32 @@ export class LibretaNotasService {
         anio: matricula.anio_escolar.anio,
       }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre));
+  }
+
+  /** Secciones con matrículas confirmadas que el usuario puede consultar en el año. */
+  async listarSecciones(
+    usuario: UsuarioAutenticado,
+    anioEscolarId: string,
+  ): Promise<SeccionLibreta[]> {
+    const { filtro } = await this.accesoDe(usuario);
+    const secciones = await this.prisma.seccion_grado_anio.findMany({
+      where: {
+        anio_escolar_id: anioEscolarId,
+        matricula: {
+          some: {
+            estado: estado_matricula.CONFIRMADA,
+            ...filtro,
+          },
+        },
+      },
+      select: { id: true, nombre: true, grado: { select: { nombre: true } } },
+      orderBy: [{ grado: { nombre: 'asc' } }, { nombre: 'asc' }],
+    });
+    return secciones.map((seccion) => ({
+      id: seccion.id,
+      nombre: seccion.nombre,
+      grado: seccion.grado.nombre,
+    }));
   }
 
   /** Libreta completa de una matrícula a la que el usuario tiene acceso. */
@@ -571,7 +607,13 @@ export class LibretaNotasService {
     }
 
     const asignacionesPropias = new Set<string>();
-    if (usuario.roles.includes(Rol.DOCENTE) || usuario.roles.includes(Rol.TUTOR)) {
+    if (usuario.roles.includes(Rol.TUTOR)) {
+      const seccion = await this.seccionTutor.buscarSeccionDelTutor(usuario.id);
+      if (seccion) {
+        seccionesTutoradas.add(seccion.id);
+      }
+    }
+    if (usuario.roles.includes(Rol.DOCENTE) && !usuario.roles.includes(Rol.TUTOR)) {
       const docente = await this.prisma.docente.findFirst({
         where: { persona_id: cuenta.persona_id, activo: true },
         select: {
@@ -586,10 +628,7 @@ export class LibretaNotasService {
           },
         },
       });
-      if (docente && usuario.roles.includes(Rol.TUTOR)) {
-        docente.seccion_grado_anio.forEach(({ id }) => seccionesTutoradas.add(id));
-      }
-      if (docente && usuario.roles.includes(Rol.DOCENTE)) {
+      if (docente) {
         const secciones = new Set<string>();
         for (const componente of docente.docente_componente) {
           for (const asignacion of componente.asignacion_curso) {
@@ -601,9 +640,9 @@ export class LibretaNotasService {
           condiciones.push({ seccion_grado_anio_id: { in: [...secciones] } });
         }
       }
-      if (seccionesTutoradas.size) {
-        condiciones.push({ seccion_grado_anio_id: { in: [...seccionesTutoradas] } });
-      }
+    }
+    if (seccionesTutoradas.size) {
+      condiciones.push({ seccion_grado_anio_id: { in: [...seccionesTutoradas] } });
     }
     return {
       filtro: condiciones.length ? { OR: condiciones } : SIN_ACCESO,

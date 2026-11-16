@@ -74,12 +74,19 @@ export class CierreGeneralService {
   ) {}
 
   /** Vista previa de solo lectura: qué asignaciones impiden cerrar el bimestre. */
-  async verificar(periodoAcademicoId: string): Promise<VerificacionCierreGeneral> {
-    const configuraciones = await this.configuracionesDe(periodoAcademicoId);
+  async verificar(
+    periodoAcademicoId: string,
+    seccionGradoAnioId?: string,
+  ): Promise<VerificacionCierreGeneral> {
+    const periodo = await this.periodo(this.prisma, periodoAcademicoId);
+    const asignaciones = await this.asignacionesDe(this.prisma, periodo.anio_escolar_id);
+    const configuraciones = await this.configuracionesDe(periodoAcademicoId, asignaciones);
     const { periodosAnio: _periodosAnio, ...respuesta } = await this.evaluar(
       this.prisma,
       periodoAcademicoId,
       configuraciones,
+      asignaciones,
+      seccionGradoAnioId,
     );
     return respuesta;
   }
@@ -162,13 +169,16 @@ export class CierreGeneralService {
     cliente: Cliente,
     periodoAcademicoId: string,
     configuraciones: Map<string, ConfiguracionAsignacion>,
+    asignacionesPrecargadas?: Awaited<ReturnType<CierreGeneralService['asignacionesDe']>>,
+    seccionGradoAnioId?: string,
   ): Promise<VerificacionCierreInterna> {
     const periodo = await this.periodo(cliente, periodoAcademicoId);
     const periodosConfigurados = periodo.anio_escolar.periodo_academico ?? [];
     const periodosAnio = periodosConfigurados.length
       ? periodosConfigurados
       : [{ id: periodoAcademicoId, orden: periodo.orden, estado: periodo.estado }];
-    const asignaciones = await this.asignacionesDe(cliente, periodo.anio_escolar_id);
+    const asignaciones =
+      asignacionesPrecargadas ?? (await this.asignacionesDe(cliente, periodo.anio_escolar_id));
     const estados = await cliente.estado_asignacion_periodo.findMany({
       where: { periodo_academico_id: periodoAcademicoId },
       select: { asignacion_curso_id: true, estado: true },
@@ -176,7 +186,7 @@ export class CierreGeneralService {
     const estadoPorAsignacion = new Map(
       estados.map((fila) => [fila.asignacion_curso_id, fila.estado]),
     );
-    const evaluacion = evaluarCierreGeneral(
+    const evaluacionGlobal = evaluarCierreGeneral(
       asignaciones.map((asignacion) => {
         const seccion = asignacion.horario.seccion_grado_anio;
         const persona = asignacion.docente_componente.docente.persona;
@@ -195,6 +205,14 @@ export class CierreGeneralService {
         };
       }),
     );
+    const asignacionesVisibles = seccionGradoAnioId
+      ? evaluacionGlobal.asignaciones.filter(
+          (fila) => configuraciones.get(fila.asignacionCursoId)?.seccionGradoAnioId === seccionGradoAnioId,
+        )
+      : evaluacionGlobal.asignaciones;
+    const evaluacion = seccionGradoAnioId
+      ? evaluarCierreGeneral(asignacionesVisibles)
+      : evaluacionGlobal;
     const asignacionesDetalladas = await Promise.all(
       evaluacion.asignaciones.map(async (fila): Promise<FilaCierreGeneralDetallada> => {
         if (!fila.bloquea || fila.configuracion !== 'CONFIGURADA') {
@@ -267,7 +285,9 @@ export class CierreGeneralService {
         : [];
     return {
       ...evaluacion,
-      puedeCerrar: evaluacion.puedeCerrar && bloqueosAnuales.length === 0,
+      // El filtro solo limita la información mostrada; el permiso de cierre siempre se evalúa
+      // contra todos los cursos del bimestre.
+      puedeCerrar: evaluacionGlobal.puedeCerrar && bloqueosAnuales.length === 0,
       asignaciones: asignacionesDetalladas,
       bloqueosAnuales,
       periodosAnio,
@@ -282,9 +302,14 @@ export class CierreGeneralService {
 
   private async configuracionesDe(
     periodoAcademicoId: string,
+    asignacionesPrecargadas?: Awaited<ReturnType<CierreGeneralService['asignacionesDe']>>,
   ): Promise<Map<string, ConfiguracionAsignacion>> {
-    const periodo = await this.periodo(this.prisma, periodoAcademicoId);
-    const asignaciones = await this.asignacionesDe(this.prisma, periodo.anio_escolar_id);
+    const asignaciones =
+      asignacionesPrecargadas ??
+      (await this.asignacionesDe(
+        this.prisma,
+        (await this.periodo(this.prisma, periodoAcademicoId)).anio_escolar_id,
+      ));
     const consultas = await Promise.all(
       asignaciones.map(async ({ id, horario }) => {
         const consulta = await this.competenciasExigibles.consultar(id);

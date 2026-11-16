@@ -170,7 +170,7 @@ export class DocentesController {
    * @returns Listado de cursos asignados al docente en sesión
    */
   @Get('me/asignaciones')
-  @Roles(Rol.DOCENTE)
+  @Roles(Rol.DOCENTE, Rol.TUTOR)
   @ApiOperation({
     summary: 'Consultar asignación de cursos del docente autenticado',
     description:
@@ -195,7 +195,7 @@ export class DocentesController {
    * @returns Detalle de la asignación de curso del docente
    */
   @Get('me/asignaciones/:asignacionId')
-  @Roles(Rol.DOCENTE)
+  @Roles(Rol.DOCENTE, Rol.TUTOR)
   @ApiOperation({
     summary: 'Consultar detalle de una asignación del docente autenticado',
     description:
