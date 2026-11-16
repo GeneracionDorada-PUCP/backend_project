@@ -303,8 +303,10 @@ export class EntregablesService {
    * Valida la restricción CHECK de peso_componente (0 a 100)
    */
   private validatePeso(peso: number): void {
-    if (!Number.isFinite(peso) || peso < 0 || peso > 100) {
-      throw new BadRequestException('El peso del componente debe estar comprendido entre 0 y 100');
+    if (!Number.isInteger(peso) || peso < 0 || peso > 100) {
+      throw new BadRequestException(
+        'El peso del componente debe ser un número entero comprendido entre 0 y 100',
+      );
     }
   }
 

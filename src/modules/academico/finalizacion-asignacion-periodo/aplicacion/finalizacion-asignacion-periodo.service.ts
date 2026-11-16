@@ -337,73 +337,58 @@ export class FinalizacionAsignacionPeriodoService {
       };
     }
 
+    const periodoActual = await cliente.periodo_academico.findUnique({
+      where: { id: periodoAcademicoId },
+      select: { anio_escolar_id: true, orden: true },
+    });
+    const ultimo = periodoActual
+      ? await cliente.periodo_academico.findFirst({
+          where: { anio_escolar_id: periodoActual.anio_escolar_id },
+          orderBy: { orden: 'desc' },
+          select: { id: true },
+        })
+      : null;
+
+    // Los bimestres intermedios se pueden finalizar aunque todavía no exista trabajo por
+    // competencia. La única validación curricular adicional se aplica al último bimestre.
+    if (ultimo?.id !== periodoAcademicoId) {
+      const validacion = evaluarFinalizacion(
+        { ...configuracion, competencias: [] },
+        null,
+        [],
+      );
+      return {
+        validacion,
+        competencias: configuracion.competencias.map((competencia) => ({
+          ...competencia,
+          noTrabajada: false,
+        })),
+      };
+    }
+
     const asignacion = await cliente.asignacion_curso.findUnique({
       where: { id: asignacionCursoId },
       select: { horario: { select: { seccion_grado_anio_id: true } } },
     });
     const seccionId = asignacion?.horario.seccion_grado_anio_id;
-    const matriculasSeccion = seccionId
-      ? await cliente.matricula.findMany({
-          where: { seccion_grado_anio_id: seccionId, estado: 'CONFIRMADA' },
-          select: { id: true },
-        })
-      : [];
-    const matriculaIds = matriculasSeccion.map((matricula) => matricula.id);
-    const marcadasNoTrabajadas = matriculaIds.length
-      ? await cliente.nota_competencia_periodo.findMany({
-          where: {
-            matricula_id: { in: matriculaIds },
-            competencia_id: { in: configuracion.competencias.map((competencia) => competencia.id) },
-            periodo_academico_id: periodoAcademicoId,
-            estado: estado_resultado_competencia.NO_TRABAJADA,
-          },
-          select: { matricula_id: true, competencia_id: true },
-        })
-      : [];
-    const noTrabajadaPorCompetencia = new Map<string, Set<string>>();
-    for (const registro of marcadasNoTrabajadas) {
-      const ids = noTrabajadaPorCompetencia.get(registro.competencia_id) ?? new Set<string>();
-      ids.add(registro.matricula_id);
-      noTrabajadaPorCompetencia.set(registro.competencia_id, ids);
-    }
-    const competenciasNoTrabajadas = new Set(
-      [...noTrabajadaPorCompetencia]
-        .filter(([, ids]) => ids.size === matriculaIds.length && matriculaIds.length > 0)
-        .map(([competenciaId]) => competenciaId),
+    const validacionBase = evaluarFinalizacion(
+      { ...configuracion, competencias: [] },
+      null,
+      [],
     );
-    const competenciasAValidar = configuracion.competencias.filter(
-      (competencia) => !competenciasNoTrabajadas.has(competencia.id),
-    );
-    const configuracionValidada = { ...configuracion, competencias: competenciasAValidar };
-    const cobertura = await this.validadorCobertura.validarCobertura(
-      cliente,
-      asignacionCursoId,
-      periodoAcademicoId,
-      competenciasAValidar,
-    );
-    const oficiales = await this.proveedorResultados.consultarResultados(cliente, {
-      asignacionCursoId,
-      periodoAcademicoId,
-    });
-    let validacion = evaluarFinalizacion(
-      configuracionValidada,
-      cobertura,
-      oficiales.resultados.filter(
-        (resultado) => !competenciasNoTrabajadas.has(resultado.competenciaId),
-      ),
-    );
-    validacion = await this.validarCoberturaAnual(
+    const validacion = await this.validarCoberturaAnual(
       cliente,
       periodoAcademicoId,
       seccionId,
       configuracion.competencias,
-      validacion,
+      validacionBase,
+      periodoActual?.orden ?? 0,
     );
     return {
       validacion,
       competencias: configuracion.competencias.map((competencia) => ({
         ...competencia,
-        noTrabajada: competenciasNoTrabajadas.has(competencia.id),
+        noTrabajada: false,
       })),
     };
   }
@@ -414,18 +399,13 @@ export class FinalizacionAsignacionPeriodoService {
     seccionId: string | undefined,
     competencias: Array<{ id: string; nombre: string }>,
     validacion: ResultadoValidacionFinalizacion,
+    ordenPeriodoActual: number,
   ): Promise<ResultadoValidacionFinalizacion> {
     const periodo = await cliente.periodo_academico.findUnique({
       where: { id: periodoAcademicoId },
       select: { anio_escolar_id: true },
     });
     if (!periodo || !seccionId || !competencias.length) return validacion;
-    const ultimo = await cliente.periodo_academico.findFirst({
-      where: { anio_escolar_id: periodo.anio_escolar_id },
-      orderBy: { orden: 'desc' },
-      select: { id: true },
-    });
-    if (ultimo?.id !== periodoAcademicoId) return validacion;
     const matriculas = await cliente.matricula.findMany({
       where: { seccion_grado_anio_id: seccionId, estado: 'CONFIRMADA' },
       select: { id: true },
@@ -435,7 +415,10 @@ export class FinalizacionAsignacionPeriodoService {
       where: {
         matricula_id: { in: matriculas.map((matricula) => matricula.id) },
         competencia_id: { in: competencias.map((competencia) => competencia.id) },
-        periodo_academico: { anio_escolar_id: periodo.anio_escolar_id },
+        periodo_academico: {
+          anio_escolar_id: periodo.anio_escolar_id,
+          orden: { lt: ordenPeriodoActual },
+        },
       },
       select: {
         matricula_id: true,
@@ -460,7 +443,7 @@ export class FinalizacionAsignacionPeriodoService {
               .map((fila) => [fila.periodo_academico_id, fila.periodo_academico.orden]),
           ).values(),
         ].sort((a, b) => a - b);
-        if (periodosTrabajados.length < 2) {
+        if (periodosTrabajados.length < 1) {
           motivos.push({
             codigo: CodigoBloqueoFinalizacion.COBERTURA_ANUAL_INSUFICIENTE,
             competencia: competencia.nombre,
@@ -468,7 +451,7 @@ export class FinalizacionAsignacionPeriodoService {
             periodos: periodosTrabajados,
             mensaje:
               `La matrícula ${matricula.id} solo trabajó "${competencia.nombre}" en ` +
-              `${periodosTrabajados.length} periodo(s); se requieren al menos dos.`,
+              `${periodosTrabajados.length} periodo(s) anterior(es); se requiere al menos uno.`,
           });
         }
       }
