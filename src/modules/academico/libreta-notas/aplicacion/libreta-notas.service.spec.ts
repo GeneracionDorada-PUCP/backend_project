@@ -174,6 +174,23 @@ describe('LibretaNotasService', () => {
     expect(libreta.competencias[0].completo).toBe(false);
   });
 
+  it('mantiene NO_TRABAJADA distinta de una celda vacía en la libreta', async () => {
+    const { service, consolidacion } = crear();
+    vi.spyOn(consolidacion, 'listarOficialesDeMatricula').mockResolvedValue([
+      {
+        competenciaId: 'c1',
+        periodoAcademicoId: 'p1',
+        estado: 'NO_TRABAJADA',
+        promedioMostrado: null,
+        nivelLogro: null,
+      },
+    ]);
+
+    const libreta = await service.consultar(usuario('Director'), 'matricula');
+
+    expect(libreta.competencias[0].bimestres[0]?.estado).toBe('NO_TRABAJADA');
+  });
+
   it('no genera una nota anual oficial', async () => {
     const { service } = crear();
 

@@ -475,14 +475,14 @@ model nivel_logro {
 }
 
 model nota_competencia_anual {
-  id                  String      @id(map: "pk_nota_competencia_anual") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  matricula_id        String      @db.Uuid
-  nivel_logro_id      String      @db.Uuid
-  competencia_id      String      @db.Uuid
-  valor_ordinal_final Decimal     @db.Decimal(4, 2)
-  competencia         competencia @relation(fields: [competencia_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_competencia")
-  matricula           matricula   @relation(fields: [matricula_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_matricula")
-  nivel_logro         nivel_logro @relation(fields: [nivel_logro_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_nivel_logro")
+  id                  String          @id(map: "pk_nota_competencia_anual") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricula_id        String          @db.Uuid
+  nivel_logro_id      String          @db.Uuid
+  competencia_id      String          @db.Uuid
+  valor_ordinal_final Decimal         @db.Decimal(4, 2)
+  competencia         competencia     @relation(fields: [competencia_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_competencia")
+  matricula           matricula       @relation(fields: [matricula_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_matricula")
+  nivel_logro         nivel_logro     @relation(fields: [nivel_logro_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_nivel_logro")
 
   @@unique([matricula_id, competencia_id], map: "uq_nota_competencia_anual_matricula_id_competencia_id")
   @@index([competencia_id], map: "ix_nota_competencia_anual_competencia_id")
@@ -843,6 +843,7 @@ enum estado_resultado_competencia {
   PENDIENTE
   EXONERADO_SIN_NOTA
   NO_VERIFICABLE
+  NO_TRABAJADA
 }
 
 enum estado_exoneracion {

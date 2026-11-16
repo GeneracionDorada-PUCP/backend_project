@@ -142,3 +142,18 @@ describe('PeriodosAcademicosService.configurar', () => {
     expect(tx.periodo_academico.create).not.toHaveBeenCalled();
   });
 });
+
+describe('PeriodosAcademicosService.update', () => {
+  it('rechaza reabrir un periodo CERRADO por la ruta administrativa', async () => {
+    const prisma = {
+      periodo_academico: {
+        findUnique: vi.fn().mockResolvedValue({ estado: 'CERRADO' }),
+      },
+    };
+    const service = new PeriodosAcademicosService(prisma as unknown as PrismaService);
+
+    await expect(service.update('periodo-cerrado', { estado: 'ABIERTO' })).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+});

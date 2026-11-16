@@ -4,6 +4,8 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
+import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 import {
   CierreGeneralService,
   type VerificacionCierreGeneral,
@@ -38,7 +40,8 @@ export class CierreGeneralController {
   @ApiParam({ name: 'periodoAcademicoId', description: 'ID del periodo académico' })
   cerrar(
     @Param('periodoAcademicoId', ParseUUIDPipe) periodoAcademicoId: string,
+    @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<VerificacionCierreGeneral> {
-    return this.service.cerrar(periodoAcademicoId);
+    return this.service.cerrar(periodoAcademicoId, usuario.id);
   }
 }

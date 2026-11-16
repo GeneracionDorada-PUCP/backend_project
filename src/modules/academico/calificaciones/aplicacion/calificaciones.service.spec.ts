@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   estado_asignacion_periodo_enum,
   estado_entregable,
@@ -26,6 +31,7 @@ interface Escenario {
   configurada?: boolean;
   tipoRegistro?: tipo_registro;
   finalizado?: boolean;
+  periodoEstado?: estado_periodo;
 }
 
 function crearServicio(escenario: Escenario = {}) {
@@ -96,6 +102,9 @@ function crearServicio(escenario: Escenario = {}) {
   };
   const tx = {
     $executeRaw: vi.fn().mockResolvedValue(1),
+    periodo_academico: {
+      findUnique: vi.fn().mockResolvedValue({ estado: escenario.periodoEstado ?? 'ABIERTO' }),
+    },
     estado_asignacion_periodo: {
       findUnique: vi
         .fn()
@@ -272,6 +281,17 @@ describe.each(['obtener', 'guardar'] as const)('Validaciones compartidas: %s', (
 });
 
 describe('CalificacionesService.guardar en HABILITADO', () => {
+  it('rechaza modificar evidencias si el periodo está CERRADO', async () => {
+    const { servicio, tx } = crearServicio({ periodoEstado: estado_periodo.CERRADO });
+
+    await expect(
+      servicio.guardar(ENTREGABLE_ID, CUENTA_ID, operaciones[0].dto),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(tx.evidencia.upsert).not.toHaveBeenCalled();
+    expect(tx.evidencia.deleteMany).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])(
     'registra o modifica una nota autorizada (nota previa: %s)',
     async (calificada) => {

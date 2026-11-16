@@ -46,6 +46,23 @@ export class ComponentesCurricularesService {
     }
   }
 
+  /** Verifica que todos los grados seleccionados existan y estén vigentes. */
+  private async ensureGradosExisten(gradoIds: string[]): Promise<void> {
+    if (gradoIds.length === 0) {
+      throw new BadRequestException('Debe seleccionar al menos un grado');
+    }
+    const idsUnicos = [...new Set(gradoIds)];
+    const grados = await this.prisma.grado.findMany({
+      where: { id: { in: idsUnicos }, fecha_eliminacion: null, vigente: true },
+      select: { id: true },
+    });
+    if (grados.length !== idsUnicos.length) {
+      const encontrados = new Set(grados.map((grado) => grado.id));
+      const faltantes = idsUnicos.filter((id) => !encontrados.has(id));
+      throw new BadRequestException(`Grados inexistentes o no vigentes: ${faltantes.join(', ')}`);
+    }
+  }
+
   /**
    * Normaliza el código interno: sin espacios sobrantes y en mayúsculas, para que la
    * unicidad no dependa de cómo lo escriba cada persona.
@@ -80,22 +97,32 @@ export class ComponentesCurricularesService {
     if (areaId) {
       await this.ensureAreaExists(areaId);
     }
+    await this.ensureGradosExisten(datos.gradoIds);
     const anioEscolar = await this.obtenerAnioEditable(datos.anioEscolarId);
     await this.ensureCodigoDisponible(codigo);
     let creado: { id: string };
     try {
-      creado = await this.prisma.componente_curricular.create({
-        data: {
-          area_curricular_id: areaId,
-          nombre: datos.nombre.trim(),
-          codigo,
-          horas_semanas: datos.horasSemanas,
-          descripcion: datos.descripcion ?? null,
-          anio_inicio: anioEscolar.anio,
-          anio_fin: null,
-          fecha_eliminacion: null,
-        },
-        select: { id: true },
+      creado = await this.prisma.$transaction(async (tx) => {
+        const componente = await tx.componente_curricular.create({
+          data: {
+            area_curricular_id: areaId,
+            nombre: datos.nombre.trim(),
+            codigo,
+            horas_semanas: datos.horasSemanas,
+            descripcion: datos.descripcion ?? null,
+            anio_inicio: anioEscolar.anio,
+            anio_fin: null,
+            fecha_eliminacion: null,
+          },
+          select: { id: true },
+        });
+        await tx.componente_grado.createMany({
+          data: datos.gradoIds.map((gradoId) => ({
+            componente_curricular_id: componente.id,
+            grado_id: gradoId,
+          })),
+        });
+        return componente;
       });
     } catch (error) {
       this.lanzarSiCodigoDuplicado(error, codigo);
@@ -244,6 +271,9 @@ export class ComponentesCurricularesService {
     if (datos.areaCurricularId) {
       await this.ensureAreaExists(datos.areaCurricularId);
     }
+    if (datos.gradoIds !== undefined) {
+      await this.ensureGradosExisten(datos.gradoIds);
+    }
     const data: Prisma.componente_curricularUncheckedUpdateInput = {};
     if (datos.areaCurricularId !== undefined) {
       data.area_curricular_id = datos.areaCurricularId;
@@ -262,7 +292,21 @@ export class ComponentesCurricularesService {
     }
 
     try {
-      await this.prisma.componente_curricular.update({ where: { id }, data });
+      await this.prisma.$transaction(async (tx) => {
+        await tx.componente_curricular.update({ where: { id }, data });
+        if (datos.gradoIds !== undefined) {
+          await tx.componente_grado.deleteMany({
+            where: { componente_curricular_id: id, grado_id: { notIn: datos.gradoIds } },
+          });
+          await tx.componente_grado.createMany({
+            data: datos.gradoIds.map((gradoId) => ({
+              componente_curricular_id: id,
+              grado_id: gradoId,
+            })),
+            skipDuplicates: true,
+          });
+        }
+      });
     } catch (error) {
       if (codigo !== undefined) {
         this.lanzarSiCodigoDuplicado(error, codigo);
