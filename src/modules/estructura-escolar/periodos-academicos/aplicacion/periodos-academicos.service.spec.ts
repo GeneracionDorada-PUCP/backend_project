@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { PeriodosAcademicosService } from './periodos-academicos.service.js';
@@ -15,6 +15,8 @@ const ANIO = {
 
 function crearServicio() {
   const tx = {
+    entregable: { count: vi.fn().mockResolvedValue(0) },
+    nota_competencia_periodo: { count: vi.fn().mockResolvedValue(0) },
     periodo_academico: {
       findMany: vi.fn().mockResolvedValue([]),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -118,5 +120,25 @@ describe('PeriodosAcademicosService.configurar', () => {
       /dentro del año escolar/,
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('impide reconfigurar un periodo que ya tiene entregables', async () => {
+    const { service, tx } = crearServicio();
+    tx.periodo_academico.findMany.mockResolvedValue([
+      {
+        id: 'periodo-1',
+        orden: 1,
+        fecha_inicio: new Date('2027-03-08T00:00:00.000Z'),
+        fecha_fin: new Date('2027-05-13T00:00:00.000Z'),
+      },
+    ]);
+    tx.entregable.count.mockResolvedValue(1);
+
+    await expect(service.configurar(ANIO_ID, cuatroBimestres)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(tx.periodo_academico.updateMany).not.toHaveBeenCalled();
+    expect(tx.periodo_academico.update).not.toHaveBeenCalled();
+    expect(tx.periodo_academico.create).not.toHaveBeenCalled();
   });
 });
