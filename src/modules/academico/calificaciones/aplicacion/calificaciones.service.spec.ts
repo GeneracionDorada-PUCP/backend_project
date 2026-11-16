@@ -235,6 +235,41 @@ describe('CalificacionesService.obtener', () => {
       );
     },
   );
+
+  it('no expone en la hoja la competencia heredada del padre, pero la conserva para cobertura', async () => {
+    const { servicio, prisma, exoneraciones } = crearServicio({ calificada: true });
+    prisma.entregable.findMany.mockResolvedValue([
+      {
+        id: 'padre',
+        titulo: 'Unidad de indagacion',
+        entregable_padre_id: null,
+        competencia_id: 'competencia-indaga',
+        competencia: { id: 'competencia-indaga', nombre: 'Indaga' },
+      },
+      {
+        id: ENTREGABLE_ID,
+        titulo: 'Hoja A',
+        entregable_padre_id: 'padre',
+        competencia_id: null,
+        competencia: null,
+      },
+    ]);
+
+    const detalle = await servicio.obtener(ENTREGABLE_ID, CUENTA_ID);
+
+    expect(detalle.entregable.competencia).toBeNull();
+    expect(exoneraciones.verificarCoberturasPorLote).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        hojas: [
+          expect.objectContaining({
+            id: ENTREGABLE_ID,
+            competenciaId: 'competencia-indaga',
+          }),
+        ],
+      }),
+    );
+  });
 });
 
 describe.each(['obtener', 'guardar'] as const)('Validaciones compartidas: %s', (operacion) => {

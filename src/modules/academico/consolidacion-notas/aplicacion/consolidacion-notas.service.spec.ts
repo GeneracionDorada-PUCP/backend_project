@@ -110,7 +110,10 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
       ]),
     },
     entregable: { findMany: vi.fn().mockResolvedValue([padre, hoja]) },
-    estado_asignacion_periodo: { findUnique: vi.fn().mockResolvedValue(null) },
+    estado_asignacion_periodo: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     nota_competencia_periodo: {
       upsert: vi.fn().mockResolvedValue({ id: 'nota-1' }),
       findMany: vi.fn().mockResolvedValue([]),
@@ -215,8 +218,18 @@ describe('ConsolidacionNotasService', () => {
   it('permite consultar con ausencia de fila de finalización, que equivale a EN_PROCESO', async () => {
     const { servicio, base } = crearServicio();
     const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
-    expect(base.estado_asignacion_periodo.findUnique).toHaveBeenCalled();
+    expect(base.estado_asignacion_periodo.findUnique).not.toHaveBeenCalled();
     expect(respuesta.resultados[0].estado).toBe('CALIFICADO');
+  });
+
+  it('mantiene la consolidaciÃ³n editable despuÃ©s del cierre de contenidos del curso', async () => {
+    const { servicio, base } = crearServicio();
+    base.estado_asignacion_periodo.findUnique.mockResolvedValue({ estado: 'FINALIZADO' });
+
+    const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+
+    expect(respuesta.origen).toBe('CALCULADO');
+    expect(base.entregable.findMany).toHaveBeenCalled();
   });
 
   it('mantiene pendiente una competencia exigible sin hojas evaluables', async () => {
@@ -361,7 +374,7 @@ describe('ConsolidacionNotasService', () => {
     });
 
     it('lee lo persistido cuando la asignación está FINALIZADA', async () => {
-      const { servicio, base } = crearServicio();
+      const { servicio, base } = crearServicio(estado_periodo.CERRADO);
       base.estado_asignacion_periodo.findUnique.mockResolvedValue({ estado: 'FINALIZADO' });
       base.nota_competencia_periodo.findMany.mockResolvedValue([
         {

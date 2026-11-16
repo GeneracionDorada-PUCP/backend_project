@@ -15,10 +15,7 @@ import {
   tipo_registro,
 } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import {
-  asegurarAsignacionPeriodoNoFinalizada,
-  bloquearAsignacionPeriodo,
-} from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
+import { bloquearAsignacionPeriodo } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 import {
   consolidarPromedioNumericoPonderado,
   consolidarPromedioCualitativoPonderado,
@@ -144,7 +141,13 @@ export interface ConsolidacionNotasRespuesta {
   completo: boolean;
   observaciones: string[];
   origen: OrigenConsolidacion;
-  cursosArea?: Array<{ id: string; nombre: string; codigo?: string }>;
+  cursosArea?: Array<{
+    id: string;
+    nombre: string;
+    codigo?: string;
+    estadoContenido: estado_asignacion_periodo_enum;
+  }>;
+  contenidoAreaCompleto?: boolean;
 }
 
 /** Resultado oficial guardado de una competencia en un periodo. */
@@ -206,7 +209,10 @@ export class ConsolidacionNotasService {
       periodoAcademicoId,
       cuentaUsuarioId,
     );
-    if (await this.estaFinalizada(this.prisma, asignacionCursoId, periodoAcademicoId)) {
+    // El cierre de contenidos es por asignacion y no debe sellar la etapa colegiada. Mientras el
+    // periodo siga abierto, la consolidacion se recalcula con los aportes de todos los cursos del
+    // area y sus resultados permanecen editables por los docentes autorizados.
+    if (contexto.periodoEstado === estado_periodo.CERRADO) {
       return this.leerPersistidos(this.prisma, contexto);
     }
     return this.calcular(this.prisma, contexto);
@@ -226,7 +232,7 @@ export class ConsolidacionNotasService {
     periodoAcademicoId: string,
   ): Promise<ConsolidacionNotasRespuesta> {
     const contexto = await this.construirContexto(cliente, asignacionCursoId, periodoAcademicoId);
-    if (await this.estaFinalizada(cliente, asignacionCursoId, periodoAcademicoId)) {
+    if (contexto.periodoEstado === estado_periodo.CERRADO) {
       return this.leerPersistidos(cliente, contexto);
     }
     return this.calcular(cliente, contexto);
@@ -320,7 +326,6 @@ export class ConsolidacionNotasService {
       async (tx) => {
         await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
         await bloquearAsignacionPeriodo(tx, asignacionCursoId, periodoAcademicoId, 'SHARE');
-        await asegurarAsignacionPeriodoNoFinalizada(tx, asignacionCursoId, periodoAcademicoId);
         const contexto = await this.validarContexto(
           tx,
           asignacionCursoId,
@@ -333,6 +338,12 @@ export class ConsolidacionNotasService {
           );
         }
         const resultado = await this.calcular(tx, contexto);
+
+        if (resultado.cursosArea && resultado.cursosArea.length > 1 && !resultado.contenidoAreaCompleto) {
+          throw new ConflictException(
+            'La consolidaciÃ³n por competencias se habilita cuando todos los cursos aportantes del Ã¡rea cierran sus contenidos.',
+          );
+        }
 
         if (validaciones && validaciones.length > 0) {
           const nivelesLogro = await tx.nivel_logro.findMany();
@@ -423,23 +434,6 @@ export class ConsolidacionNotasService {
         timeout: 15000,
       },
     );
-  }
-
-  private async estaFinalizada(
-    prisma: Cliente,
-    asignacionCursoId: string,
-    periodoAcademicoId: string,
-  ): Promise<boolean> {
-    const estado = await prisma.estado_asignacion_periodo.findUnique({
-      where: {
-        asignacion_curso_id_periodo_academico_id: {
-          asignacion_curso_id: asignacionCursoId,
-          periodo_academico_id: periodoAcademicoId,
-        },
-      },
-      select: { estado: true },
-    });
-    return estado?.estado === estado_asignacion_periodo_enum.FINALIZADO;
   }
 
   private async leerPersistidos(
@@ -596,10 +590,22 @@ export class ConsolidacionNotasService {
       },
     });
 
+    const estadosContenido = await prisma.estado_asignacion_periodo.findMany({
+      where: {
+        asignacion_curso_id: { in: asignacionesArea.map((a) => a.id) },
+        periodo_academico_id: contexto.periodoAcademicoId,
+      },
+      select: { asignacion_curso_id: true, estado: true },
+    });
+    const mapaEstadosContenido = new Map(
+      estadosContenido.map((estado) => [estado.asignacion_curso_id, estado.estado]),
+    );
     const cursosArea = asignacionesArea.map((a) => ({
       id: a.id,
       nombre: a.docente_componente?.componente_curricular?.nombre ?? 'Curso',
       codigo: a.docente_componente?.componente_curricular?.codigo ?? '',
+      estadoContenido:
+        mapaEstadosContenido.get(a.id) ?? estado_asignacion_periodo_enum.EN_PROCESO,
     }));
 
     return {
@@ -617,6 +623,9 @@ export class ConsolidacionNotasService {
       observaciones: exigibles.observaciones,
       origen: 'PERSISTIDO',
       cursosArea,
+      contenidoAreaCompleto:
+        cursosArea.length > 0 &&
+        cursosArea.every((curso) => curso.estadoContenido === estado_asignacion_periodo_enum.FINALIZADO),
     };
   }
 
@@ -1170,10 +1179,22 @@ export class ConsolidacionNotasService {
       }
     }
 
+    const estadosContenido = await prisma.estado_asignacion_periodo.findMany({
+      where: {
+        asignacion_curso_id: { in: asignacionesArea.map((a) => a.id) },
+        periodo_academico_id: contexto.periodoAcademicoId,
+      },
+      select: { asignacion_curso_id: true, estado: true },
+    });
+    const mapaEstadosContenido = new Map(
+      estadosContenido.map((estado) => [estado.asignacion_curso_id, estado.estado]),
+    );
     const cursosArea = asignacionesArea.map((a) => ({
       id: a.id,
       nombre: a.docente_componente?.componente_curricular?.nombre ?? 'Curso',
       codigo: a.docente_componente?.componente_curricular?.codigo ?? '',
+      estadoContenido:
+        mapaEstadosContenido.get(a.id) ?? estado_asignacion_periodo_enum.EN_PROCESO,
     }));
 
     return {
@@ -1198,6 +1219,9 @@ export class ConsolidacionNotasService {
       ],
       origen: 'CALCULADO',
       cursosArea,
+      contenidoAreaCompleto:
+        cursosArea.length > 0 &&
+        cursosArea.every((curso) => curso.estadoContenido === estado_asignacion_periodo_enum.FINALIZADO),
     };
   }
 

@@ -68,7 +68,7 @@ export interface DetalleCalificacionesRespuesta {
     titulo: string;
     fechaLimite: Date | null;
     peso: number;
-    /** Competencia propia o heredada del entregable padre. */
+    /** Competencia asociada directamente al entregable; la herencia solo se usa en el calculo. */
     competencia: string | null;
     /** Título del entregable padre que contiene a la hoja, si existe. */
     unidad: string | null;
@@ -356,7 +356,9 @@ export class CalificacionesService {
         fechaLimite: entregable.fecha_limite,
         peso: Number(entregable.peso_componente),
         // La competencia del padre es contexto de consolidación, no una asociación propia de la hoja.
-        competencia: linaje.competencia?.nombre ?? null,
+        // La competencia heredada se usa internamente para cobertura y consolidacion, pero no
+        // debe presentarse como asociacion directa de la hoja.
+        competencia: entregable.competencia?.nombre ?? null,
         unidad: linaje.ancestros[0]?.titulo ?? null,
         estado: entregable.estado,
       },
