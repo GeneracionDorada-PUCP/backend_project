@@ -7,8 +7,10 @@ import { PersonasDatosController } from './api/personas-datos.controller.js';
 import { RegistrarEstudianteController } from './api/registrar-estudiante.controller.js';
 import { RegistrarPersonaController } from './api/registrar-persona.controller.js';
 import { VinculosBusquedaController } from './api/vinculos-busqueda.controller.js';
+import { VinculosEdicionController } from './api/vinculos-edicion.controller.js';
 import { ActualizarPersonaService } from './aplicacion/actualizar-persona.service.js';
 import { BuscarVinculosService } from './aplicacion/buscar-vinculos.service.js';
+import { EditarVinculosService } from './aplicacion/editar-vinculos.service.js';
 import { GestionRolesService } from './aplicacion/gestion-roles.service.js';
 import { ListarAdministrativosService } from './aplicacion/listar-administrativos.service.js';
 import { RegistrarEstudianteService } from './aplicacion/registrar-estudiante.service.js';
@@ -33,6 +35,7 @@ import { RepositorioVinculosPrisma } from './infraestructura/repositorio-vinculo
     PersonasDatosController,
     RegistrarEstudianteController,
     VinculosBusquedaController,
+    VinculosEdicionController,
   ],
   providers: [
     GestionRolesService,
@@ -41,6 +44,7 @@ import { RepositorioVinculosPrisma } from './infraestructura/repositorio-vinculo
     ActualizarPersonaService,
     RegistrarEstudianteService,
     BuscarVinculosService,
+    EditarVinculosService,
     { provide: RepositorioRoles, useClass: RepositorioRolesPrisma },
     { provide: RepositorioVinculos, useClass: RepositorioVinculosPrisma },
   ],

@@ -84,3 +84,33 @@ export interface ResultadoVinculacion {
   estudiantesCreados: number;
   estudiantesVinculados: number;
 }
+
+/** Un apoderado del estudiante tal como está guardado, con a cuántos estudiantes tiene a cargo en total. */
+export interface ApoderadoDelEstudiante {
+  apoderadoId: string;
+  personaId: string;
+  nombreCompleto: string;
+  dni: string;
+  parentesco: Parentesco;
+  esPrincipal: boolean;
+  cantidadEstudiantes: number;
+}
+
+/** Un estudiante a cargo del apoderado tal como está guardado, con cuántos otros apoderados tiene. */
+export interface EstudianteDelApoderado {
+  estudianteId: string;
+  nombreCompleto: string;
+  dni: string;
+  gradoActual: string | null;
+  parentesco: Parentesco;
+  esPrincipal: boolean;
+  otrosApoderados: number;
+  apoderadoPrincipal: string | null;
+}
+
+/** Qué cambió al reemplazar los estudiantes de un apoderado. */
+export interface ResultadoReemplazoEstudiantes {
+  estudiantesCreados: number;
+  estudiantesVinculados: number;
+  estudiantesQuitados: number;
+}

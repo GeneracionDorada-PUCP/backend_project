@@ -1,9 +1,14 @@
 import type {
+  ApoderadoCreado,
+  ApoderadoDelEstudiante,
   ApoderadoEncontrado,
   DatosEstudianteNuevo,
   EstudianteCreado,
+  EstudianteDelApoderado,
   EstudianteEncontrado,
+  ResultadoReemplazoEstudiantes,
   ResultadoVinculacion,
+  VinculoConApoderado,
   VinculoConEstudiante,
 } from '../tipos/vinculos.types.js';
 
@@ -47,4 +52,34 @@ export abstract class RepositorioVinculos {
     personaIdApoderado: string,
     vinculos: readonly VinculoConEstudiante[],
   ): Promise<ResultadoVinculacion>;
+
+  /** Apoderados vigentes de un estudiante, el principal primero; null si el estudiante no existe o está dado de baja. */
+  abstract obtenerApoderadosDeEstudiante(
+    estudianteId: string,
+  ): Promise<ApoderadoDelEstudiante[] | null>;
+
+  /** Estudiantes vigentes de un apoderado; null si el apoderado no existe o está dado de baja. */
+  abstract obtenerEstudiantesDeApoderado(
+    apoderadoId: string,
+  ): Promise<EstudianteDelApoderado[] | null>;
+
+  /**
+   * Reemplaza en una sola transacción el conjunto de apoderados de un estudiante: quita los que ya no están,
+   * actualiza parentesco y principal de los que siguen y enlaza los demás, creando a los apoderados nuevos.
+   * Las reglas de mínimo y de principal ya se comprobaron antes. Devuelve los apoderados creados.
+   */
+  abstract reemplazarApoderadosDeEstudiante(
+    estudianteId: string,
+    vinculos: readonly VinculoConApoderado[],
+  ): Promise<ApoderadoCreado[]>;
+
+  /**
+   * Reemplaza en una sola transacción el conjunto de estudiantes de un apoderado: quita los que ya no están,
+   * cambia el parentesco de los que siguen, y crea o enlaza los demás. Si un estudiante pasa a tener a este
+   * apoderado como principal, el principal anterior pasa a no principal.
+   */
+  abstract reemplazarEstudiantesDeApoderado(
+    apoderadoId: string,
+    vinculos: readonly VinculoConEstudiante[],
+  ): Promise<ResultadoReemplazoEstudiantes>;
 }

@@ -1,15 +1,19 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   Logger,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Rol } from '../../../../common/constants/roles.constants.js';
 import { AutenticacionService } from '../../../autenticacion/aplicacion/autenticacion.service.js';
 import { RepositorioVinculos } from '../dominio/puertos/repositorio-vinculos.js';
 import { problemaEnVinculosConApoderados } from '../dominio/reglas/validar-vinculos.js';
 import type { EstudianteNuevo, VinculoConApoderado } from '../dominio/tipos/vinculos.types.js';
+import {
+  conCorreoDeAccesoNormalizado,
+  exigirPersonasNuevasLibres,
+  generarCuentasDeApoderados,
+  normalizarCorreo,
+} from './vinculos-comunes.js';
 
 const MENSAJE_APODERADO_NO_EXISTE =
   'Uno de los apoderados seleccionados no existe o está dado de baja';
@@ -27,11 +31,6 @@ export interface EstudianteRegistrado {
   personaId: string;
   apoderadosNuevos: { apoderadoId: string; correoAcceso: string }[];
   cuentasPendientes: string[];
-}
-
-/** Correo de acceso sin espacios ni mayúsculas, como lo guarda y lo compara el sistema. */
-function normalizarCorreo(correo: string): string {
-  return correo.trim().toLowerCase();
 }
 
 /**
@@ -57,7 +56,7 @@ export class RegistrarEstudianteService {
    * @throws ConflictException si un DNI o un correo de acceso ya están en uso
    */
   async registrar(datos: DatosEstudianteARegistrar): Promise<EstudianteRegistrado> {
-    const apoderados = datos.apoderados.map((vinculo) => this.normalizar(vinculo));
+    const apoderados = datos.apoderados.map((vinculo) => conCorreoDeAccesoNormalizado(vinculo));
     const estudiante = this.normalizarEstudiante(datos.estudiante);
     const problema = problemaEnVinculosConApoderados(apoderados);
     if (problema) {
@@ -66,7 +65,11 @@ export class RegistrarEstudianteService {
     await this.exigirDatosValidos(estudiante, apoderados);
 
     const creado = await this.repositorio.crearEstudianteConApoderados({ estudiante, apoderados });
-    const cuentasPendientes = await this.generarCuentas(creado.apoderadosNuevos);
+    const cuentasPendientes = await generarCuentasDeApoderados(
+      this.autenticacion,
+      this.logger,
+      creado.apoderadosNuevos,
+    );
 
     return {
       estudianteId: creado.estudianteId,
@@ -77,15 +80,6 @@ export class RegistrarEstudianteService {
       })),
       cuentasPendientes,
     };
-  }
-
-  private normalizar(vinculo: VinculoConApoderado): VinculoConApoderado {
-    return vinculo.nuevo
-      ? {
-          ...vinculo,
-          nuevo: { ...vinculo.nuevo, correoAcceso: normalizarCorreo(vinculo.nuevo.correoAcceso) },
-        }
-      : vinculo;
   }
 
   /** El correo de contacto del estudiante se guarda sin espacios ni mayúsculas, como el de las demás personas. */
@@ -105,13 +99,6 @@ export class RegistrarEstudianteService {
       throw new UnprocessableEntityException(MENSAJE_APODERADO_NO_EXISTE);
     }
     const nuevos = apoderados.flatMap((v) => (v.nuevo ? [v.nuevo] : []));
-    const dniEnUso = await this.repositorio.dnisEnUso([
-      estudiante.dni,
-      ...nuevos.map((n) => n.dni),
-    ]);
-    if (dniEnUso.length > 0) {
-      throw new ConflictException(`Ya existe una persona registrada con el DNI ${dniEnUso[0]}`);
-    }
     const correos = [
       ...nuevos.map((n) => n.correoAcceso),
       ...(estudiante.correo ? [estudiante.correo] : []),
@@ -119,30 +106,10 @@ export class RegistrarEstudianteService {
     if (new Set(correos).size !== correos.length) {
       throw new BadRequestException(MENSAJE_CORREO_REPETIDO);
     }
-    const correosEnUso = correos.length > 0 ? await this.repositorio.correosEnUso(correos) : [];
-    if (correosEnUso.length > 0) {
-      throw new ConflictException(`El correo ${correosEnUso[0]} ya está registrado en el sistema`);
-    }
-  }
-
-  /** Genera la cuenta de cada apoderado nuevo; devuelve los correos de las que fallaron. */
-  private async generarCuentas(
-    nuevos: readonly { personaId: string; correoAcceso: string; nombres: string }[],
-  ): Promise<string[]> {
-    const pendientes: string[] = [];
-    for (const nuevo of nuevos) {
-      try {
-        await this.autenticacion.generarCredencialesPersona({
-          personaId: nuevo.personaId,
-          correoAcceso: nuevo.correoAcceso,
-          rolNombre: Rol.APODERADO,
-          nombresPersona: nuevo.nombres,
-        });
-      } catch (error) {
-        this.logger.error(`No se pudo generar la cuenta de ${nuevo.correoAcceso}`, error);
-        pendientes.push(nuevo.correoAcceso);
-      }
-    }
-    return pendientes;
+    await exigirPersonasNuevasLibres(
+      this.repositorio,
+      [estudiante.dni, ...nuevos.map((n) => n.dni)],
+      correos,
+    );
   }
 }

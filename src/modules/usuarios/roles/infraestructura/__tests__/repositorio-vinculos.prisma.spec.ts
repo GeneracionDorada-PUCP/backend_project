@@ -8,7 +8,7 @@ import { RepositorioVinculosPrisma } from '../repositorio-vinculos.prisma.js';
 function crear() {
   const prisma = {
     apoderado: { findMany: vi.fn(), count: vi.fn(), findFirst: vi.fn() },
-    estudiante: { findMany: vi.fn(), count: vi.fn() },
+    estudiante: { findMany: vi.fn(), count: vi.fn(), findFirst: vi.fn() },
     persona: { findMany: vi.fn() },
     cuenta_usuario: { findMany: vi.fn() },
     $transaction: vi.fn(),
@@ -30,6 +30,9 @@ function transaccion() {
     estudiante_apoderado: {
       create: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      update: vi.fn().mockResolvedValue({}),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findMany: vi.fn().mockResolvedValue([]),
     },
   };
 }
@@ -373,5 +376,294 @@ describe('RepositorioVinculosPrisma · vincularEstudiantes', () => {
       ]),
     ).rejects.toThrow('La persona no tiene un perfil de apoderado vigente');
     expect(tx.estudiante_apoderado.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('RepositorioVinculosPrisma · vínculos guardados', () => {
+  const persona = (nombres: string, paterno: string, materno: string | null, dni: string) => ({
+    id: `per-${dni}`,
+    nombres,
+    apellido_paterno: paterno,
+    apellido_materno: materno,
+    dni,
+  });
+
+  it('V1: obtenerApoderadosDeEstudiante lista sus apoderados con parentesco, principal y a cuántos estudiantes tiene cada uno', async () => {
+    const { prisma, repositorio } = crear();
+    prisma.estudiante.findFirst.mockResolvedValue({
+      estudiante_apoderado: [
+        {
+          parentesco: 'PADRE',
+          es_principal: false,
+          apoderado: {
+            id: 'apo-2',
+            persona: persona('Luis', 'Torres', null, '40111222'),
+            _count: { estudiante_apoderado: 1 },
+          },
+        },
+        {
+          parentesco: 'MADRE',
+          es_principal: true,
+          apoderado: {
+            id: 'apo-1',
+            persona: persona('Marta', 'Quispe', 'Rojas', '40123456'),
+            _count: { estudiante_apoderado: 2 },
+          },
+        },
+      ],
+    });
+
+    const lista = await repositorio.obtenerApoderadosDeEstudiante('est-1');
+
+    expect(prisma.estudiante.findFirst.mock.calls[0]![0].where).toEqual({
+      id: 'est-1',
+      fecha_eliminacion: null,
+    });
+    expect(lista).toEqual([
+      {
+        apoderadoId: 'apo-1',
+        personaId: 'per-40123456',
+        nombreCompleto: 'Marta Quispe Rojas',
+        dni: '40123456',
+        parentesco: 'MADRE',
+        esPrincipal: true,
+        cantidadEstudiantes: 2,
+      },
+      {
+        apoderadoId: 'apo-2',
+        personaId: 'per-40111222',
+        nombreCompleto: 'Luis Torres',
+        dni: '40111222',
+        parentesco: 'PADRE',
+        esPrincipal: false,
+        cantidadEstudiantes: 1,
+      },
+    ]);
+  });
+
+  it('V1: obtenerApoderadosDeEstudiante devuelve null si el estudiante no existe o está dado de baja', async () => {
+    const { prisma, repositorio } = crear();
+    prisma.estudiante.findFirst.mockResolvedValue(null);
+
+    expect(await repositorio.obtenerApoderadosDeEstudiante('est-x')).toBeNull();
+  });
+
+  it('V2: obtenerEstudiantesDeApoderado lista sus estudiantes con grado, otros apoderados y quién es el principal', async () => {
+    const { prisma, repositorio } = crear();
+    prisma.apoderado.findFirst.mockResolvedValue({
+      estudiante_apoderado: [
+        {
+          parentesco: 'MADRE',
+          es_principal: false,
+          estudiante: {
+            id: 'est-1',
+            persona: persona('Luis', 'Pérez', 'Quispe', '71234567'),
+            matricula: [{ seccion_grado_anio: { grado: { nombre: '2.º de secundaria' } } }],
+            estudiante_apoderado: [
+              {
+                apoderado_id: 'apo-yo',
+                es_principal: false,
+                apoderado: { persona: { nombres: 'Marta', apellido_paterno: 'Quispe' } },
+              },
+              {
+                apoderado_id: 'apo-otro',
+                es_principal: true,
+                apoderado: { persona: { nombres: 'Roberto', apellido_paterno: 'Castillo' } },
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const lista = await repositorio.obtenerEstudiantesDeApoderado('apo-yo');
+
+    expect(lista).toEqual([
+      {
+        estudianteId: 'est-1',
+        nombreCompleto: 'Luis Pérez Quispe',
+        dni: '71234567',
+        gradoActual: '2.º de secundaria',
+        parentesco: 'MADRE',
+        esPrincipal: false,
+        otrosApoderados: 1,
+        apoderadoPrincipal: 'Roberto Castillo',
+      },
+    ]);
+  });
+
+  it('V2: obtenerEstudiantesDeApoderado devuelve null si el apoderado no existe o está dado de baja', async () => {
+    const { prisma, repositorio } = crear();
+    prisma.apoderado.findFirst.mockResolvedValue(null);
+
+    expect(await repositorio.obtenerEstudiantesDeApoderado('apo-x')).toBeNull();
+  });
+});
+
+describe('RepositorioVinculosPrisma · reemplazarApoderadosDeEstudiante', () => {
+  function conTransaccion(actuales: string[]) {
+    const { prisma, repositorio } = crear();
+    const tx = transaccion();
+    tx.estudiante_apoderado.findMany.mockResolvedValue(
+      actuales.map((id) => ({ apoderado_id: id })),
+    );
+    prisma.$transaction.mockImplementation((cb: (t: unknown) => unknown) => cb(tx));
+    return { prisma, repositorio, tx };
+  }
+
+  it('V1: quita los que ya no están, actualiza parentesco y principal de los que siguen y enlaza los nuevos, en una transacción', async () => {
+    const { prisma, repositorio, tx } = conTransaccion(['apo-a', 'apo-b']);
+
+    const nuevos = await repositorio.reemplazarApoderadosDeEstudiante('est-1', [
+      { apoderadoId: 'apo-a', parentesco: 'TUTOR_LEGAL', esPrincipal: true },
+      { apoderadoId: 'apo-c', parentesco: 'PADRE', esPrincipal: false },
+    ]);
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(tx.estudiante_apoderado.deleteMany).toHaveBeenCalledWith({
+      where: { estudiante_id: 'est-1', apoderado_id: { in: ['apo-b'] } },
+    });
+    expect(tx.estudiante_apoderado.update).toHaveBeenCalledWith({
+      where: { estudiante_id_apoderado_id: { estudiante_id: 'est-1', apoderado_id: 'apo-a' } },
+      data: { parentesco: 'TUTOR_LEGAL', es_principal: true },
+    });
+    expect(tx.estudiante_apoderado.create).toHaveBeenCalledWith({
+      data: {
+        estudiante_id: 'est-1',
+        apoderado_id: 'apo-c',
+        parentesco: 'PADRE',
+        es_principal: false,
+      },
+    });
+    expect(nuevos).toEqual([]);
+  });
+
+  it('V1: un apoderado nuevo crea su persona (con el correo de acceso) y su perfil, y queda vinculado', async () => {
+    const { repositorio, tx } = conTransaccion(['apo-a']);
+
+    const nuevos = await repositorio.reemplazarApoderadosDeEstudiante('est-1', [
+      { apoderadoId: 'apo-a', parentesco: 'MADRE', esPrincipal: true },
+      {
+        nuevo: {
+          nombres: 'Luis',
+          apellidoPaterno: 'Torres',
+          dni: '40111222',
+          fechaNacimiento: new Date('1980-01-01'),
+          correoAcceso: 'luis@familia.pe',
+        },
+        parentesco: 'PADRE',
+        esPrincipal: false,
+      },
+    ]);
+
+    expect(tx.persona.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ dni: '40111222', correo: 'luis@familia.pe' }),
+    });
+    expect(tx.apoderado.create).toHaveBeenCalledWith({ data: { persona_id: 'per-1' } });
+    expect(nuevos).toEqual([
+      {
+        apoderadoId: 'apo-2',
+        personaId: 'per-1',
+        correoAcceso: 'luis@familia.pe',
+        nombres: 'Luis',
+      },
+    ]);
+  });
+});
+
+describe('RepositorioVinculosPrisma · reemplazarEstudiantesDeApoderado', () => {
+  function conTransaccion(actuales: { estudiante_id: string; es_principal: boolean }[]) {
+    const { prisma, repositorio } = crear();
+    const tx = transaccion();
+    tx.estudiante_apoderado.findMany.mockResolvedValue(actuales);
+    prisma.$transaction.mockImplementation((cb: (t: unknown) => unknown) => cb(tx));
+    return { prisma, repositorio, tx };
+  }
+
+  it('V2: quita los que ya no están y cambia el parentesco de los que se conservan sin tocar su principal', async () => {
+    const { repositorio, tx } = conTransaccion([
+      { estudiante_id: 'e1', es_principal: true },
+      { estudiante_id: 'e2', es_principal: false },
+    ]);
+
+    const resultado = await repositorio.reemplazarEstudiantesDeApoderado('apo-yo', [
+      { estudianteId: 'e1', parentesco: 'TUTOR_LEGAL', esPrincipal: true },
+    ]);
+
+    expect(tx.estudiante_apoderado.deleteMany).toHaveBeenCalledWith({
+      where: { apoderado_id: 'apo-yo', estudiante_id: { in: ['e2'] } },
+    });
+    expect(tx.estudiante_apoderado.update).toHaveBeenCalledWith({
+      where: { estudiante_id_apoderado_id: { estudiante_id: 'e1', apoderado_id: 'apo-yo' } },
+      data: { parentesco: 'TUTOR_LEGAL' },
+    });
+    expect(tx.estudiante_apoderado.updateMany).not.toHaveBeenCalled();
+    expect(resultado).toEqual({
+      estudiantesCreados: 0,
+      estudiantesVinculados: 0,
+      estudiantesQuitados: 1,
+    });
+  });
+
+  it('V4: pasar a ser el principal de un estudiante que se conserva baja antes al principal anterior', async () => {
+    const { repositorio, tx } = conTransaccion([{ estudiante_id: 'e1', es_principal: false }]);
+
+    await repositorio.reemplazarEstudiantesDeApoderado('apo-yo', [
+      { estudianteId: 'e1', parentesco: 'PADRE', esPrincipal: true },
+    ]);
+
+    expect(tx.estudiante_apoderado.updateMany).toHaveBeenCalledWith({
+      where: { estudiante_id: 'e1', es_principal: true },
+      data: { es_principal: false },
+    });
+    expect(tx.estudiante_apoderado.update).toHaveBeenCalledWith({
+      where: { estudiante_id_apoderado_id: { estudiante_id: 'e1', apoderado_id: 'apo-yo' } },
+      data: { parentesco: 'PADRE', es_principal: true },
+    });
+  });
+
+  it('V2: un estudiante nuevo se crea sin cuenta con este apoderado como principal y uno existente se enlaza', async () => {
+    const { repositorio, tx } = conTransaccion([{ estudiante_id: 'e1', es_principal: true }]);
+
+    const resultado = await repositorio.reemplazarEstudiantesDeApoderado('apo-yo', [
+      { estudianteId: 'e1', parentesco: 'MADRE', esPrincipal: true },
+      {
+        nuevo: {
+          nombres: 'Ana',
+          apellidoPaterno: 'Pérez',
+          dni: '71234568',
+          fechaNacimiento: new Date('2012-03-01'),
+          genero: 'Femenino',
+        },
+        parentesco: 'MADRE',
+        esPrincipal: false,
+      },
+      { estudianteId: 'e9', parentesco: 'OTRO', esPrincipal: false },
+    ]);
+
+    expect(tx.estudiante.create).toHaveBeenCalledWith({
+      data: { persona_id: 'per-1', codigo_estudiante: 'EST-71234568' },
+    });
+    expect(tx.estudiante_apoderado.create).toHaveBeenCalledWith({
+      data: {
+        estudiante_id: 'est-2',
+        apoderado_id: 'apo-yo',
+        parentesco: 'MADRE',
+        es_principal: true,
+      },
+    });
+    expect(tx.estudiante_apoderado.create).toHaveBeenCalledWith({
+      data: {
+        estudiante_id: 'e9',
+        apoderado_id: 'apo-yo',
+        parentesco: 'OTRO',
+        es_principal: false,
+      },
+    });
+    expect(resultado).toEqual({
+      estudiantesCreados: 1,
+      estudiantesVinculados: 1,
+      estudiantesQuitados: 0,
+    });
   });
 });

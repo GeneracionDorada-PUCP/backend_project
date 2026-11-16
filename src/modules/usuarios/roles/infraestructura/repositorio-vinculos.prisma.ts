@@ -4,15 +4,19 @@ import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { RepositorioVinculos } from '../dominio/puertos/repositorio-vinculos.js';
 import type {
   ApoderadoCreado,
+  ApoderadoDelEstudiante,
   ApoderadoNuevo,
   ApoderadoEncontrado,
   DatosEstudianteNuevo,
   DatosPersonaHija,
   EstudianteCreado,
+  EstudianteDelApoderado,
   EstudianteEncontrado,
   EstudianteNuevo,
   Parentesco,
+  ResultadoReemplazoEstudiantes,
   ResultadoVinculacion,
+  VinculoConApoderado,
   VinculoConEstudiante,
 } from '../dominio/tipos/vinculos.types.js';
 
@@ -175,6 +179,162 @@ async function enlazarEstudiante(
   await enlazar(tx, estudianteId, apoderadoId, vinculo);
 }
 
+const SELECCION_PERSONA = {
+  id: true,
+  nombres: true,
+  apellido_paterno: true,
+  apellido_materno: true,
+  dni: true,
+} as const;
+
+/** Lo que se lee de los apoderados de un estudiante: parentesco, principal y cuántos estudiantes tiene cada uno. */
+const SELECCION_APODERADOS_DEL_ESTUDIANTE = {
+  estudiante_apoderado: {
+    where: { apoderado: { fecha_eliminacion: null } },
+    select: {
+      parentesco: true,
+      es_principal: true,
+      apoderado: {
+        select: {
+          id: true,
+          persona: { select: SELECCION_PERSONA },
+          _count: { select: { estudiante_apoderado: true } },
+        },
+      },
+    },
+  },
+} as const satisfies Prisma.estudianteSelect;
+
+/** Lo que se lee de los estudiantes de un apoderado: grado, y los demás apoderados de cada uno. */
+const SELECCION_ESTUDIANTES_DEL_APODERADO = {
+  estudiante_apoderado: {
+    where: { estudiante: { fecha_eliminacion: null } },
+    select: {
+      parentesco: true,
+      es_principal: true,
+      estudiante: {
+        select: {
+          id: true,
+          persona: { select: SELECCION_PERSONA },
+          matricula: {
+            select: { seccion_grado_anio: { select: { grado: { select: { nombre: true } } } } },
+            orderBy: { anio_escolar: { anio: 'desc' } },
+            take: 1,
+          },
+          estudiante_apoderado: {
+            select: {
+              apoderado_id: true,
+              es_principal: true,
+              apoderado: {
+                select: { persona: { select: { nombres: true, apellido_paterno: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+} as const satisfies Prisma.apoderadoSelect;
+
+type FilaApoderadoDelEstudiante = Prisma.estudianteGetPayload<{
+  select: typeof SELECCION_APODERADOS_DEL_ESTUDIANTE;
+}>['estudiante_apoderado'][number];
+
+type FilaEstudianteDelApoderado = Prisma.apoderadoGetPayload<{
+  select: typeof SELECCION_ESTUDIANTES_DEL_APODERADO;
+}>['estudiante_apoderado'][number];
+
+function aApoderadoDelEstudiante(fila: FilaApoderadoDelEstudiante): ApoderadoDelEstudiante {
+  const { apoderado } = fila;
+  return {
+    apoderadoId: apoderado.id,
+    personaId: apoderado.persona.id,
+    nombreCompleto: nombreCompleto(apoderado.persona),
+    dni: apoderado.persona.dni,
+    parentesco: fila.parentesco,
+    esPrincipal: fila.es_principal,
+    cantidadEstudiantes: apoderado._count.estudiante_apoderado,
+  };
+}
+
+function aEstudianteDelApoderado(
+  fila: FilaEstudianteDelApoderado,
+  apoderadoId: string,
+): EstudianteDelApoderado {
+  const { estudiante } = fila;
+  const principal = estudiante.estudiante_apoderado.find((v) => v.es_principal)?.apoderado.persona;
+  return {
+    estudianteId: estudiante.id,
+    nombreCompleto: nombreCompleto(estudiante.persona),
+    dni: estudiante.persona.dni,
+    gradoActual: estudiante.matricula[0]?.seccion_grado_anio?.grado.nombre ?? null,
+    parentesco: fila.parentesco,
+    esPrincipal: fila.es_principal,
+    otrosApoderados: estudiante.estudiante_apoderado.filter((v) => v.apoderado_id !== apoderadoId)
+      .length,
+    apoderadoPrincipal: principal ? `${principal.nombres} ${principal.apellido_paterno}` : null,
+  };
+}
+
+/** Un apoderado del estudiante en el reemplazo: se actualiza si ya estaba vinculado, se crea o se enlaza si no. */
+async function aplicarApoderado(
+  tx: Prisma.TransactionClient,
+  estudianteId: string,
+  actuales: readonly string[],
+  vinculo: VinculoConApoderado,
+): Promise<ApoderadoCreado | null> {
+  if (vinculo.nuevo) {
+    const creado = await crearApoderado(tx, vinculo.nuevo);
+    await enlazar(tx, estudianteId, creado.apoderadoId, vinculo);
+    return creado;
+  }
+  const apoderadoId = vinculo.apoderadoId as string;
+  if (actuales.includes(apoderadoId)) {
+    await tx.estudiante_apoderado.update({
+      where: {
+        estudiante_id_apoderado_id: { estudiante_id: estudianteId, apoderado_id: apoderadoId },
+      },
+      data: { parentesco: vinculo.parentesco, es_principal: vinculo.esPrincipal },
+    });
+  } else {
+    await enlazar(tx, estudianteId, apoderadoId, vinculo);
+  }
+  return null;
+}
+
+/**
+ * Un estudiante en el reemplazo de los de un apoderado. Si ya estaba vinculado, cambia su parentesco y, si
+ * este apoderado pasa a ser el principal, baja antes al anterior. Si no, se crea o se enlaza como en el alta.
+ */
+async function aplicarEstudiante(
+  tx: Prisma.TransactionClient,
+  apoderadoId: string,
+  actuales: ReadonlyMap<string, boolean>,
+  vinculo: VinculoConEstudiante,
+): Promise<'creado' | 'vinculado' | 'conservado'> {
+  const estudianteId = vinculo.estudianteId;
+  if (estudianteId === undefined || !actuales.has(estudianteId)) {
+    await enlazarEstudiante(tx, apoderadoId, vinculo);
+    return vinculo.nuevo ? 'creado' : 'vinculado';
+  }
+  const asciende = vinculo.esPrincipal && actuales.get(estudianteId) === false;
+  if (asciende) {
+    await tx.estudiante_apoderado.updateMany({
+      where: { estudiante_id: estudianteId, es_principal: true },
+      data: { es_principal: false },
+    });
+  }
+  await tx.estudiante_apoderado.update({
+    where: {
+      estudiante_id_apoderado_id: { estudiante_id: estudianteId, apoderado_id: apoderadoId },
+    },
+    data: asciende
+      ? { parentesco: vinculo.parentesco, es_principal: true }
+      : { parentesco: vinculo.parentesco },
+  });
+  return 'conservado';
+}
+
 /**
  * @description Adaptador Prisma del puerto de vínculos: lecturas de apoderados y estudiantes vigentes
  * y comprobaciones previas. Las escrituras atómicas están más abajo.
@@ -301,6 +461,91 @@ export class RepositorioVinculosPrisma extends RepositorioVinculos {
         estudiantesCreados += vinculo.nuevo ? 1 : 0;
       }
       return { estudiantesCreados, estudiantesVinculados: vinculos.length - estudiantesCreados };
+    });
+  }
+
+  async obtenerApoderadosDeEstudiante(
+    estudianteId: string,
+  ): Promise<ApoderadoDelEstudiante[] | null> {
+    const fila = await this.prisma.estudiante.findFirst({
+      where: { id: estudianteId, fecha_eliminacion: null },
+      select: SELECCION_APODERADOS_DEL_ESTUDIANTE,
+    });
+    return fila
+      ? fila.estudiante_apoderado
+          .map((vinculo) => aApoderadoDelEstudiante(vinculo))
+          .sort((a, b) => Number(b.esPrincipal) - Number(a.esPrincipal))
+      : null;
+  }
+
+  async obtenerEstudiantesDeApoderado(
+    apoderadoId: string,
+  ): Promise<EstudianteDelApoderado[] | null> {
+    const fila = await this.prisma.apoderado.findFirst({
+      where: { id: apoderadoId, fecha_eliminacion: null },
+      select: SELECCION_ESTUDIANTES_DEL_APODERADO,
+    });
+    return fila
+      ? fila.estudiante_apoderado.map((vinculo) => aEstudianteDelApoderado(vinculo, apoderadoId))
+      : null;
+  }
+
+  async reemplazarApoderadosDeEstudiante(
+    estudianteId: string,
+    vinculos: readonly VinculoConApoderado[],
+  ): Promise<ApoderadoCreado[]> {
+    return this.prisma.$transaction(async (tx) => {
+      const filas = await tx.estudiante_apoderado.findMany({
+        where: { estudiante_id: estudianteId },
+        select: { apoderado_id: true },
+      });
+      const actuales = filas.map((fila) => fila.apoderado_id);
+      const mantenidos = vinculos.flatMap((v) => (v.apoderadoId ? [v.apoderadoId] : []));
+      const aQuitar = actuales.filter((id) => !mantenidos.includes(id));
+      if (aQuitar.length > 0) {
+        await tx.estudiante_apoderado.deleteMany({
+          where: { estudiante_id: estudianteId, apoderado_id: { in: aQuitar } },
+        });
+      }
+      const creados: ApoderadoCreado[] = [];
+      for (const vinculo of vinculos) {
+        const creado = await aplicarApoderado(tx, estudianteId, actuales, vinculo);
+        if (creado) {
+          creados.push(creado);
+        }
+      }
+      return creados;
+    });
+  }
+
+  async reemplazarEstudiantesDeApoderado(
+    apoderadoId: string,
+    vinculos: readonly VinculoConEstudiante[],
+  ): Promise<ResultadoReemplazoEstudiantes> {
+    return this.prisma.$transaction(async (tx) => {
+      const filas = await tx.estudiante_apoderado.findMany({
+        where: { apoderado_id: apoderadoId },
+        select: { estudiante_id: true, es_principal: true },
+      });
+      const actuales = new Map(filas.map((fila) => [fila.estudiante_id, fila.es_principal]));
+      const mantenidos = vinculos.flatMap((v) => (v.estudianteId ? [v.estudianteId] : []));
+      const aQuitar = [...actuales.keys()].filter((id) => !mantenidos.includes(id));
+      if (aQuitar.length > 0) {
+        await tx.estudiante_apoderado.deleteMany({
+          where: { apoderado_id: apoderadoId, estudiante_id: { in: aQuitar } },
+        });
+      }
+      const resultado = {
+        estudiantesCreados: 0,
+        estudiantesVinculados: 0,
+        estudiantesQuitados: aQuitar.length,
+      };
+      for (const vinculo of vinculos) {
+        const efecto = await aplicarEstudiante(tx, apoderadoId, actuales, vinculo);
+        resultado.estudiantesCreados += efecto === 'creado' ? 1 : 0;
+        resultado.estudiantesVinculados += efecto === 'vinculado' ? 1 : 0;
+      }
+      return resultado;
     });
   }
 }
