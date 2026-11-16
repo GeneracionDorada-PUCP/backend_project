@@ -2,8 +2,8 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { fechaEnLima } from '../../../../../common/fechas/fecha-en-lima.js';
 import {
-  Equals,
   IsDate,
+  IsEmail,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -36,9 +36,9 @@ function ayerEnLima(): Date {
 /**
  * @description Cuerpo de la edición de los datos personales de una persona sin perfil. Todos los campos
  * son opcionales: solo se escriben los que llegan. Los límites de longitud son los de las columnas.
- * `correoAcceso` se declara solo para rechazarlo con 400: el `ValidationPipe` global solo descarta en
- * silencio lo no declarado, y aquí un intento de cambiarlo debe fallar a la vista. El DNI sí se puede
- * corregir (8 dígitos); que no lo tenga otra persona lo comprueba el servicio.
+ * El DNI se puede corregir (8 dígitos) y el correo de acceso también: cambia el usuario con el que la
+ * persona inicia sesión y su correo de contacto a la vez. Que ninguno lo tenga otra persona o cuenta lo
+ * comprueba el servicio.
  */
 export class ActualizarPersonaDto {
   @ApiPropertyOptional({ example: 'Ana María', maxLength: 100 })
@@ -118,6 +118,15 @@ export class ActualizarPersonaDto {
   @Matches(/^\d{8}$/, { message: 'El DNI debe tener exactamente 8 dígitos' })
   dni?: string;
 
-  @Equals(undefined, { message: 'El correo de acceso no se puede modificar' })
-  correoAcceso?: never;
+  @ApiPropertyOptional({
+    example: 'ana@colegio.edu.pe',
+    maxLength: 150,
+    description:
+      'Nuevo correo de acceso; cambia el usuario con el que la persona inicia sesión y su correo de contacto',
+  })
+  @ValidateIf(estaPresente)
+  @Transform(recortar)
+  @IsEmail({}, { message: 'El correo de acceso no tiene un formato válido' })
+  @MaxLength(150, { message: 'El correo de acceso admite como máximo 150 caracteres' })
+  correoAcceso?: string;
 }

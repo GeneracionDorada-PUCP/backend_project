@@ -48,12 +48,12 @@ export class PersonasDatosController {
   @ApiOperation({
     summary: 'Editar los datos de una persona sin perfil',
     description:
-      'Actualiza solo los datos enviados: nombres, apellidos, DNI, fecha de nacimiento, género, teléfono y dirección. Puede cambiar el DNI (8 dígitos; 409 si lo tiene otra persona vigente) pero no el correo de acceso (si se envía, responde 400). Solo se permite en personas sin perfil vigente de docente, estudiante o apoderado; esas se editan desde su pestaña. Devuelve la ficha actualizada. Rol: Administrador.',
+      'Actualiza solo los datos enviados: nombres, apellidos, DNI, fecha de nacimiento, género, teléfono y dirección. Puede cambiar el DNI (8 dígitos; 409 si lo tiene otra persona vigente) y el correo de acceso (cambia a la vez el usuario de inicio de sesión y el correo de contacto; 409 si ya es de otra persona o cuenta). Solo se permite en personas sin perfil vigente de docente, estudiante o apoderado; esas se editan desde su pestaña. Devuelve la ficha actualizada. Rol: Administrador.',
   })
   @ApiParam({ name: 'personaId', description: 'Identificador de la persona (UUID)' })
   @ApiOkResponse({ description: 'Ficha actualizada', type: FichaPersonaRespuesta })
   @ApiBadRequestResponse({
-    description: 'Cuerpo vacío o inválido, o intento de cambiar el DNI o el correo de acceso',
+    description: 'Cuerpo vacío o inválido',
     type: ErrorApiRespuesta,
   })
   @ApiNotFoundResponse({
@@ -61,7 +61,8 @@ export class PersonasDatosController {
     type: ErrorApiRespuesta,
   })
   @ApiConflictResponse({
-    description: 'La persona tiene un perfil vigente de docente, estudiante o apoderado',
+    description:
+      'La persona tiene un perfil vigente de docente, estudiante o apoderado, o el DNI o el correo de acceso ya son de otra persona',
     type: ErrorApiRespuesta,
   })
   actualizar(

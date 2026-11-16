@@ -1196,7 +1196,74 @@ describe('RepositorioRolesPrisma (datos de la ficha)', () => {
     });
   });
 
+  describe('correoEnUsoPorOtro', () => {
+    it('CA-38: cuenta como en uso un correo de acceso de otra cuenta o el correo de otra persona vigente', async () => {
+      const findFirstCuenta = vi.fn().mockResolvedValue(null);
+      const findFirstPersona = vi.fn().mockResolvedValue({ id: 'persona-7' });
+      const repositorio = new RepositorioRolesPrisma({
+        cuenta_usuario: { findFirst: findFirstCuenta },
+        persona: { findFirst: findFirstPersona },
+      } as never);
+
+      expect(await repositorio.correoEnUsoPorOtro('nuevo@colegio.edu.pe', 'persona-1')).toBe(true);
+      expect(findFirstCuenta).toHaveBeenCalledWith({
+        where: { correo_acceso: 'nuevo@colegio.edu.pe', persona_id: { not: 'persona-1' } },
+        select: { id: true },
+      });
+      expect(findFirstPersona).toHaveBeenCalledWith({
+        where: {
+          correo: 'nuevo@colegio.edu.pe',
+          id: { not: 'persona-1' },
+          fecha_eliminacion: null,
+        },
+        select: { id: true },
+      });
+    });
+
+    it('CA-38: no cuenta el correo que ya es de la propia persona', async () => {
+      const repositorio = new RepositorioRolesPrisma({
+        cuenta_usuario: { findFirst: vi.fn().mockResolvedValue(null) },
+        persona: { findFirst: vi.fn().mockResolvedValue(null) },
+      } as never);
+
+      expect(await repositorio.correoEnUsoPorOtro('ana@colegio.edu.pe', 'persona-1')).toBe(false);
+    });
+  });
+
   describe('actualizarDatosPersona', () => {
+    it('CA-38: con correo de acceso actualiza la cuenta y el correo de la persona en una transacción', async () => {
+      const update = vi.fn().mockResolvedValue(FILA_PERSONA);
+      const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+      const tx = { persona: { update }, cuenta_usuario: { updateMany } };
+      const transaccion = vi.fn().mockImplementation((cb: (t: unknown) => unknown) => cb(tx));
+      const repositorio = new RepositorioRolesPrisma({ $transaction: transaccion } as never);
+
+      await repositorio.actualizarDatosPersona('persona-1', {
+        correoAcceso: 'nuevo@colegio.edu.pe',
+      });
+
+      expect(transaccion).toHaveBeenCalledTimes(1);
+      expect(updateMany).toHaveBeenCalledWith({
+        where: { persona_id: 'persona-1' },
+        data: { correo_acceso: 'nuevo@colegio.edu.pe', fecha_modificacion: expect.any(Date) },
+      });
+      expect(update.mock.calls[0][0].data.correo).toBe('nuevo@colegio.edu.pe');
+    });
+
+    it('CA-38: si el correo se tomó a la vez (violación de unicidad) responde 409', async () => {
+      const error = new Prisma.PrismaClientKnownRequestError('dup', {
+        code: 'P2002',
+        clientVersion: 'test',
+      });
+      const repositorio = new RepositorioRolesPrisma({
+        $transaction: vi.fn().mockRejectedValue(error),
+      } as never);
+
+      await expect(
+        repositorio.actualizarDatosPersona('persona-1', { correoAcceso: 'nuevo@colegio.edu.pe' }),
+      ).rejects.toThrow(ConflictException);
+    });
+
     it('CA-23: escribe el DNI en su columna cuando se envía', async () => {
       const update = vi.fn().mockResolvedValue(FILA_PERSONA);
       const repositorio = new RepositorioRolesPrisma({ persona: { update } } as never);
@@ -1264,7 +1331,7 @@ describe('RepositorioRolesPrisma (datos de la ficha)', () => {
       ).rejects.toBe(fallo);
     });
 
-    it('CA-23: traduce cada campo a su columna (incluido el DNI) y nunca escribe el correo', async () => {
+    it('CA-23: traduce cada campo a su columna (incluido el DNI) y no toca el correo si no se envía correoAcceso', async () => {
       const update = vi.fn().mockResolvedValue(FILA_PERSONA);
       const repositorio = new RepositorioRolesPrisma({ persona: { update } } as never);
       const fecha = new Date('1990-01-02');
@@ -1291,7 +1358,7 @@ describe('RepositorioRolesPrisma (datos de la ficha)', () => {
         telefono: 'E',
         direccion: 'F',
       });
-      expect(data).not.toHaveProperty('correo');
+      expect(data.correo).toBeUndefined();
     });
   });
 });

@@ -26,16 +26,19 @@ function crearServicio(estado: { tienePerfilVigente: boolean } | null) {
   const estadoParaEdicion = vi.fn().mockResolvedValue(estado);
   const actualizarDatosPersona = vi.fn().mockResolvedValue(FICHA);
   const existePersonaConDni = vi.fn().mockResolvedValue(false);
+  const correoEnUsoPorOtro = vi.fn().mockResolvedValue(false);
   const repositorio = {
     estadoParaEdicion,
     actualizarDatosPersona,
     existePersonaConDni,
+    correoEnUsoPorOtro,
   } as unknown as RepositorioRoles;
   return {
     servicio: new ActualizarPersonaService(repositorio),
     estadoParaEdicion,
     actualizarDatosPersona,
     existePersonaConDni,
+    correoEnUsoPorOtro,
   };
 }
 
@@ -127,5 +130,38 @@ describe('ActualizarPersonaService.actualizar', () => {
     await servicio.actualizar('persona-1', { nombres: 'Ana' });
 
     expect(existePersonaConDni).not.toHaveBeenCalled();
+  });
+
+  it('CA-38: cambia el correo de acceso normalizado cuando nadie más lo usa', async () => {
+    const { servicio, actualizarDatosPersona, correoEnUsoPorOtro } = crearServicio({
+      tienePerfilVigente: false,
+    });
+
+    await servicio.actualizar('persona-1', { correoAcceso: ' Nuevo@Colegio.edu.pe ' });
+
+    expect(correoEnUsoPorOtro).toHaveBeenCalledWith('nuevo@colegio.edu.pe', 'persona-1');
+    expect(actualizarDatosPersona).toHaveBeenCalledWith('persona-1', {
+      correoAcceso: 'nuevo@colegio.edu.pe',
+    });
+  });
+
+  it('CA-38: un correo que ya es de otra persona o cuenta responde 409 sin escribir', async () => {
+    const { servicio, actualizarDatosPersona, correoEnUsoPorOtro } = crearServicio({
+      tienePerfilVigente: false,
+    });
+    correoEnUsoPorOtro.mockResolvedValue(true);
+
+    await expect(
+      servicio.actualizar('persona-1', { correoAcceso: 'otro@colegio.edu.pe' }),
+    ).rejects.toThrow('Ese correo ya pertenece a otra persona o cuenta');
+    expect(actualizarDatosPersona).not.toHaveBeenCalled();
+  });
+
+  it('CA-38: sin enviar correo no consulta si está en uso', async () => {
+    const { servicio, correoEnUsoPorOtro } = crearServicio({ tienePerfilVigente: false });
+
+    await servicio.actualizar('persona-1', { telefono: '987654321' });
+
+    expect(correoEnUsoPorOtro).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -109,6 +110,9 @@ const SELECCION_ADMINISTRATIVO = {
   persona: { select: SELECCION_FICHA },
   cuenta_rol: { select: { rol: { select: { nombre: true } } } },
 } satisfies Prisma.cuenta_usuarioSelect;
+
+/** Fila de persona leída con `SELECCION_FICHA`. */
+type FilaFicha = Prisma.personaGetPayload<{ select: typeof SELECCION_FICHA }>;
 
 /** Datos de la ficha de una persona leída con `SELECCION_FICHA`; la fecha de nacimiento sale como AAAA-MM-DD. */
 function aDatosFicha(
@@ -304,33 +308,76 @@ export class RepositorioRolesPrisma implements RepositorioRoles {
    * baja posterior a la comprobación no impide la escritura; solo si la fila ya no existe Prisma lanza
    * P2025 y se responde 404.
    */
+  async correoEnUsoPorOtro(correo: string, personaId: string): Promise<boolean> {
+    const [cuenta, persona] = await Promise.all([
+      this.prisma.cuenta_usuario.findFirst({
+        where: { correo_acceso: correo, persona_id: { not: personaId } },
+        select: { id: true },
+      }),
+      this.prisma.persona.findFirst({
+        where: { correo, id: { not: personaId }, fecha_eliminacion: null },
+        select: { id: true },
+      }),
+    ]);
+    return cuenta !== null || persona !== null;
+  }
+
   async actualizarDatosPersona(
     personaId: string,
     cambios: CambiosDatosPersona,
   ): Promise<DatosFichaPersona> {
     try {
-      const persona = await this.prisma.persona.update({
-        where: { id: personaId },
-        data: {
-          nombres: cambios.nombres,
-          dni: cambios.dni,
-          apellido_paterno: cambios.apellidoPaterno,
-          apellido_materno: cambios.apellidoMaterno,
-          fecha_nacimiento: cambios.fechaNacimiento,
-          genero: cambios.genero,
-          telefono: cambios.telefono,
-          direccion: cambios.direccion,
-          fecha_modificacion: new Date(),
-        },
-        select: SELECCION_FICHA,
-      });
-      return aDatosFicha(persona);
+      return aDatosFicha(
+        cambios.correoAcceso === undefined
+          ? await this.escribirPersona(this.prisma, personaId, cambios)
+          : await this.prisma.$transaction((tx) => this.escribirConCorreo(tx, personaId, cambios)),
+      );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         throw new NotFoundException(MENSAJE_PERSONA_NO_EXISTE);
       }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Ese correo ya pertenece a otra persona o cuenta');
+      }
       throw error;
     }
+  }
+
+  /** Escribe los datos enviados de la persona y devuelve su fila de ficha. */
+  private escribirPersona(
+    cliente: Pick<Prisma.TransactionClient, 'persona'>,
+    personaId: string,
+    cambios: CambiosDatosPersona,
+  ): Promise<FilaFicha> {
+    return cliente.persona.update({
+      where: { id: personaId },
+      data: {
+        nombres: cambios.nombres,
+        dni: cambios.dni,
+        correo: cambios.correoAcceso,
+        apellido_paterno: cambios.apellidoPaterno,
+        apellido_materno: cambios.apellidoMaterno,
+        fecha_nacimiento: cambios.fechaNacimiento,
+        genero: cambios.genero,
+        telefono: cambios.telefono,
+        direccion: cambios.direccion,
+        fecha_modificacion: new Date(),
+      },
+      select: SELECCION_FICHA,
+    });
+  }
+
+  /** El correo de acceso de la cuenta y el correo de contacto de la persona cambian juntos, o ninguno. */
+  private async escribirConCorreo(
+    tx: Prisma.TransactionClient,
+    personaId: string,
+    cambios: CambiosDatosPersona,
+  ): Promise<FilaFicha> {
+    await tx.cuenta_usuario.updateMany({
+      where: { persona_id: personaId },
+      data: { correo_acceso: cambios.correoAcceso, fecha_modificacion: new Date() },
+    });
+    return this.escribirPersona(tx, personaId, cambios);
   }
 
   /**

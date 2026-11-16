@@ -61,6 +61,8 @@ export interface FilaAdministrativo extends DatosFichaPersona {
 export interface CambiosDatosPersona {
   nombres?: string;
   dni?: string;
+  /** Cambia el correo de acceso de la cuenta y el correo de contacto de la persona a la vez. */
+  correoAcceso?: string;
   apellidoPaterno?: string;
   apellidoMaterno?: string | null;
   fechaNacimiento?: Date;
@@ -137,6 +139,12 @@ export abstract class RepositorioRoles {
 
   /** Indica si el correo ya es de una cuenta (en cualquier estado) o de una persona no eliminada. */
   abstract correoDeAccesoEnUso(correo: string): Promise<boolean>;
+
+  /**
+   * Indica si el correo ya es el de acceso de la cuenta de otra persona o el correo de otra persona no eliminada;
+   * el que ya tiene la propia persona no cuenta, para poder reenviarlo sin chocar consigo misma.
+   */
+  abstract correoEnUsoPorOtro(correo: string, personaId: string): Promise<boolean>;
 
   /** Crea la persona (sin cuenta de acceso) y devuelve su identificador. */
   abstract crearPersona(datos: DatosPersonaNueva): Promise<{ id: string }>;

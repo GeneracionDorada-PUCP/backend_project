@@ -107,10 +107,9 @@ describe('ActualizarPersonaDto', () => {
     expect(dto).toMatchObject({ apellidoMaterno: null, telefono: null, direccion: null });
   });
 
-  it('CA-23: rechaza que se envíe correoAcceso (se cambia por el flujo de la cuenta)', async () => {
-    expect(await errores({ nombres: 'Ana', correoAcceso: 'otro@colegio.edu.pe' })).toEqual([
-      'correoAcceso',
-    ]);
+  it('CA-38: acepta un correoAcceso con formato válido y rechaza uno mal escrito', async () => {
+    expect(await errores({ nombres: 'Ana', correoAcceso: 'otro@colegio.edu.pe' })).toEqual([]);
+    expect(await errores({ nombres: 'Ana', correoAcceso: 'otro' })).toEqual(['correoAcceso']);
   });
 
   it('CA-23: acepta un DNI de 8 dígitos y lo recorta', async () => {
@@ -184,7 +183,7 @@ describe('ActualizarPersonaDto con el ValidationPipe real (como en main.ts)', ()
   it.each([
     ['dni en null', { dni: null }],
     ['dni vacío', { dni: '' }],
-    ['correoAcceso con valor', { correoAcceso: 'otro@colegio.edu.pe' }],
+    ['correoAcceso mal escrito', { correoAcceso: 'otro' }],
     ['correoAcceso en null', { correoAcceso: null }],
     ['correoAcceso vacío', { correoAcceso: '' }],
   ])('CA-23: responde 400 si llega %s', async (_caso, cuerpo) => {
@@ -197,6 +196,15 @@ describe('ActualizarPersonaDto con el ValidationPipe real (como en main.ts)', ()
     const dto = (await pipe.transform({ dni: '87654321' }, metadatos)) as ActualizarPersonaDto;
 
     expect(dto.dni).toBe('87654321');
+  });
+
+  it('CA-38: deja pasar un correoAcceso válido y lo recorta', async () => {
+    const dto = (await pipe.transform(
+      { correoAcceso: ' Otro@Colegio.edu.pe ' },
+      metadatos,
+    )) as ActualizarPersonaDto;
+
+    expect(dto.correoAcceso).toBe('Otro@Colegio.edu.pe');
   });
 
   it('CA-23: deja pasar un cuerpo sin dni ni correoAcceso', async () => {
