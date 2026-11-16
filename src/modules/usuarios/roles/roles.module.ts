@@ -4,17 +4,23 @@ import { AutenticacionModule } from '../../autenticacion/autenticacion.module.js
 import { AdministrativosController } from './api/administrativos.controller.js';
 import { GestionRolesController } from './api/gestion-roles.controller.js';
 import { PersonasDatosController } from './api/personas-datos.controller.js';
+import { RegistrarEstudianteController } from './api/registrar-estudiante.controller.js';
 import { RegistrarPersonaController } from './api/registrar-persona.controller.js';
+import { VinculosBusquedaController } from './api/vinculos-busqueda.controller.js';
 import { ActualizarPersonaService } from './aplicacion/actualizar-persona.service.js';
+import { BuscarVinculosService } from './aplicacion/buscar-vinculos.service.js';
 import { GestionRolesService } from './aplicacion/gestion-roles.service.js';
 import { ListarAdministrativosService } from './aplicacion/listar-administrativos.service.js';
+import { RegistrarEstudianteService } from './aplicacion/registrar-estudiante.service.js';
 import { RegistrarPersonaService } from './aplicacion/registrar-persona.service.js';
 import { RepositorioRoles } from './dominio/puertos/repositorio-roles.js';
+import { RepositorioVinculos } from './dominio/puertos/repositorio-vinculos.js';
 import { RepositorioRolesPrisma } from './infraestructura/repositorio-roles.prisma.js';
+import { RepositorioVinculosPrisma } from './infraestructura/repositorio-vinculos.prisma.js';
 
 /**
  * @description Submódulo de gestión de roles (TR-H09): consulta y cambio de los roles de una cuenta, alta de personas y
- * edición de los datos de las personas sin perfil.
+ * edición de los datos de las personas sin perfil, alta de estudiantes con sus apoderados y búsqueda de vínculos.
  * Importa Auditoría para registrar cada cambio y Autenticación para generar las credenciales de la
  * persona nueva.
  */
@@ -25,13 +31,18 @@ import { RepositorioRolesPrisma } from './infraestructura/repositorio-roles.pris
     AdministrativosController,
     RegistrarPersonaController,
     PersonasDatosController,
+    RegistrarEstudianteController,
+    VinculosBusquedaController,
   ],
   providers: [
     GestionRolesService,
     ListarAdministrativosService,
     RegistrarPersonaService,
     ActualizarPersonaService,
+    RegistrarEstudianteService,
+    BuscarVinculosService,
     { provide: RepositorioRoles, useClass: RepositorioRolesPrisma },
+    { provide: RepositorioVinculos, useClass: RepositorioVinculosPrisma },
   ],
   exports: [GestionRolesService],
 })

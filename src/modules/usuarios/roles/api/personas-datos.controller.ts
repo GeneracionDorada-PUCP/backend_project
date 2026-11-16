@@ -48,7 +48,7 @@ export class PersonasDatosController {
   @ApiOperation({
     summary: 'Editar los datos de una persona sin perfil',
     description:
-      'Actualiza solo los datos enviados: nombres, apellidos, fecha de nacimiento, género, teléfono y dirección. No cambia el DNI ni el correo de acceso (si se envían, responde 400). Solo se permite en personas sin perfil vigente de docente, estudiante o apoderado; esas se editan desde su pestaña. Devuelve la ficha actualizada. Rol: Administrador.',
+      'Actualiza solo los datos enviados: nombres, apellidos, DNI, fecha de nacimiento, género, teléfono y dirección. Puede cambiar el DNI (8 dígitos; 409 si lo tiene otra persona vigente) pero no el correo de acceso (si se envía, responde 400). Solo se permite en personas sin perfil vigente de docente, estudiante o apoderado; esas se editan desde su pestaña. Devuelve la ficha actualizada. Rol: Administrador.',
   })
   @ApiParam({ name: 'personaId', description: 'Identificador de la persona (UUID)' })
   @ApiOkResponse({ description: 'Ficha actualizada', type: FichaPersonaRespuesta })

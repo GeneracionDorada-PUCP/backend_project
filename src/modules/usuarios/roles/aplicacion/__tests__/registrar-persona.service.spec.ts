@@ -9,6 +9,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { Rol } from '../../../../../common/constants/roles.constants.js';
@@ -18,7 +19,9 @@ import {
   type CambioDeRoles,
   type EstadoPersonaRoles,
 } from '../../dominio/puertos/repositorio-roles.js';
+import type { RepositorioVinculos } from '../../dominio/puertos/repositorio-vinculos.js';
 import { CodigoAdvertencia } from '../../dominio/tipos/roles.types.js';
+import type { VinculoConEstudiante } from '../../dominio/tipos/vinculos.types.js';
 import {
   RegistrarPersonaService,
   type DatosPersonaARegistrar,
@@ -75,6 +78,8 @@ interface Opciones {
   fallaCredenciales?: Error;
   fallaAplicarRoles?: Error;
   fallaValidarCursos?: Error;
+  estudiantesExisten?: boolean;
+  dnisEnUso?: string[];
 }
 
 /** Dobles en memoria del puerto y de la autenticación; `orden` registra la secuencia de llamadas. */
@@ -115,11 +120,17 @@ function crear(opciones: Opciones = {}) {
         });
   });
   const autenticacion = { generarCredencialesPersona } as unknown as AutenticacionService;
+  const vinculos = {
+    estudiantesVigentesExisten: vi.fn().mockResolvedValue(opciones.estudiantesExisten ?? true),
+    dnisEnUso: vi.fn().mockResolvedValue(opciones.dnisEnUso ?? []),
+    vincularEstudiantes: anotar('vincular', { estudiantesCreados: 1, estudiantesVinculados: 1 }),
+  };
   const servicio = new RegistrarPersonaService(
     repositorio as unknown as RepositorioRoles,
     autenticacion,
+    vinculos as unknown as RepositorioVinculos,
   );
-  return { servicio, repositorio, generarCredencialesPersona, orden };
+  return { servicio, repositorio, generarCredencialesPersona, orden, vinculos };
 }
 
 describe('RegistrarPersonaService.registrar', () => {
@@ -451,5 +462,118 @@ describe('RegistrarPersonaService.registrar', () => {
     await servicio.registrar(datos(parcial), ACTOR);
 
     expect(repositorio.validarCursos).not.toHaveBeenCalled();
+  });
+});
+
+describe('RegistrarPersonaService.registrar · estudiantes a cargo', () => {
+  const nuevoEstudiante: VinculoConEstudiante = {
+    nuevo: {
+      nombres: 'Ana',
+      apellidoPaterno: 'Pérez',
+      dni: '71234568',
+      fechaNacimiento: new Date('2012-03-01'),
+      genero: 'Femenino',
+    },
+    parentesco: 'MADRE',
+    esPrincipal: true,
+  };
+  const existenteEstudiante: VinculoConEstudiante = {
+    estudianteId: 'est-1',
+    parentesco: 'MADRE',
+    esPrincipal: false,
+  };
+
+  it('CA-28: con Apoderado vincula a los estudiantes después de crear los perfiles', async () => {
+    const { servicio, vinculos, orden } = crear();
+
+    const resultado = await servicio.registrar(
+      datos({
+        roles: [Rol.APODERADO],
+        estudiantesACargo: [nuevoEstudiante, existenteEstudiante],
+      }),
+      ACTOR,
+    );
+
+    expect(vinculos.vincularEstudiantes).toHaveBeenCalledWith('persona-1', [
+      nuevoEstudiante,
+      existenteEstudiante,
+    ]);
+    expect(orden.indexOf('vincular')).toBeGreaterThan(orden.indexOf('aplicarRoles'));
+    expect(resultado.vinculos).toEqual({ estudiantesCreados: 1, estudiantesVinculados: 1 });
+  });
+
+  it('CA-29: sin el rol Apoderado responde 400 sin crear nada', async () => {
+    const { servicio, repositorio } = crear();
+
+    await expect(
+      servicio.registrar(
+        datos({ roles: [Rol.DOCENTE], estudiantesACargo: [existenteEstudiante] }),
+        ACTOR,
+      ),
+    ).rejects.toThrow(
+      'Solo se pueden indicar estudiantes a cargo si uno de los roles es Apoderado',
+    );
+    expect(repositorio.crearPersona).not.toHaveBeenCalled();
+  });
+
+  it('CA-29: un estudiante repetido o con el mismo DNI que el apoderado responde 400 sin crear nada', async () => {
+    const { servicio, repositorio } = crear();
+
+    await expect(
+      servicio.registrar(
+        datos({
+          roles: [Rol.APODERADO],
+          estudiantesACargo: [existenteEstudiante, existenteEstudiante],
+        }),
+        ACTOR,
+      ),
+    ).rejects.toThrow('Un estudiante no puede repetirse');
+    await expect(
+      servicio.registrar(
+        datos({
+          roles: [Rol.APODERADO],
+          estudiantesACargo: [
+            { ...nuevoEstudiante, nuevo: { ...nuevoEstudiante.nuevo!, dni: '12345678' } },
+          ],
+        }),
+        ACTOR,
+      ),
+    ).rejects.toThrow('Dos personas nuevas no pueden tener el mismo DNI');
+    expect(repositorio.crearPersona).not.toHaveBeenCalled();
+  });
+
+  it('CA-28: un estudiante existente que no existe o está dado de baja responde 422 sin crear nada', async () => {
+    const { servicio, repositorio, vinculos } = crear({ estudiantesExisten: false });
+
+    await expect(
+      servicio.registrar(
+        datos({ roles: [Rol.APODERADO], estudiantesACargo: [existenteEstudiante] }),
+        ACTOR,
+      ),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(vinculos.estudiantesVigentesExisten).toHaveBeenCalledWith(['est-1']);
+    expect(repositorio.crearPersona).not.toHaveBeenCalled();
+  });
+
+  it('CA-29: el DNI de un estudiante nuevo en uso responde 409 sin crear nada', async () => {
+    const { servicio, repositorio, vinculos } = crear({ dnisEnUso: ['71234568'] });
+
+    await expect(
+      servicio.registrar(
+        datos({ roles: [Rol.APODERADO], estudiantesACargo: [nuevoEstudiante] }),
+        ACTOR,
+      ),
+    ).rejects.toThrow(ConflictException);
+    expect(vinculos.dnisEnUso).toHaveBeenCalledWith(['71234568']);
+    expect(repositorio.crearPersona).not.toHaveBeenCalled();
+  });
+
+  it('CA-28: sin estudiantes a cargo no toca el puerto de vínculos', async () => {
+    const { servicio, vinculos } = crear();
+
+    const resultado = await servicio.registrar(datos({ roles: [Rol.APODERADO] }), ACTOR);
+
+    expect(vinculos.vincularEstudiantes).not.toHaveBeenCalled();
+    expect(resultado.vinculos).toBeUndefined();
   });
 });

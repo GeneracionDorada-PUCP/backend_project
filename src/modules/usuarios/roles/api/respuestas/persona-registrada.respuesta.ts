@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Rol } from '../../../../../common/constants/roles.constants.js';
 import { CodigoAdvertencia, type PerfilGestionado } from '../../dominio/tipos/roles.types.js';
 
@@ -33,4 +33,11 @@ export class PersonaRegistradaRespuesta {
     isArray: true,
   })
   perfilesActivados: PerfilGestionado[];
+
+  @ApiPropertyOptional({
+    description:
+      'Estudiantes creados y enlazados al apoderado; solo viene si se indicaron estudiantes a cargo',
+    example: { estudiantesCreados: 1, estudiantesVinculados: 1 },
+  })
+  vinculos?: { estudiantesCreados: number; estudiantesVinculados: number };
 }

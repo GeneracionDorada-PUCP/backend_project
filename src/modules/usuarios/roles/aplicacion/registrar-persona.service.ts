@@ -1,14 +1,31 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { AutenticacionService } from '../../../autenticacion/aplicacion/autenticacion.service.js';
 import { RepositorioRoles } from '../dominio/puertos/repositorio-roles.js';
+import { RepositorioVinculos } from '../dominio/puertos/repositorio-vinculos.js';
+import { problemaEnVinculosConEstudiantes } from '../dominio/reglas/validar-vinculos.js';
 import { advertenciasDeDirector } from '../dominio/reglas/validar-cambio-de-roles.js';
 import type { CodigoAdvertencia, PerfilGestionado } from '../dominio/tipos/roles.types.js';
+import type {
+  ResultadoVinculacion,
+  VinculoConEstudiante,
+} from '../dominio/tipos/vinculos.types.js';
 
 const MENSAJE_DNI_REPETIDO =
   'Ya existe una persona registrada con ese DNI. Gestione sus roles desde su ficha.';
 const MENSAJE_CORREO_EN_USO = 'El correo de acceso ya está registrado en el sistema';
 const MENSAJE_CURSOS_SIN_DOCENTE = 'Solo se pueden indicar cursos si uno de los roles es Docente';
+const MENSAJE_ESTUDIANTES_SIN_APODERADO =
+  'Solo se pueden indicar estudiantes a cargo si uno de los roles es Apoderado';
+const MENSAJE_ESTUDIANTE_NO_EXISTE =
+  'Uno de los estudiantes seleccionados no existe o está dado de baja';
+const MENSAJE_DNI_REPETIDO_EN_SOLICITUD = 'Dos personas nuevas no pueden tener el mismo DNI';
 
 /** Roles con los que se puede dar de alta una persona; Tutor y Estudiante se asignan por otras vías. */
 export type RolRegistrable =
@@ -27,6 +44,8 @@ export interface DatosPersonaARegistrar {
   correoAcceso: string;
   roles: RolRegistrable[];
   cursosIds?: string[];
+  /** Estudiantes a cargo del apoderado, existentes o nuevos; solo con el rol Apoderado. */
+  estudiantesACargo?: VinculoConEstudiante[];
 }
 
 /** Ids de lo creado, los avisos sobre el cargo de Director y los perfiles que se crearon con los roles. */
@@ -36,6 +55,8 @@ export interface PersonaRegistrada {
   correoAcceso: string;
   advertencias: CodigoAdvertencia[];
   perfilesActivados: PerfilGestionado[];
+  /** Estudiantes creados y enlazados al apoderado; solo viene si se indicaron estudiantes a cargo. */
+  vinculos?: ResultadoVinculacion;
 }
 
 /** Perfiles que acompañan a cada rol pedido, en el orden de los roles; Director y Administrador no tienen. */
@@ -60,6 +81,7 @@ export class RegistrarPersonaService {
   constructor(
     private readonly repositorio: RepositorioRoles,
     private readonly autenticacion: AutenticacionService,
+    private readonly vinculos: RepositorioVinculos,
   ) {}
 
   /**
@@ -77,6 +99,7 @@ export class RegistrarPersonaService {
     actorCuentaId: string,
   ): Promise<PersonaRegistrada> {
     await this.exigirCursosValidos(datos);
+    await this.exigirEstudiantesValidos(datos);
     const correoAcceso = datos.correoAcceso.trim().toLowerCase();
     await this.exigirDatosLibres(datos.dni, correoAcceso);
 
@@ -94,12 +117,15 @@ export class RegistrarPersonaService {
       datos,
     );
 
+    const vinculos = await this.vincularEstudiantes(personaId, datos.estudiantesACargo ?? []);
+
     return {
       personaId,
       cuentaId: credenciales.cuentaUsuarioId,
       correoAcceso: credenciales.correoAcceso,
       advertencias: await this.advertencias(personaId, actorCuentaId, datos.roles),
       perfilesActivados: perfiles,
+      ...(vinculos ? { vinculos } : {}),
     };
   }
 
@@ -124,6 +150,49 @@ export class RegistrarPersonaService {
       });
     }
     return perfiles;
+  }
+
+  /** Enlaza los estudiantes a cargo al perfil de apoderado recién creado; sin estudiantes no consulta nada. */
+  private async vincularEstudiantes(
+    personaId: string,
+    estudiantes: readonly VinculoConEstudiante[],
+  ): Promise<ResultadoVinculacion | undefined> {
+    return estudiantes.length > 0
+      ? this.vinculos.vincularEstudiantes(personaId, estudiantes)
+      : undefined;
+  }
+
+  /**
+   * Los estudiantes a cargo solo se admiten con el rol Apoderado y deben cumplir las reglas de vínculo: cada
+   * uno existente (y vigente) o nuevo, sin repetidos y con DNI libres, distintos entre sí y del de la persona.
+   * Se comprueba antes de crear nada.
+   */
+  private async exigirEstudiantesValidos(datos: DatosPersonaARegistrar): Promise<void> {
+    const estudiantes = datos.estudiantesACargo ?? [];
+    if (estudiantes.length === 0) {
+      return;
+    }
+    if (!datos.roles.includes(Rol.APODERADO)) {
+      throw new BadRequestException(MENSAJE_ESTUDIANTES_SIN_APODERADO);
+    }
+    const problema = problemaEnVinculosConEstudiantes(estudiantes);
+    if (problema) {
+      throw new BadRequestException(problema);
+    }
+    const dnisNuevos = estudiantes.flatMap((e) => (e.nuevo ? [e.nuevo.dni] : []));
+    if (dnisNuevos.includes(datos.dni)) {
+      throw new BadRequestException(MENSAJE_DNI_REPETIDO_EN_SOLICITUD);
+    }
+    const existentes = estudiantes.flatMap((e) => (e.estudianteId ? [e.estudianteId] : []));
+    if (!(await this.vinculos.estudiantesVigentesExisten(existentes))) {
+      throw new UnprocessableEntityException(MENSAJE_ESTUDIANTE_NO_EXISTE);
+    }
+    if (dnisNuevos.length > 0) {
+      const enUso = await this.vinculos.dnisEnUso(dnisNuevos);
+      if (enUso.length > 0) {
+        throw new ConflictException(`Ya existe una persona registrada con el DNI ${enUso[0]}`);
+      }
+    }
   }
 
   /** Los cursos solo se admiten con el rol Docente y deben ser válidos; se comprueba antes de crear nada. */

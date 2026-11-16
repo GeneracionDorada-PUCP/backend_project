@@ -14,9 +14,14 @@ import {
   IsUUID,
   Matches,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
 import { Rol } from '../../../../../common/constants/roles.constants.js';
 import type { RolRegistrable } from '../../aplicacion/registrar-persona.service.js';
+import { VinculoConEstudianteDto } from './vinculos.dto.js';
+
+/** Máximo de estudiantes que se pueden enlazar a un apoderado en una sola alta. */
+const MAXIMO_ESTUDIANTES_A_CARGO = 10;
 
 /** Roles con los que se puede dar de alta una persona; Tutor y Estudiante se asignan por otras vías. */
 const ROLES_REGISTRABLES = [Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE, Rol.APODERADO] as const;
@@ -113,4 +118,19 @@ export class RegistrarPersonaDto {
   @ArrayUnique({ message: 'cursosIds no debe tener elementos repetidos' })
   @IsUUID('all', { each: true, message: 'Cada curso debe ser un identificador UUID válido' })
   cursosIds?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Estudiantes a cargo del apoderado, existentes o nuevos, cada uno con su parentesco; solo se admite si roles incluye Apoderado',
+    type: VinculoConEstudianteDto,
+    isArray: true,
+  })
+  @IsOptional()
+  @IsArray({ message: 'estudiantesACargo debe ser un arreglo' })
+  @ArrayMaxSize(MAXIMO_ESTUDIANTES_A_CARGO, {
+    message: `Se admiten como máximo ${MAXIMO_ESTUDIANTES_A_CARGO} estudiantes a cargo por alta`,
+  })
+  @ValidateNested({ each: true })
+  @Type(() => VinculoConEstudianteDto)
+  estudiantesACargo?: VinculoConEstudianteDto[];
 }

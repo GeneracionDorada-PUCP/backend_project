@@ -167,4 +167,43 @@ describe('RegistrarPersonaDto', () => {
     const mal = { ...VALIDO, nombres: '', apellidoPaterno: '', genero: '' };
     expect((await errores(mal)).sort()).toEqual(['apellidoPaterno', 'genero', 'nombres']);
   });
+
+  describe('estudiantesACargo', () => {
+    const nuevo = {
+      nombres: 'Ana',
+      apellidoPaterno: 'Pérez',
+      dni: '71234568',
+      fechaNacimiento: '2012-03-01',
+      genero: 'Femenino',
+    };
+
+    it('CA-28: acepta estudiantes existentes y nuevos con su parentesco y convierte la fecha', async () => {
+      const cuerpo = plainToInstance(RegistrarPersonaDto, {
+        ...VALIDO,
+        roles: [Rol.APODERADO],
+        estudiantesACargo: [
+          { estudianteId: CURSO_1, parentesco: 'PADRE', esPrincipal: false },
+          { nuevo, parentesco: 'MADRE', esPrincipal: true },
+        ],
+      });
+
+      expect(await validate(cuerpo)).toEqual([]);
+      expect(cuerpo.estudiantesACargo![1]!.nuevo!.fechaNacimiento).toEqual(new Date('2012-03-01'));
+    });
+
+    it('CA-28: rechaza un parentesco inválido, un estudiante nuevo sin género o un id que no es UUID', async () => {
+      const mal = plainToInstance(RegistrarPersonaDto, {
+        ...VALIDO,
+        roles: [Rol.APODERADO],
+        estudiantesACargo: [
+          { estudianteId: 'no-uuid', parentesco: 'PRIMO', esPrincipal: false },
+          { nuevo: { ...nuevo, genero: '' }, parentesco: 'MADRE', esPrincipal: true },
+        ],
+      });
+
+      const resultado = await validate(mal);
+
+      expect(resultado.map((e) => e.property)).toEqual(['estudiantesACargo']);
+    });
+  });
 });
