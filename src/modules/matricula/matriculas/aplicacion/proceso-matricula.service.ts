@@ -157,8 +157,12 @@ export class ProcesoMatriculaService {
       (o) => !conMatricula.has(o.estudianteId) && o.gradoDestino !== null,
     );
     if (pendientes.length > 0) {
+      // La búsqueda también aplica a quienes aún no inician la matrícula del año
       const estudiantes = await this.prisma.estudiante.findMany({
-        where: { id: { in: pendientes.map((o) => o.estudianteId) } },
+        where: {
+          id: { in: pendientes.map((o) => o.estudianteId) },
+          ...this.filtroBusqueda(opciones?.textoBusqueda),
+        },
         select: {
           id: true,
           codigo_estudiante: true,
@@ -298,6 +302,22 @@ export class ProcesoMatriculaService {
       where: { id: estudiante.persona_id },
       data: { telefono: datos.telefonoContacto, fecha_modificacion: new Date() },
     });
+  }
+
+  private filtroBusqueda(texto?: string): Prisma.estudianteWhereInput {
+    const termino = texto?.trim();
+    if (!termino) {
+      return {};
+    }
+    return {
+      OR: [
+        { codigo_estudiante: { contains: termino, mode: 'insensitive' } },
+        { persona: { dni: { contains: termino, mode: 'insensitive' } } },
+        { persona: { nombres: { contains: termino, mode: 'insensitive' } } },
+        { persona: { apellido_paterno: { contains: termino, mode: 'insensitive' } } },
+        { persona: { apellido_materno: { contains: termino, mode: 'insensitive' } } },
+      ],
+    };
   }
 
   private aFila(
