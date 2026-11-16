@@ -262,7 +262,9 @@ export class AvanceCalificacionesService {
       fechaLimite: nodo.fecha_limite,
       pesoComponente: Number(nodo.peso_componente),
       unidad,
-      competencia,
+      // La competencia del padre sirve para consolidación/cobertura, pero no es competencia
+      // propia de la hoja hija y no debe mostrarse como tal en Registro de notas.
+      competencia: nodo.competencia_id ? nodo.competencia : null,
     }));
   }
 

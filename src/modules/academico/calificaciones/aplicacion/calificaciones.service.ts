@@ -355,7 +355,8 @@ export class CalificacionesService {
         titulo: entregable.titulo,
         fechaLimite: entregable.fecha_limite,
         peso: Number(entregable.peso_componente),
-        competencia: linaje.competencia?.nombre ?? null,
+        // La competencia del padre es contexto de consolidación, no una asociación propia de la hoja.
+        competencia: entregable.competencia?.nombre ?? null,
         unidad: linaje.ancestros[0]?.titulo ?? null,
         estado: entregable.estado,
       },

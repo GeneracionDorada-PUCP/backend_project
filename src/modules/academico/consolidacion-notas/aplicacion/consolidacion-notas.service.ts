@@ -20,8 +20,8 @@ import {
   bloquearAsignacionPeriodo,
 } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 import {
-  consolidarPromedioNumerico,
-  consolidarPromedioCualitativo,
+  consolidarPromedioNumericoPonderado,
+  consolidarPromedioCualitativoPonderado,
   evidenciaCalificada,
 } from '../dominio/consolidacion-notas.js';
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
@@ -47,6 +47,7 @@ interface NodoEntregable {
   estado: estado_entregable;
   entregable_padre_id: string | null;
   competencia_id: string | null;
+  peso_componente: Prisma.Decimal | number;
   asignacion_curso_id?: string;
   asignacion_curso?: {
     docente_componente?: {
@@ -828,6 +829,7 @@ export class ConsolidacionNotasService {
           estado: true,
           entregable_padre_id: true,
           competencia_id: true,
+          peso_componente: true,
           asignacion_curso_id: true,
           asignacion_curso: {
             select: {
@@ -958,9 +960,11 @@ export class ConsolidacionNotasService {
         );
         const aplicables = entregables.filter((item) => item.cobertura.resultado !== 'APLICA');
         const exigidas = aplicables.filter((item) => item.cobertura.resultado === 'NO_APLICA');
-        const calificadas = exigidas
-          .flatMap((item) => item.evidencias)
-          .filter((item) => evidenciaCalificada(item, contexto.tipoRegistro));
+        const calificadas = exigidas.flatMap((item) =>
+          item.evidencias
+            .filter((evidencia) => evidenciaCalificada(evidencia, contexto.tipoRegistro))
+            .map((evidencia) => ({ evidencia, peso: Number(item.hoja.peso_componente) })),
+        );
         const hojasPendientes = exigidas
           .filter(
             (item) =>
@@ -979,17 +983,26 @@ export class ConsolidacionNotasService {
               : 'CALIFICADO';
         const calculo =
           contexto.tipoRegistro === tipo_registro.CUANTITATIVO && estado === 'CALIFICADO'
-            ? consolidarPromedioNumerico(
-                calificadas.map((item) => item.nota_original!),
+            ? consolidarPromedioNumericoPonderado(
+                calificadas.map((item) => ({
+                  valor: item.evidencia.nota_original!,
+                  peso: item.peso,
+                })),
                 contexto.equivalencias,
               )
             : null;
         const cualitativo =
           contexto.tipoRegistro === tipo_registro.CUALITATIVO && estado === 'CALIFICADO'
-            ? consolidarPromedioCualitativo(
+            ? consolidarPromedioCualitativoPonderado(
                 calificadas
-                  .filter((item) => item.nivel_logro)
-                  .map((item) => ({ id: item.nivel_logro_id!, nombre: item.nivel_logro!.nombre })),
+                  .filter((item) => item.evidencia.nivel_logro)
+                  .map((item) => ({
+                    nivel: {
+                      id: item.evidencia.nivel_logro_id!,
+                      nombre: item.evidencia.nivel_logro!.nombre,
+                    },
+                    peso: item.peso,
+                  })),
               )
             : null;
         const nivelSugerido = calculo

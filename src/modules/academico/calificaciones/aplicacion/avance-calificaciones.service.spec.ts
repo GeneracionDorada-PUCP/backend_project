@@ -96,7 +96,7 @@ function crear(nodos: unknown[] = [unidad, hojaHeredada, borrador], docenteId = 
 }
 
 describe('AvanceCalificacionesService', () => {
-  it('lista solo hojas publicadas, con unidad, competencia heredada y avance', async () => {
+  it('lista solo hojas publicadas, con unidad y avance sin exponer competencia heredada', async () => {
     const { service } = crear();
 
     const hojas = await service.listarHojas('cuenta', 'asignacion', 'periodo');
@@ -104,7 +104,7 @@ describe('AvanceCalificacionesService', () => {
     expect(hojas.map((hoja) => hoja.id)).toEqual(['hoja-1']);
     expect(hojas[0]).toMatchObject({
       unidad: { id: 'unidad', titulo: 'unidad' },
-      competencia: { id: 'c1', nombre: 'Indaga' },
+      competencia: null,
       total: 1,
       calificados: 1,
       exonerados: 1,
