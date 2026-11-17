@@ -14,7 +14,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { parentesco } from '@prisma/client';
 import { DatosRegistroEstudiante } from '../../dominio/estudiante.types.js';
 
-export class CreateEstudianteDto implements DatosRegistroEstudiante {
+export class BaseEstudianteDto implements DatosRegistroEstudiante {
   @ApiProperty({
     description: 'Código único institucional del estudiante',
     example: 'EST-2026-001',

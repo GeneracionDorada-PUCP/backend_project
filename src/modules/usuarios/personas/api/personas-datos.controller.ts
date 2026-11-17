@@ -27,7 +27,7 @@ import { FichaPersonaRespuesta } from './respuestas/ficha-persona.respuesta.js';
  * `personas` con el alta y la gestión de roles, pero va en su propio controlador para no mezclar
  * responsabilidades. Solo el Administrador edita.
  */
-@ApiTags('Usuarios · Roles')
+@ApiTags('Usuarios · Personas')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({
   description: 'No autenticado o token inválido',

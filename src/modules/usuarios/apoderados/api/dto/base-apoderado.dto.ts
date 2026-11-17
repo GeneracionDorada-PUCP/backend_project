@@ -14,7 +14,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { parentesco } from '@prisma/client';
 import { DatosRegistroApoderado } from '../../dominio/apoderado.types.js';
 
-export class CreateApoderadoDto implements DatosRegistroApoderado {
+export class BaseApoderadoDto implements DatosRegistroApoderado {
   @ApiProperty({
     description: 'Nombres de la persona',
     example: 'Carlos Alberto',

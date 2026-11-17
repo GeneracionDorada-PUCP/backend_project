@@ -40,7 +40,7 @@ import { EstudianteEncontradoRespuesta } from '../../vinculos/api/respuestas/vin
  * sus apoderados y reemplazo del conjunto completo con las reglas de mínimo y de principal. Solo el Administrador.
  * Debe registrarse antes que `EstudiantesController`, cuyo `GET /estudiantes/:id` capturaría `buscar`.
  */
-@ApiTags('Usuarios · Roles')
+@ApiTags('Usuarios · Estudiantes')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({
   description: 'No autenticado o token inválido',

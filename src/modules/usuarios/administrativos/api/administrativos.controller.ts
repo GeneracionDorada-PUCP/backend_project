@@ -23,7 +23,7 @@ import { ListaAdministrativosRespuesta } from './respuestas/lista-administrativo
 /**
  * @description Listado de Director y Administradores (TR-H09). Solo el Administrador lo consulta.
  */
-@ApiTags('Usuarios · Roles')
+@ApiTags('Usuarios · Administrativos')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({
   description: 'No autenticado o token inválido',

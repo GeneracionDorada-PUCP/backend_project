@@ -29,7 +29,7 @@ import { PersonaRegistradaRespuesta } from './respuestas/persona-registrada.resp
  * controlador porque su ruta (`personas`) no cuelga de la de gestión de roles de una persona
  * (`personas/:personaId/roles`). Solo el Administrador registra; quien actúa sale siempre de la sesión.
  */
-@ApiTags('Usuarios · Roles')
+@ApiTags('Usuarios · Personas')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({
   description: 'No autenticado o token inválido',

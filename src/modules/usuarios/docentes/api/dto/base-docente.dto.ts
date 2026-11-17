@@ -18,7 +18,7 @@ import { DatosRegistroDocente } from '../../dominio/docente.types.js';
 /**
  * @description DTO para el registro integral de un docente con sus datos personales y especialidades
  */
-export class CreateDocenteDto implements DatosRegistroDocente {
+export class BaseDocenteDto implements DatosRegistroDocente {
   @ApiProperty({
     description: 'Nombres de la persona',
     example: 'Juan Carlos',

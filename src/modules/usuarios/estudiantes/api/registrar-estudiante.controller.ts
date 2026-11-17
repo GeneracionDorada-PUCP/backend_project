@@ -27,7 +27,7 @@ import { EstudianteRegistradoRespuesta } from './respuestas/estudiante-registrad
  * @description Alta de un estudiante con sus apoderados desde «Registrar persona» (TR-H09). El estudiante
  * no tiene cuenta ni matrícula. Solo el Administrador registra.
  */
-@ApiTags('Usuarios · Roles')
+@ApiTags('Usuarios · Estudiantes')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({
   description: 'No autenticado o token inválido',

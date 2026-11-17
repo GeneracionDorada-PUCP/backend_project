@@ -38,7 +38,7 @@ import { ApoderadoEncontradoRespuesta } from '../../vinculos/api/respuestas/vinc
  * sus estudiantes y reemplazo del conjunto completo con las reglas de mínimo y de principal. Solo el Administrador.
  * Debe registrarse antes que `ApoderadosController`, cuyo `GET /apoderados/:id` capturaría `buscar`.
  */
-@ApiTags('Usuarios · Roles')
+@ApiTags('Usuarios · Apoderados')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({
   description: 'No autenticado o token inválido',
