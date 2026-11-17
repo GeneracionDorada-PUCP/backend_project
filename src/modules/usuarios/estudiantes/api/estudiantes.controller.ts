@@ -25,6 +25,18 @@ import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
+
+/** El estado del estudiante solo viaja al Director y al Administrador, que son quienes lo administran. */
+function estadoSoloParaAdministracion(
+  estudiante: EstudianteEntity,
+  rolesSesion: string[] | undefined,
+): EstudianteEntity {
+  if (!rolesSesion?.some((rol) => rol === Rol.ADMINISTRADOR || rol === Rol.DIRECTOR)) {
+    delete estudiante.estado;
+  }
+  return estudiante;
+}
 
 /**
  * @description Controlador HTTP para la gestión del recurso estudiantes.
@@ -76,8 +88,9 @@ export class EstudiantesController {
     type: [EstudianteEntity],
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  findAll(): Promise<EstudianteEntity[]> {
-    return this.estudiantesService.findAll();
+  async findAll(@CurrentUser('roles') rolesSesion?: string[]): Promise<EstudianteEntity[]> {
+    const estudiantes = await this.estudiantesService.findAll();
+    return estudiantes.map((estudiante) => estadoSoloParaAdministracion(estudiante, rolesSesion));
   }
 
   /**
@@ -94,8 +107,11 @@ export class EstudiantesController {
     type: EstudianteEntity,
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<EstudianteEntity> {
-    return this.estudiantesService.findOne(id);
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('roles') rolesSesion?: string[],
+  ): Promise<EstudianteEntity> {
+    return estadoSoloParaAdministracion(await this.estudiantesService.findOne(id), rolesSesion);
   }
 
   /**

@@ -7,6 +7,8 @@ import {
   FiltroEstudiante,
 } from '../dominio/estudiante.types.js';
 import { EstudianteEntity } from '../dominio/estudiante.entity.js';
+import { ConsultaMatriculaVigente } from '../dominio/consulta-matricula-vigente.js';
+import { estadoDeEstudiante } from '../../dominio/estado-persona.js';
 
 /**
  * @description Inclusión estándar para consultas de estudiante con persona y apoderados
@@ -29,7 +31,10 @@ const ESTUDIANTE_INCLUDE_RELACIONES = {
  */
 @Injectable()
 export class EstudiantesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly matriculasVigentes: ConsultaMatriculaVigente,
+  ) {}
 
   /**
    * Registra un nuevo estudiante junto a sus datos personales y apoderado
@@ -121,7 +126,7 @@ export class EstudiantesService {
       return nuevoEstudiante;
     });
 
-    return this.findOne(estudianteCreado.id);
+    return this.leerUno(estudianteCreado.id);
   }
 
   /**
@@ -154,13 +159,37 @@ export class EstudiantesService {
       ],
     });
 
-    return estudiantes.map((estudiante) => EstudianteEntity.fromPrisma(estudiante));
+    const { hayAnioActivo, vigentes } = await this.matriculasVigentes.deEstudiantes(
+      estudiantes.map((estudiante) => estudiante.id),
+    );
+    return estudiantes.map((estudiante) =>
+      this.conEstado(EstudianteEntity.fromPrisma(estudiante), hayAnioActivo, vigentes),
+    );
   }
 
   /**
-   * Busca un estudiante por su ID
+   * Busca un estudiante por su ID, con el estado que se muestra
    */
   async findOne(id: string): Promise<EstudianteEntity> {
+    const estudiante = await this.leerUno(id);
+    const { hayAnioActivo, vigentes } = await this.matriculasVigentes.deEstudiantes([
+      estudiante.id,
+    ]);
+    return this.conEstado(estudiante, hayAnioActivo, vigentes);
+  }
+
+  /** Estado que se muestra: activo si tiene matrícula vigente en el año activo; sin año activo, ninguno. */
+  private conEstado(
+    estudiante: EstudianteEntity,
+    hayAnioActivo: boolean,
+    vigentes: ReadonlySet<string>,
+  ): EstudianteEntity {
+    estudiante.estado = estadoDeEstudiante(hayAnioActivo ? vigentes.has(estudiante.id) : null);
+    return estudiante;
+  }
+
+  /** Lee un estudiante no eliminado; las operaciones internas la usan para no calcular el estado. */
+  private async leerUno(id: string): Promise<EstudianteEntity> {
     const estudiante = await this.prisma.estudiante.findUnique({
       where: { id },
       include: ESTUDIANTE_INCLUDE_RELACIONES,
@@ -177,7 +206,7 @@ export class EstudiantesService {
    * Actualiza los datos de un estudiante
    */
   async update(id: string, dto: DatosActualizacionEstudiante): Promise<EstudianteEntity> {
-    const estudianteActual = await this.findOne(id);
+    const estudianteActual = await this.leerUno(id);
 
     // Validar código si cambia
     if (dto.codigoEstudiante && dto.codigoEstudiante !== estudianteActual.codigoEstudiante) {
@@ -309,14 +338,14 @@ export class EstudiantesService {
       }
     });
 
-    return this.findOne(id);
+    return this.leerUno(id);
   }
 
   /**
    * Desactiva lógicamente un estudiante
    */
   async remove(id: string): Promise<{ message: string }> {
-    await this.findOne(id);
+    await this.leerUno(id);
 
     await this.prisma.estudiante.update({
       where: { id },
