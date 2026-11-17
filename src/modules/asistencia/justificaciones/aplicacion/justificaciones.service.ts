@@ -77,10 +77,16 @@ export class JustificacionesService {
     const docente = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT d.id FROM docente d JOIN cuenta_usuario c ON c.persona_id = d.persona_id
       WHERE c.id = ${cuentaId}::uuid AND d.activo = true`;
-    if (!docente[0]) throw new NotFoundException('No se encontró el perfil docente del tutor.');
+    if (!docente[0]) {
+      throw new NotFoundException('No se encontró el perfil docente del tutor.');
+    }
     const incidencias = await this.leerRegistro(seccion.id, registroId);
-    if (!incidencias) throw new NotFoundException('La incidencia no pertenece a su sección.');
-    if (incidencias.justificacion) throw new ConflictException('La incidencia ya tiene una justificación.');
+    if (!incidencias) {
+      throw new NotFoundException('La incidencia no pertenece a su sección.');
+    }
+    if (incidencias.justificacion) {
+      throw new ConflictException('La incidencia ya tiene una justificación.');
+    }
     const creada = await this.prisma.justificacion.create({
       data: {
         registro_asistencia_id: registroId,
@@ -126,11 +132,15 @@ export class JustificacionesService {
       },
       select: { motivo: true, registro_asistencia_id: true },
     });
-    if (!anterior) throw new NotFoundException('La justificación no pertenece a su sección.');
+    if (!anterior) {
+      throw new NotFoundException('La justificación no pertenece a su sección.');
+    }
     const docente = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT d.id FROM docente d JOIN cuenta_usuario c ON c.persona_id = d.persona_id
       WHERE c.id = ${cuentaId}::uuid AND d.activo = true`;
-    if (!docente[0]) throw new NotFoundException('No se encontró el perfil docente del tutor.');
+    if (!docente[0]) {
+      throw new NotFoundException('No se encontró el perfil docente del tutor.');
+    }
     await this.prisma.justificacion.update({
       where: { id: justificacionId },
       data: { motivo, justificada_por_id: docente[0].id, fecha_modificacion: new Date() },
@@ -145,7 +155,9 @@ export class JustificacionesService {
       datosDespues: { registroAsistenciaId: anterior.registro_asistencia_id, motivo }, resultado: ResultadoAuditoria.EXITO,
     });
     const incidencia = await this.leerRegistro(seccion.id, anterior.registro_asistencia_id);
-    if (!incidencia) throw new NotFoundException('La incidencia ya no está disponible.');
+    if (!incidencia) {
+      throw new NotFoundException('La incidencia ya no está disponible.');
+    }
     return incidencia;
   }
 
@@ -170,7 +182,9 @@ export class JustificacionesService {
   }
 
   private aIncidencia(fila: FilaIncidencia): IncidenciaJustificable {
-    if (!fila.fecha || !fila.estado) throw new BadRequestException('Registro de asistencia inválido.');
+    if (!fila.fecha || !fila.estado) {
+      throw new BadRequestException('Registro de asistencia inválido.');
+    }
     return {
       registroAsistenciaId: fila.registro_asistencia_id,
       fecha: fila.fecha,
