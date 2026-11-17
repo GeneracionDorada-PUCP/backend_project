@@ -1,6 +1,7 @@
 import type { estado_cuenta } from '@prisma/client';
 import type { RolTipo } from '../../../../../common/constants/roles.constants.js';
 import type { ContextoRoles, PerfilGestionado } from '../tipos/roles.types.js';
+import type { EstadoPersona } from '../../../dominio/estado-persona.js';
 
 /** Persona con su cuenta de acceso (si la tiene) y la situación que las reglas de roles necesitan. */
 export interface EstadoPersonaRoles {
@@ -51,6 +52,8 @@ export interface FilaAdministrativo extends DatosFichaPersona {
   cuentaId: string;
   correoAcceso: string;
   estadoCuenta: estado_cuenta;
+  /** Estado que se muestra, calculado en el servidor. */
+  estado: EstadoPersona;
   roles: RolTipo[];
 }
 

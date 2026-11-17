@@ -42,7 +42,7 @@ describe('ApoderadosService: estado de la cuenta del apoderado', () => {
 
     const [apoderado] = await servicio.findAll();
 
-    expect(apoderado.estadoCuenta).toBe('BLOQUEADA');
+    expect(apoderado.estado).toBe('BLOQUEADO');
     const incluir = prisma.apoderado.findMany.mock.calls[0][0].include;
     // Solo el estado: nunca la fila completa de la cuenta (contraseña incluida)
     expect(incluir.persona.include.cuenta_usuario).toEqual({ select: { estado: true } });
@@ -53,22 +53,22 @@ describe('ApoderadosService: estado de la cuenta del apoderado', () => {
 
     const apoderado = await servicio.findOne('apo-1');
 
-    expect(apoderado.estadoCuenta).toBe('PENDIENTE');
+    expect(apoderado.estado).toBe('PENDIENTE');
   });
 
-  it('CA-68: un apoderado sin cuenta devuelve estadoCuenta nulo', async () => {
+  it('CA-68: un apoderado sin cuenta devuelve estado nulo', async () => {
     const { servicio } = crearServicio([apoderadoPrisma(null)]);
 
     const apoderado = await servicio.findOne('apo-1');
 
-    expect(apoderado.estadoCuenta).toBeNull();
+    expect(apoderado.estado).toBeNull();
   });
 
-  it('CA-68: un registro sin la cuenta cargada no lleva la propiedad estadoCuenta', () => {
+  it('CA-68: un registro sin la cuenta cargada no lleva la propiedad estado', () => {
     const registro = apoderadoPrisma(undefined) as Parameters<typeof ApoderadoEntity.fromPrisma>[0];
 
     const apoderado = ApoderadoEntity.fromPrisma(registro);
 
-    expect(JSON.parse(JSON.stringify(apoderado))).not.toHaveProperty('estadoCuenta');
+    expect(JSON.parse(JSON.stringify(apoderado))).not.toHaveProperty('estado');
   });
 });

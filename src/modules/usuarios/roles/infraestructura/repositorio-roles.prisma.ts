@@ -8,6 +8,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { Rol, type RolTipo } from '../../../../common/constants/roles.constants.js';
+import { estadoDeCuenta, type EstadoPersona } from '../../dominio/estado-persona.js';
 import {
   RepositorioRoles,
   type CambioDeRoles,
@@ -151,6 +152,8 @@ function aFilaAdministrativo(
     cuentaId: cuenta.id,
     correoAcceso: cuenta.correo_acceso,
     estadoCuenta: cuenta.estado,
+    // Toda fila administrativa tiene cuenta, así que siempre hay estado
+    estado: estadoDeCuenta(cuenta.estado) as EstadoPersona,
     roles: Object.values(Rol).filter((rol) => nombres.has(rol)),
   };
 }
