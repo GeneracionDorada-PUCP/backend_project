@@ -13,8 +13,12 @@ import { GestionRolesService } from './aplicacion/gestion-roles.service.js';
 import { PersonasService } from './aplicacion/personas.service.js';
 import { RegistrarPersonaService } from './aplicacion/registrar-persona.service.js';
 import { RepositorioBloqueo } from './dominio/puertos/repositorio-bloqueo.js';
+import { RepositorioDirectorioPersonas } from './dominio/puertos/repositorio-directorio-personas.js';
+import { RepositorioPerfilUsuario } from './dominio/puertos/repositorio-perfil-usuario.js';
 import { RepositorioRoles } from './dominio/puertos/repositorio-roles.js';
 import { RepositorioBloqueoPrisma } from './infraestructura/repositorio-bloqueo.prisma.js';
+import { RepositorioDirectorioPersonasPrisma } from './infraestructura/repositorio-directorio-personas.prisma.js';
+import { RepositorioPerfilUsuarioPrisma } from './infraestructura/repositorio-perfil-usuario.prisma.js';
 import { RepositorioRolesPrisma } from './infraestructura/repositorio-roles.prisma.js';
 
 /**
@@ -45,6 +49,8 @@ import { RepositorioRolesPrisma } from './infraestructura/repositorio-roles.pris
     ActualizarPersonaService,
     { provide: RepositorioRoles, useClass: RepositorioRolesPrisma },
     { provide: RepositorioBloqueo, useClass: RepositorioBloqueoPrisma },
+    { provide: RepositorioDirectorioPersonas, useClass: RepositorioDirectorioPersonasPrisma },
+    { provide: RepositorioPerfilUsuario, useClass: RepositorioPerfilUsuarioPrisma },
   ],
   exports: [PersonasService, GestionRolesService, RepositorioRoles],
 })
