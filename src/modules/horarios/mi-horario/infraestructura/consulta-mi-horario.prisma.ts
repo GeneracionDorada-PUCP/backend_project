@@ -19,12 +19,11 @@ import type { ClaseDelDocente } from '../dominio/tipos/mi-horario.types.js';
 export class ConsultaMiHorarioPrisma implements ConsultaMiHorario {
   constructor(private readonly prisma: PrismaService) {}
 
-  async docenteDeLaCuenta(cuentaId: string): Promise<string | null> {
-    const docente = await this.prisma.docente.findFirst({
+  async docenteDeLaCuenta(cuentaId: string): Promise<{ id: string; activo: boolean } | null> {
+    return this.prisma.docente.findFirst({
       where: { persona: { cuenta_usuario: { id: cuentaId } } },
-      select: { id: true },
+      select: { id: true, activo: true },
     });
-    return docente?.id ?? null;
   }
 
   async aniosConClasesAprobadas(docenteId: string): Promise<AnioConClases[]> {

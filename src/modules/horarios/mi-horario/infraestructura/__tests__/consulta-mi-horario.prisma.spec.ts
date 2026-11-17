@@ -36,15 +36,15 @@ function crear(prisma: Record<string, unknown>) {
 
 describe('ConsultaMiHorarioPrisma', () => {
   describe('docenteDeLaCuenta', () => {
-    it('busca el docente de la persona dueña de la cuenta y devuelve su id', async () => {
-      const findFirst = vi.fn().mockResolvedValue({ id: 'doc-1' });
+    it('busca el docente de la persona dueña de la cuenta y devuelve su id y si está activo', async () => {
+      const findFirst = vi.fn().mockResolvedValue({ id: 'doc-1', activo: false });
 
-      const id = await crear({ docente: { findFirst } }).docenteDeLaCuenta('cuenta-1');
+      const docente = await crear({ docente: { findFirst } }).docenteDeLaCuenta('cuenta-1');
 
-      expect(id).toBe('doc-1');
+      expect(docente).toEqual({ id: 'doc-1', activo: false });
       expect(findFirst).toHaveBeenCalledWith({
         where: { persona: { cuenta_usuario: { id: 'cuenta-1' } } },
-        select: { id: true },
+        select: { id: true, activo: true },
       });
     });
 

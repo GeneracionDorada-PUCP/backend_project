@@ -21,6 +21,7 @@ const REPORTE: ReporteDeAsistencia = {
     grado: '3ro de Secundaria',
     anioInicio: '2026-03-01',
     anioFin: '2026-12-20',
+    tutorActivo: true,
   },
   periodos: [],
   periodo: { id: 'p4', orden: 4, inicio: '2026-09-01', fin: '2026-12-18', seleccionable: true },

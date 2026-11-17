@@ -9,6 +9,8 @@ export interface SeccionDelTutor {
   anioInicio: string;
   /** Último día del año escolar de la sección, `AAAA-MM-DD`. */
   anioFin: string;
+  /** El perfil de docente del tutor está activo; un tutor inactivo (por ejemplo, de licencia) no registra asistencia. */
+  tutorActivo: boolean;
 }
 
 /** Alumno con matrícula confirmada en la sección. */
