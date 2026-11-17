@@ -22,6 +22,7 @@ const SECCION: SeccionDelTutor = {
   grado: '3.° de secundaria',
   anioInicio: '2026-03-01',
   anioFin: '2026-12-20',
+  tutorActivo: true,
 };
 
 const I: PeriodoAcademico = { id: 'p1', orden: 1, inicio: '2026-03-01', fin: '2026-04-30' };
@@ -131,6 +132,18 @@ describe('ReporteAsistenciaService', () => {
   });
 
   describe('consultar', () => {
+    it('un tutor inactivo recibe TUTOR_INACTIVO y no se lee nada más', async () => {
+      seccionTutor.seccion = { ...SECCION, tutorActivo: false };
+
+      const error = (await servicio
+        .consultar('cuenta-1')
+        .catch((e: unknown) => e)) as HttpException;
+
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error.getResponse()).toMatchObject({ codigo: 'TUTOR_INACTIVO' });
+      expect(repositorio.llamadas).toEqual({ periodos: 0, periodo: 0, anio: 0 });
+    });
+
     it('una cuenta sin sección de tutor recibe SIN_SECCION_TUTOR y no se lee nada más', async () => {
       seccionTutor.seccion = null;
 

@@ -17,6 +17,7 @@ export function traducirErrorAsistencia(error: unknown): Error {
 
   switch (error.codigo) {
     case CodigoErrorAsistencia.SIN_SECCION_TUTOR:
+    case CodigoErrorAsistencia.TUTOR_INACTIVO:
       return new ForbiddenException(respuesta);
     case CodigoErrorAsistencia.REGISTRO_YA_EXISTE:
     case CodigoErrorAsistencia.REGISTRO_NO_EXISTE:

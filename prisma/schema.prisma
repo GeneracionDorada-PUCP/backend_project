@@ -831,7 +831,6 @@ enum estado_cuenta {
   PENDIENTE
   ACTIVA
   BLOQUEADA
-  INACTIVA
 }
 
 enum estado_entregable {

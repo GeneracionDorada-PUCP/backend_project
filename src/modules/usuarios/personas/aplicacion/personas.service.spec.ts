@@ -8,6 +8,8 @@ import { UpdatePerfilDto } from '../api/dto/update-perfil.dto.js';
 import { ROLES_KEY } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
+import { RepositorioDirectorioPersonasPrisma } from '../infraestructura/repositorio-directorio-personas.prisma.js';
+import { RepositorioPerfilUsuarioPrisma } from '../infraestructura/repositorio-perfil-usuario.prisma.js';
 
 describe('Personas — Consultar y modificar datos del perfil propio (TR-H14 y TR-H17)', () => {
   const CUENTA_ID = '11111111-1111-4111-8111-111111111111';
@@ -50,7 +52,11 @@ describe('Personas — Consultar y modificar datos del perfil propio (TR-H14 y T
         findFirst: vi.fn(),
       },
     };
-    const service = new PersonasService(prismaMock as unknown as PrismaService);
+    const prisma = prismaMock as unknown as PrismaService;
+    const service = new PersonasService(
+      new RepositorioDirectorioPersonasPrisma(prisma),
+      new RepositorioPerfilUsuarioPrisma(prisma),
+    );
     return { service, prismaMock };
   }
 
