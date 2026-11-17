@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LoggerService } from '../../../../../common/logger/logger.service.js';
-import type { PrismaService } from '../../../../../prisma/prisma.service.js';
 import { DocenteEntity } from '../../dominio/docente.entity.js';
-import { DocentesService } from '../docentes.service.js';
 import { crearServiciosDocentes } from './servicios-docentes.js';
 
 /** Registro de docente tal como lo devuelve Prisma, con o sin cuenta de usuario */

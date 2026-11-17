@@ -1,18 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import type { CambiosPersona } from '../dominio/reglas/cambios-persona.js';
-
-/** Rechaza con conflicto un DNI que ya tiene una persona registrada. */
-export async function validarDniLibre(
-  prisma: Pick<PrismaService, 'persona'>,
-  dni: string,
-): Promise<void> {
-  const personaDuplicada = await prisma.persona.findFirst({ where: { dni } });
-  if (personaDuplicada) {
-    throw new ConflictException(`Ya existe una persona registrada con el DNI '${dni}'`);
-  }
-}
 
 /** Nombres de columna de la base para cada dato personal que se edita. */
 function datosDeColumnas(cambios: CambiosPersona): Prisma.personaUpdateInput {

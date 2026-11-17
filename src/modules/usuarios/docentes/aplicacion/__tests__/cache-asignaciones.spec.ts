@@ -7,9 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LoggerService } from '../../../../../common/logger/logger.service.js';
-import type { PrismaService } from '../../../../../prisma/prisma.service.js';
 import type { DocenteEntity } from '../../dominio/docente.entity.js';
-import { DocentesService } from '../docentes.service.js';
 import { RepositorioDocentesPrisma } from '../../infraestructura/repositorio-docentes.prisma.js';
 import { crearServiciosDocentes } from './servicios-docentes.js';
 
@@ -58,7 +56,7 @@ function crearServicioConDatos() {
   return { servicio, prisma, asignacionMock };
 }
 
-describe('DocentesService: Caché y optimización de asignaciones', () => {
+describe('AsignacionesDocenteService: Caché y optimización de asignaciones', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

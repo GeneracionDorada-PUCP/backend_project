@@ -58,6 +58,6 @@ import { RepositorioRolesPrisma } from './infraestructura/repositorio-roles.pris
     { provide: RepositorioDirectorioPersonas, useClass: RepositorioDirectorioPersonasPrisma },
     { provide: RepositorioPerfilUsuario, useClass: RepositorioPerfilUsuarioPrisma },
   ],
-  exports: [PersonasService, GestionRolesService, RepositorioRoles, RepositorioAdministrativos],
+  exports: [PersonasService, GestionRolesService, RepositorioAdministrativos],
 })
 export class PersonasModule {}

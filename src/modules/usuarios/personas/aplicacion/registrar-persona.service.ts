@@ -7,10 +7,7 @@ import {
 } from '@nestjs/common';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { AutenticacionService } from '../../../autenticacion/aplicacion/autenticacion.service.js';
-import {
-  RepositorioPersonas,
-  type DatosPersonaNueva,
-} from '../dominio/puertos/repositorio-personas.js';
+import { RepositorioPersonas } from '../dominio/puertos/repositorio-personas.js';
 import { RepositorioRoles } from '../dominio/puertos/repositorio-roles.js';
 import { RepositorioVinculos } from '../../vinculos/dominio/puertos/repositorio-vinculos.js';
 import { problemaEnVinculosConEstudiantes } from '../../vinculos/dominio/reglas/validar-vinculos.js';

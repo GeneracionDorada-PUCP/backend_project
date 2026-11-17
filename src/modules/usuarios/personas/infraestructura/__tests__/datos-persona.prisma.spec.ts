@@ -4,7 +4,7 @@
  */
 import { ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { escribirDatosDePersona, validarDniLibre } from '../datos-persona.prisma.js';
+import { escribirDatosDePersona } from '../datos-persona.prisma.js';
 
 function crearTx(
   opciones: {
@@ -26,23 +26,6 @@ function crearTx(
   };
   return { persona, cuenta_usuario, tx: { persona, cuenta_usuario } as never };
 }
-
-describe('validarDniLibre', () => {
-  it('acepta un DNI que no tiene nadie', async () => {
-    const prisma = { persona: { findFirst: vi.fn().mockResolvedValue(null) } };
-
-    await expect(validarDniLibre(prisma as never, '12345678')).resolves.toBeUndefined();
-    expect(prisma.persona.findFirst).toHaveBeenCalledWith({ where: { dni: '12345678' } });
-  });
-
-  it('rechaza con conflicto un DNI que ya es de otra persona', async () => {
-    const prisma = { persona: { findFirst: vi.fn().mockResolvedValue({ id: 'p9' }) } };
-
-    await expect(validarDniLibre(prisma as never, '12345678')).rejects.toThrow(
-      new ConflictException("Ya existe una persona registrada con el DNI '12345678'"),
-    );
-  });
-});
 
 describe('escribirDatosDePersona', () => {
   it('sin cambios no escribe nada', async () => {

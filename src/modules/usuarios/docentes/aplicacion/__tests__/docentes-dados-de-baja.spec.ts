@@ -6,8 +6,6 @@
 import { ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { LoggerService } from '../../../../../common/logger/logger.service.js';
-import type { PrismaService } from '../../../../../prisma/prisma.service.js';
-import { DocentesService } from '../docentes.service.js';
 import { crearServiciosDocentes } from './servicios-docentes.js';
 
 function docentePrisma(fechaEliminacion: Date | null): object {

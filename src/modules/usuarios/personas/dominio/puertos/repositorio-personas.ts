@@ -1,4 +1,3 @@
-/** Datos de la ficha de una persona, de su edición y de su alta; los comparten los casos de uso de personas. */
 /** Datos personales que muestra la ficha de una persona; la fecha de nacimiento va como AAAA-MM-DD. */
 export interface DatosFichaPersona {
   personaId: string;
