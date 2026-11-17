@@ -16,7 +16,7 @@ import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
-import { ErrorApiRespuesta } from '../../../horarios/armado-horarios/api/respuestas/error-api.respuesta.js';
+import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuesta.js';
 import { ActualizarPersonaService } from '../aplicacion/actualizar-persona.service.js';
 import type { DatosFichaPersona } from '../dominio/puertos/repositorio-roles.js';
 import { ActualizarPersonaDto } from './dto/actualizar-persona.dto.js';

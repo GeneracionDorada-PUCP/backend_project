@@ -12,7 +12,7 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
-import { ErrorApiRespuesta } from '../../../horarios/armado-horarios/api/respuestas/error-api.respuesta.js';
+import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuesta.js';
 import {
   ListarAdministrativosService,
   type ListaAdministrativos,

@@ -1,5 +1,4 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CodigoErrorHorario } from '../../dominio/errores/codigo-error-horario.js';
 
 /**
  * @description Forma de las respuestas de error de la API. Los errores del armado de horarios
@@ -18,9 +17,9 @@ export class ErrorApiRespuesta {
 
   @ApiPropertyOptional({
     description:
-      'Código estable del error de negocio, para que el cliente decida qué mostrar. HORARIO_MODIFICADO indica que otra persona editó el horario',
-    enum: [...Object.values(CodigoErrorHorario), 'HORARIO_MODIFICADO'],
-    example: CodigoErrorHorario.CRUCE,
+      'Código estable del error de negocio, para que el cliente decida qué mostrar; por ejemplo, CRUCE o HORARIO_MODIFICADO (otra persona editó el horario) en el armado de horarios',
+    type: String,
+    example: 'CRUCE',
   })
   codigo?: string;
 
