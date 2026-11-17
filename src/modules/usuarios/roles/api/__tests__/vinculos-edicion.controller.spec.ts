@@ -12,7 +12,7 @@ import { RolesModule } from '../../roles.module.js';
 import {
   ReemplazarApoderadosDto,
   ReemplazarEstudiantesDto,
-} from '../dto/reemplazar-vinculos.dto.js';
+} from '../../../vinculos/api/dto/reemplazar-vinculos.dto.js';
 import { VinculosEdicionController } from '../vinculos-edicion.controller.js';
 
 type Metodo =

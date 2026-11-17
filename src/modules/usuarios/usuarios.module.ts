@@ -4,6 +4,7 @@ import { ApoderadosModule } from './apoderados/apoderados.module.js';
 import { DocentesModule } from './docentes/docentes.module.js';
 import { EstudiantesModule } from './estudiantes/estudiantes.module.js';
 import { PersonasModule } from './personas/personas.module.js';
+import { VinculosModule } from './vinculos/vinculos.module.js';
 import { RolesModule } from './roles/roles.module.js';
 
 /**
@@ -17,6 +18,7 @@ import { RolesModule } from './roles/roles.module.js';
     ApoderadosModule,
     RolesModule,
     AdministrativosModule,
+    VinculosModule,
   ],
   exports: [
     PersonasModule,

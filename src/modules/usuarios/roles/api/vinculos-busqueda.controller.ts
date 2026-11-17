@@ -13,12 +13,12 @@ import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuesta.js';
-import { BuscarVinculosService } from '../aplicacion/buscar-vinculos.service.js';
-import type { ApoderadoEncontrado, EstudianteEncontrado } from '../dominio/tipos/vinculos.types.js';
+import { BuscarVinculosService } from '../../vinculos/aplicacion/buscar-vinculos.service.js';
+import type { ApoderadoEncontrado, EstudianteEncontrado } from '../../vinculos/dominio/tipos/vinculos.types.js';
 import {
   ApoderadoEncontradoRespuesta,
   EstudianteEncontradoRespuesta,
-} from './respuestas/vinculos-busqueda.respuesta.js';
+} from '../../vinculos/api/respuestas/vinculos-busqueda.respuesta.js';
 
 /**
  * @description Búsquedas para elegir un apoderado o un estudiante existente al crear vínculos desde

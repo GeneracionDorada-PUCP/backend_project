@@ -19,9 +19,9 @@ import {
   type CambioDeRoles,
   type EstadoPersonaRoles,
 } from '../../dominio/puertos/repositorio-roles.js';
-import type { RepositorioVinculos } from '../../dominio/puertos/repositorio-vinculos.js';
+import type { RepositorioVinculos } from '../../../vinculos/dominio/puertos/repositorio-vinculos.js';
 import { CodigoAdvertencia } from '../../dominio/tipos/roles.types.js';
-import type { VinculoConEstudiante } from '../../dominio/tipos/vinculos.types.js';
+import type { VinculoConEstudiante } from '../../../vinculos/dominio/tipos/vinculos.types.js';
 import {
   RegistrarPersonaService,
   type DatosPersonaARegistrar,

@@ -5,15 +5,15 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { AutenticacionService } from '../../../autenticacion/aplicacion/autenticacion.service.js';
-import { RepositorioVinculos } from '../dominio/puertos/repositorio-vinculos.js';
-import { problemaEnVinculosConApoderados } from '../dominio/reglas/validar-vinculos.js';
-import type { EstudianteNuevo, VinculoConApoderado } from '../dominio/tipos/vinculos.types.js';
+import { RepositorioVinculos } from '../../vinculos/dominio/puertos/repositorio-vinculos.js';
+import { problemaEnVinculosConApoderados } from '../../vinculos/dominio/reglas/validar-vinculos.js';
+import type { EstudianteNuevo, VinculoConApoderado } from '../../vinculos/dominio/tipos/vinculos.types.js';
 import {
   conCorreoDeAccesoNormalizado,
   exigirPersonasNuevasLibres,
   generarCuentasDeApoderados,
   normalizarCorreo,
-} from './vinculos-comunes.js';
+} from '../../vinculos/aplicacion/vinculos-comunes.js';
 
 const MENSAJE_APODERADO_NO_EXISTE =
   'Uno de los apoderados seleccionados no existe o está dado de baja';

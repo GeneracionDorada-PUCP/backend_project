@@ -21,22 +21,22 @@ import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuest
 import {
   EditarVinculosService,
   type ApoderadosReemplazados,
-} from '../aplicacion/editar-vinculos.service.js';
+} from '../../vinculos/aplicacion/editar-vinculos.service.js';
 import type {
   ApoderadoDelEstudiante,
   EstudianteDelApoderado,
   ResultadoReemplazoEstudiantes,
-} from '../dominio/tipos/vinculos.types.js';
+} from '../../vinculos/dominio/tipos/vinculos.types.js';
 import {
   ReemplazarApoderadosDto,
   ReemplazarEstudiantesDto,
-} from './dto/reemplazar-vinculos.dto.js';
+} from '../../vinculos/api/dto/reemplazar-vinculos.dto.js';
 import {
   ApoderadoDelEstudianteRespuesta,
   ApoderadosReemplazadosRespuesta,
   EstudianteDelApoderadoRespuesta,
   EstudiantesReemplazadosRespuesta,
-} from './respuestas/vinculos-edicion.respuesta.js';
+} from '../../vinculos/api/respuestas/vinculos-edicion.respuesta.js';
 
 /**
  * @description Edición de los vínculos entre estudiantes y apoderados desde «Editar persona» (TR-H09): lista

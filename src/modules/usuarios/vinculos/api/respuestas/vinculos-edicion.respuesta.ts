@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { parentesco } from '@prisma/client';
 import type { Parentesco } from '../../dominio/tipos/vinculos.types.js';
-import { ApoderadoNuevoCreadoRespuesta } from './estudiante-registrado.respuesta.js';
+import { ApoderadoNuevoCreadoRespuesta } from '../../../roles/api/respuestas/estudiante-registrado.respuesta.js';
 
 const PARENTESCOS = Object.values(parentesco);
 

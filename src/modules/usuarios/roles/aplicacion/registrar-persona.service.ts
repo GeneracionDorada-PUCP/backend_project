@@ -8,14 +8,14 @@ import {
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { AutenticacionService } from '../../../autenticacion/aplicacion/autenticacion.service.js';
 import { RepositorioRoles } from '../dominio/puertos/repositorio-roles.js';
-import { RepositorioVinculos } from '../dominio/puertos/repositorio-vinculos.js';
-import { problemaEnVinculosConEstudiantes } from '../dominio/reglas/validar-vinculos.js';
+import { RepositorioVinculos } from '../../vinculos/dominio/puertos/repositorio-vinculos.js';
+import { problemaEnVinculosConEstudiantes } from '../../vinculos/dominio/reglas/validar-vinculos.js';
 import { advertenciasDeDirector } from '../dominio/reglas/validar-cambio-de-roles.js';
 import type { CodigoAdvertencia, PerfilGestionado } from '../dominio/tipos/roles.types.js';
 import type {
   ResultadoVinculacion,
   VinculoConEstudiante,
-} from '../dominio/tipos/vinculos.types.js';
+} from '../../vinculos/dominio/tipos/vinculos.types.js';
 
 const MENSAJE_DNI_REPETIDO =
   'Ya existe una persona registrada con ese DNI. Gestione sus roles desde su ficha.';

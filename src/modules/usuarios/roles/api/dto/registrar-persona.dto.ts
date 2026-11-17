@@ -18,7 +18,7 @@ import {
 } from 'class-validator';
 import { Rol } from '../../../../../common/constants/roles.constants.js';
 import type { RolRegistrable } from '../../aplicacion/registrar-persona.service.js';
-import { VinculoConEstudianteDto } from './vinculos.dto.js';
+import { VinculoConEstudianteDto } from '../../../vinculos/api/dto/vinculos.dto.js';
 
 /** Máximo de estudiantes que se pueden enlazar a un apoderado en una sola alta. */
 const MAXIMO_ESTUDIANTES_A_CARGO = 10;

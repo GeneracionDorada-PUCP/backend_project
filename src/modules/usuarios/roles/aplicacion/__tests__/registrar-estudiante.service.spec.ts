@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { Rol } from '../../../../../common/constants/roles.constants.js';
-import type { VinculoConApoderado } from '../../dominio/tipos/vinculos.types.js';
+import type { VinculoConApoderado } from '../../../vinculos/dominio/tipos/vinculos.types.js';
 import {
   RegistrarEstudianteService,
   type DatosEstudianteARegistrar,

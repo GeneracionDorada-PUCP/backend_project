@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, ValidateNested } from 'class-validator';
-import { MAXIMO_APODERADOS } from './registrar-estudiante.dto.js';
+import { MAXIMO_APODERADOS } from '../../../roles/api/dto/registrar-estudiante.dto.js';
 import { VinculoConApoderadoDto, VinculoConEstudianteDto } from './vinculos.dto.js';
 
 /** Máximo de estudiantes a cargo de un apoderado en una sola edición. */
