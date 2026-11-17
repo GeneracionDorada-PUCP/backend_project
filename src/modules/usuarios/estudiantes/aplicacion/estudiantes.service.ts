@@ -5,6 +5,11 @@ import { DatosActualizacionEstudiante, FiltroEstudiante } from '../dominio/estud
 import { EstudianteEntity } from '../dominio/estudiante.entity.js';
 import { ConsultaMatriculaVigente } from '../dominio/consulta-matricula-vigente.js';
 import { estadoDeEstudiante } from '../../dominio/estado-persona.js';
+import { cambiosDePersona } from '../../personas/dominio/reglas/cambios-persona.js';
+import {
+  escribirDatosDePersona,
+  validarDniLibre,
+} from '../../personas/infraestructura/datos-persona.prisma.js';
 
 /**
  * @description Inclusión estándar para consultas de estudiante con persona y apoderados
@@ -125,12 +130,7 @@ export class EstudiantesService {
 
     // Validar DNI si cambia
     if (dto.dni && dto.dni !== estudianteActual.persona.dni) {
-      const personaDuplicada = await this.prisma.persona.findFirst({
-        where: { dni: dto.dni },
-      });
-      if (personaDuplicada) {
-        throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
-      }
+      await validarDniLibre(this.prisma, dto.dni);
     }
 
     // Validar apoderado si se provee
@@ -144,68 +144,7 @@ export class EstudiantesService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      const personaUpdateData: Prisma.personaUpdateInput = {};
-      if (dto.nombres !== undefined) {
-        personaUpdateData.nombres = dto.nombres.trim();
-      }
-      if (dto.apellidoPaterno !== undefined) {
-        personaUpdateData.apellido_paterno = dto.apellidoPaterno.trim();
-      }
-      if (dto.apellidoMaterno !== undefined) {
-        personaUpdateData.apellido_materno = dto.apellidoMaterno?.trim() ?? null;
-      }
-      if (dto.dni !== undefined) {
-        personaUpdateData.dni = dto.dni.trim();
-      }
-      if (dto.fechaNacimiento !== undefined) {
-        personaUpdateData.fecha_nacimiento = dto.fechaNacimiento;
-      }
-      if (dto.genero !== undefined) {
-        personaUpdateData.genero = dto.genero.trim();
-      }
-      if (dto.direccion !== undefined) {
-        personaUpdateData.direccion = dto.direccion?.trim() ?? null;
-      }
-      if (dto.telefono !== undefined) {
-        personaUpdateData.telefono = dto.telefono?.trim() ?? null;
-      }
-      if (dto.correo !== undefined) {
-        const correoNormalizado = dto.correo?.trim().toLowerCase() ?? null;
-        personaUpdateData.correo = correoNormalizado;
-
-        if (correoNormalizado) {
-          const personaConCorreo = await tx.persona.findFirst({
-            where: {
-              correo: correoNormalizado,
-              id: { not: estudianteActual.persona.id },
-            },
-          });
-          if (personaConCorreo) {
-            throw new ConflictException(
-              `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
-            );
-          }
-
-          const cuentaConCorreo = await tx.cuenta_usuario.findFirst({
-            where: {
-              correo_acceso: correoNormalizado,
-              persona_id: { not: estudianteActual.persona.id },
-            },
-          });
-          if (cuentaConCorreo) {
-            throw new ConflictException(
-              `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
-            );
-          }
-        }
-      }
-
-      if (Object.keys(personaUpdateData).length > 0) {
-        await tx.persona.update({
-          where: { id: estudianteActual.persona.id },
-          data: personaUpdateData,
-        });
-      }
+      await escribirDatosDePersona(tx, estudianteActual.persona.id, cambiosDePersona(dto));
 
       const estudianteUpdateData: Prisma.estudianteUpdateInput = {};
       if (dto.codigoEstudiante !== undefined) {

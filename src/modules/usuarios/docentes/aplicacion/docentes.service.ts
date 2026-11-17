@@ -16,6 +16,11 @@ import {
 import { DocenteAsignacionEntity } from '../dominio/docente-asignacion.entity.js';
 import { DocenteTutoriaEntity } from '../dominio/docente-tutoria.entity.js';
 import { DocenteEntity } from '../dominio/docente.entity.js';
+import { cambiosDePersona } from '../../personas/dominio/reglas/cambios-persona.js';
+import {
+  escribirDatosDePersona,
+  validarDniLibre,
+} from '../../personas/infraestructura/datos-persona.prisma.js';
 
 /**
  * @description Inclusión estándar para consultas de docente con persona y especialidades curriculares
@@ -206,12 +211,7 @@ export class DocentesService {
 
     // Validación de DNI único si se intenta cambiar
     if (dto.dni && dto.dni !== docenteActual.persona.dni) {
-      const personaDuplicada = await this.prisma.persona.findFirst({
-        where: { dni: dto.dni },
-      });
-      if (personaDuplicada) {
-        throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
-      }
+      await validarDniLibre(this.prisma, dto.dni);
     }
 
     // Validación de componentes curriculares si se proveen
@@ -220,83 +220,7 @@ export class DocentesService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      const personaUpdateData: Prisma.personaUpdateInput = {};
-
-      if (dto.nombres !== undefined) {
-        personaUpdateData.nombres = dto.nombres.trim();
-      }
-      if (dto.apellidoPaterno !== undefined) {
-        personaUpdateData.apellido_paterno = dto.apellidoPaterno.trim();
-      }
-      if (dto.apellidoMaterno !== undefined) {
-        personaUpdateData.apellido_materno = dto.apellidoMaterno?.trim() ?? null;
-      }
-      if (dto.dni !== undefined) {
-        personaUpdateData.dni = dto.dni.trim();
-      }
-      if (dto.fechaNacimiento !== undefined) {
-        personaUpdateData.fecha_nacimiento = dto.fechaNacimiento;
-      }
-      if (dto.genero !== undefined) {
-        personaUpdateData.genero = dto.genero.trim();
-      }
-      if (dto.direccion !== undefined) {
-        personaUpdateData.direccion = dto.direccion?.trim() ?? null;
-      }
-      if (dto.telefono !== undefined) {
-        personaUpdateData.telefono = dto.telefono?.trim() ?? null;
-      }
-      if (dto.correo !== undefined) {
-        const correoNormalizado = dto.correo?.trim().toLowerCase() ?? null;
-        personaUpdateData.correo = correoNormalizado;
-
-        if (correoNormalizado) {
-          const personaConCorreo = await tx.persona.findFirst({
-            where: {
-              correo: correoNormalizado,
-              id: { not: docenteActual.persona.id },
-            },
-          });
-          if (personaConCorreo) {
-            throw new ConflictException(
-              `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
-            );
-          }
-
-          const cuenta = await tx.cuenta_usuario.findUnique({
-            where: { persona_id: docenteActual.persona.id },
-          });
-
-          const cuentaExistente = await tx.cuenta_usuario.findFirst({
-            where: {
-              correo_acceso: correoNormalizado,
-              ...(cuenta ? { id: { not: cuenta.id } } : {}),
-            },
-          });
-          if (cuentaExistente) {
-            throw new ConflictException(
-              `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
-            );
-          }
-
-          if (cuenta && cuenta.correo_acceso !== correoNormalizado) {
-            await tx.cuenta_usuario.update({
-              where: { id: cuenta.id },
-              data: {
-                correo_acceso: correoNormalizado,
-                fecha_modificacion: new Date(),
-              },
-            });
-          }
-        }
-      }
-
-      if (Object.keys(personaUpdateData).length > 0) {
-        await tx.persona.update({
-          where: { id: docenteActual.persona.id },
-          data: personaUpdateData,
-        });
-      }
+      await escribirDatosDePersona(tx, docenteActual.persona.id, cambiosDePersona(dto));
 
       const docenteUpdateData: Prisma.docenteUpdateInput = {};
       if (nuevoCodigo !== undefined) {
