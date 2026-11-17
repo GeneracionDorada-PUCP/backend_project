@@ -42,9 +42,6 @@ const RUTAS_DE_ACADEMICO = [
 ];
 
 const RUTAS_ESPERADAS = [
-  'DELETE /apoderados/:id',
-  'DELETE /docentes/:id',
-  'DELETE /estudiantes/:id',
   'GET /apoderados',
   'GET /apoderados/:id',
   'GET /docentes',
@@ -70,9 +67,6 @@ const RUTAS_ESPERADAS = [
   'PATCH /estudiantes/:id',
   'PATCH /personas/mi-perfil',
   'PATCH /usuarios/personas/:personaId',
-  'POST /apoderados',
-  'POST /docentes',
-  'POST /estudiantes',
   'POST /usuarios/estudiantes',
   'POST /usuarios/personas',
   'POST /usuarios/personas/:personaId/cuenta/bloquear',

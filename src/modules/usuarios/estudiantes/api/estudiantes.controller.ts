@@ -1,14 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
-  ParseUUIDPipe,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Body, Patch, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiForbiddenResponse,
@@ -18,7 +8,6 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { EstudiantesService } from '../aplicacion/estudiantes.service.js';
-import { CreateEstudianteDto } from './dto/create-estudiante.dto.js';
 import { UpdateEstudianteDto } from './dto/update-estudiante.dto.js';
 import { EstudianteEntity } from '../dominio/estudiante.entity.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
@@ -50,28 +39,6 @@ function estadoSoloParaAdministracion(
 @Controller('/estudiantes')
 export class EstudiantesController {
   constructor(private readonly estudiantesService: EstudiantesService) {}
-
-  /**
-   * Registra un nuevo estudiante en el sistema.
-   * Restringido a roles con facultades de matrícula y registro (Director, Administrador).
-   */
-  @Post()
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
-  @ApiOperation({
-    summary: 'Registrar un nuevo estudiante de forma integral',
-    description:
-      'Crea el registro de persona, estudiante y opcionalmente asocia el apoderado en una transacción atómica.',
-  })
-  @ApiResponse({
-    status: 201,
-    description: 'Estudiante creado exitosamente',
-    type: EstudianteEntity,
-  })
-  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  create(@Body() createEstudianteDto: CreateEstudianteDto): Promise<EstudianteEntity> {
-    return this.estudiantesService.create(createEstudianteDto);
-  }
 
   /**
    * Obtiene la lista completa de estudiantes activos.
@@ -135,24 +102,5 @@ export class EstudiantesController {
     @Body() updateEstudianteDto: UpdateEstudianteDto,
   ): Promise<EstudianteEntity> {
     return this.estudiantesService.update(id, updateEstudianteDto);
-  }
-
-  /**
-   * Elimina lógicamente un estudiante del sistema.
-   * Restringido a roles administrativos (Director, Administrador).
-   */
-  @Delete(':id')
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
-  @ApiOperation({
-    summary: 'Eliminar lógicamente un estudiante',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Estudiante eliminado lógicamente',
-  })
-  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  remove(@Param('id', ParseUUIDPipe) id: string): Promise<{ message: string }> {
-    return this.estudiantesService.remove(id);
   }
 }
