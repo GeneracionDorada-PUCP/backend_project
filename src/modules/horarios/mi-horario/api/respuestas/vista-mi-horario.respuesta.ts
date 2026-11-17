@@ -189,6 +189,13 @@ export class VistaMiHorarioRespuesta {
 
   @ApiProperty({
     description:
+      'El perfil de docente está activo. Falso (por ejemplo, de licencia): ve su horario igual y la pantalla avisa que está inactivo',
+    example: true,
+  })
+  docenteActivo: boolean;
+
+  @ApiProperty({
+    description:
       'Explica por qué no hay matriz (sin clases aprobadas o sin jornada); null si la hay',
     nullable: true,
     type: String,

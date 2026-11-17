@@ -45,6 +45,7 @@ function reporte(
       grado: '3ro de Secundaria',
       anioInicio: '2026-03-01',
       anioFin: '2026-12-20',
+      tutorActivo: true,
     },
     periodos: [],
     periodo: {

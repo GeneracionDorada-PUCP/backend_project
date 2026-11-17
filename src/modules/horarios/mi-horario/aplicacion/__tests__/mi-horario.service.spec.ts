@@ -50,6 +50,7 @@ function clasesAprobadas(fecha: Date | null = new Date(AHORA.getTime() - 30 * DI
 
 interface Opciones {
   docenteId?: string | null;
+  docenteActivo?: boolean;
   anios?: AnioConClases[];
   clases?: ClasesAprobadas;
   jornada?: Jornada | null;
@@ -59,7 +60,11 @@ function crear(opciones: Opciones = {}) {
   const consulta = {
     docenteDeLaCuenta: vi
       .fn()
-      .mockResolvedValue(opciones.docenteId === undefined ? 'doc-1' : opciones.docenteId),
+      .mockResolvedValue(
+        opciones.docenteId === null
+          ? null
+          : { id: opciones.docenteId ?? 'doc-1', activo: opciones.docenteActivo ?? true },
+      ),
     aniosConClasesAprobadas: vi.fn().mockResolvedValue(opciones.anios ?? [ANIO_2026]),
     clasesAprobadas: vi.fn().mockResolvedValue(opciones.clases ?? clasesAprobadas()),
   };
@@ -98,6 +103,7 @@ describe('MiHorarioService', () => {
       cursos: [],
       secciones: [],
       cambioReciente: false,
+      docenteActivo: true,
       mensaje: 'Aún no tiene clases con horario aprobado',
     });
     expect(consulta.clasesAprobadas).not.toHaveBeenCalled();
@@ -208,6 +214,33 @@ describe('MiHorarioService', () => {
       const { servicio } = crear({ clases: clasesAprobadas(null) });
 
       expect((await servicio.obtener('cuenta-1', undefined, AHORA)).cambioReciente).toBe(false);
+    });
+  });
+
+  describe('docente inactivo (por ejemplo, de licencia)', () => {
+    it('CA-74: sigue viendo su horario como siempre y la vista avisa que su perfil está inactivo', async () => {
+      const { servicio } = crear({ docenteActivo: false });
+
+      const vista = await servicio.obtener('cuenta-1');
+
+      expect(vista.docenteActivo).toBe(false);
+      expect(vista.matriz).not.toBeNull();
+      expect(vista.cursos.length).toBeGreaterThan(0);
+    });
+
+    it('CA-74: un docente activo no lleva el aviso', async () => {
+      const { servicio } = crear();
+
+      expect((await servicio.obtener('cuenta-1')).docenteActivo).toBe(true);
+    });
+
+    it('CA-74: sin clases aprobadas la vista vacía también dice si el docente está inactivo', async () => {
+      const { servicio } = crear({ docenteActivo: false, anios: [] });
+
+      const vista = await servicio.obtener('cuenta-1');
+
+      expect(vista.matriz).toBeNull();
+      expect(vista.docenteActivo).toBe(false);
     });
   });
 });

@@ -41,6 +41,16 @@ describe('ConsultaAsistenciaService', () => {
       expect(codigoDe(error)).toBe('SIN_SECCION_TUTOR');
     });
 
+    it('lanza 403 TUTOR_INACTIVO si el docente tutor está inactivo, con un mensaje que lo dice', async () => {
+      repositorio.seccion = { ...SECCION, tutorActivo: false };
+
+      const error = await capturar(servicio.consultar(CUENTA_ID));
+
+      expect(error.getStatus()).toBe(403);
+      expect(codigoDe(error)).toBe('TUTOR_INACTIVO');
+      expect(error.message).toContain('inactivo');
+    });
+
     it('hoy sin registro es editable y muestra a los alumnos sin registro', async () => {
       const dia = await servicio.consultar(CUENTA_ID);
 

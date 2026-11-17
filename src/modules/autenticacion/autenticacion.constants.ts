@@ -4,6 +4,13 @@ export const MAX_INTENTOS_FALLIDOS = 5;
 /** Minutos de bloqueo tras superar el máximo de intentos fallidos */
 export const MINUTOS_BLOQUEO = 15;
 
+/** Mensaje que ve una persona cuya cuenta fue bloqueada por la administración. */
+export const MENSAJE_CUENTA_BLOQUEADA =
+  'Su cuenta está bloqueada. Comuníquese con la administración.';
+
+/** Código con el que el cliente distingue una cuenta bloqueada por la administración de otras razones de un 401. */
+export const CODIGO_CUENTA_BLOQUEADA = 'CUENTA_BLOQUEADA';
+
 /** Rondas de bcrypt para hashing de contraseñas */
 export const BCRYPT_ROUNDS = 10;
 

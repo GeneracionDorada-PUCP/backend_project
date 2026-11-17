@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { estado_cuenta } from '@prisma/client';
 import { PersonaDocenteEntity } from './persona-docente.entity.js';
 import { ComponenteCurricularDocenteEntity } from './componente-curricular-docente.entity.js';
 
@@ -18,7 +19,10 @@ export interface PrismaDocenteInput {
     direccion?: string | null;
     telefono?: string | null;
     correo?: string | null;
-    cuenta_usuario?: { cuenta_rol: Array<{ rol: { nombre: string } }> } | null;
+    cuenta_usuario?: {
+      estado: estado_cuenta;
+      cuenta_rol: Array<{ rol: { nombre: string } }>;
+    } | null;
   };
   docente_componente?: Array<{
     componente_curricular: {
@@ -30,16 +34,19 @@ export interface PrismaDocenteInput {
 }
 
 /**
- * Obtiene los nombres de rol de la cuenta cuando la consulta la cargó.
- * `undefined` (relación no incluida) no aporta `roles`; `null` (sin cuenta) aporta `[]`.
+ * Obtiene los nombres de rol y el estado de la cuenta cuando la consulta la cargó.
+ * `undefined` (relación no incluida) no aporta nada; `null` (sin cuenta) aporta `roles: []` y `estadoCuenta: null`.
  */
-function rolesDeCuenta(
+function datosDeCuenta(
   cuenta: NonNullable<PrismaDocenteInput['persona']['cuenta_usuario']> | null | undefined,
-): { roles?: string[] } {
+): { roles?: string[]; estadoCuenta?: estado_cuenta | null } {
   if (cuenta === undefined) {
     return {};
   }
-  return { roles: (cuenta?.cuenta_rol ?? []).map((cr) => cr.rol.nombre) };
+  return {
+    roles: (cuenta?.cuenta_rol ?? []).map((cr) => cr.rol.nombre),
+    estadoCuenta: cuenta?.estado ?? null,
+  };
 }
 
 /**
@@ -76,6 +83,15 @@ export class DocenteEntity {
     type: [String],
   })
   roles?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Estado de la cuenta de acceso del docente (null si no tiene cuenta); solo viene cuando la consulta carga la cuenta y quien consulta es Director o Administrador',
+    enum: estado_cuenta,
+    enumName: 'estado_cuenta',
+    nullable: true,
+  })
+  estadoCuenta?: estado_cuenta | null;
 
   constructor(partial?: Partial<DocenteEntity>) {
     if (partial) {
@@ -115,7 +131,7 @@ export class DocenteEntity {
         correo: record.persona.correo ?? null,
       },
       componentesCurriculares: componentes,
-      ...rolesDeCuenta(record.persona.cuenta_usuario),
+      ...datosDeCuenta(record.persona.cuenta_usuario),
     });
   }
 }

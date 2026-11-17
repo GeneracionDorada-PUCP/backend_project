@@ -172,7 +172,7 @@ describe('RestablecimientoContrasenaService.solicitar', () => {
     ]);
   });
 
-  it.each([estado_cuenta.INACTIVA, estado_cuenta.BLOQUEADA])(
+  it.each([estado_cuenta.BLOQUEADA])(
     'una cuenta %s no recibe nada y queda registrada como deshabilitada',
     async (estado) => {
       const { servicio, tokens, mail, registrar } = crearEntorno({

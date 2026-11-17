@@ -148,20 +148,6 @@ describe('auditoría del inicio de sesión', () => {
     ]);
   });
 
-  it('un intento con la cuenta deshabilitada se registra como rechazado por estado', async () => {
-    const { servicio, registrar } = crearEntorno({ estado: estado_cuenta.INACTIVA });
-
-    await expect(servicio.login(CORREO, CLAVE, IP)).rejects.toBeInstanceOf(UnauthorizedException);
-
-    expect(eventos(registrar)).toEqual([
-      expect.objectContaining({
-        cuentaUsuarioId: 'cta-1',
-        datosDespues: { correo: CORREO, motivo: 'CUENTA_DESHABILITADA' },
-        resultado: ResultadoAuditoria.RECHAZADO,
-      }),
-    ]);
-  });
-
   it('sin IP conocida registra la IP en null', async () => {
     const { servicio, registrar } = crearEntorno({});
 

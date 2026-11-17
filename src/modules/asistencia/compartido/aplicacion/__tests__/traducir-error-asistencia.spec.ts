@@ -12,6 +12,7 @@ import { traducirErrorAsistencia } from '../traducir-error-asistencia.js';
 describe('traducirErrorAsistencia', () => {
   it.each([
     [CodigoErrorAsistencia.SIN_SECCION_TUTOR, ForbiddenException, 403],
+    [CodigoErrorAsistencia.TUTOR_INACTIVO, ForbiddenException, 403],
     [CodigoErrorAsistencia.REGISTRO_YA_EXISTE, ConflictException, 409],
     [CodigoErrorAsistencia.REGISTRO_NO_EXISTE, ConflictException, 409],
     [CodigoErrorAsistencia.FECHA_INVALIDA, BadRequestException, 400],

@@ -8,7 +8,11 @@ import { DocenteEntity } from '../../dominio/docente.entity.js';
 import { DocentesController } from '../docentes.controller.js';
 
 function docenteConRoles(): DocenteEntity {
-  return new DocenteEntity({ id: 'docente-1', roles: [Rol.DOCENTE, Rol.DIRECTOR] });
+  return new DocenteEntity({
+    id: 'docente-1',
+    roles: [Rol.DOCENTE, Rol.DIRECTOR],
+    estadoCuenta: 'BLOQUEADA',
+  });
 }
 
 function crearControlador(): DocentesController {
@@ -25,6 +29,34 @@ function crearControlador(): DocentesController {
 function json(valor: unknown): unknown {
   return JSON.parse(JSON.stringify(valor));
 }
+
+describe('DocentesController: estado de la cuenta del docente', () => {
+  it.each([[[Rol.ADMINISTRADOR]], [[Rol.DIRECTOR]]])(
+    'CA-68: una sesión con %j recibe el estado de la cuenta en el listado y en el detalle',
+    async (rolesSesion) => {
+      const controlador = crearControlador();
+
+      const [enLista] = await controlador.findAll({}, rolesSesion);
+      const detalle = await controlador.findOne('docente-1', rolesSesion);
+
+      expect(enLista.estadoCuenta).toBe('BLOQUEADA');
+      expect(detalle.estadoCuenta).toBe('BLOQUEADA');
+    },
+  );
+
+  it.each([[[Rol.DOCENTE]], [[Rol.ESTUDIANTE]]])(
+    'CA-68: una sesión con %j no recibe el estado de la cuenta',
+    async (rolesSesion) => {
+      const controlador = crearControlador();
+
+      const [enLista] = await controlador.findAll({}, rolesSesion);
+      const detalle = await controlador.findOne('docente-1', rolesSesion);
+
+      expect(json(enLista)).not.toHaveProperty('estadoCuenta');
+      expect(json(detalle)).not.toHaveProperty('estadoCuenta');
+    },
+  );
+});
 
 describe('DocentesController: roles de la cuenta del docente', () => {
   it('CA-16: el Administrador recibe roles en el listado y en el detalle', async () => {

@@ -23,10 +23,12 @@ import { DocenteEntity } from '../dominio/docente.entity.js';
  * @description Inclusión estándar para consultas de docente con persona y especialidades curriculares
  */
 const DOCENTE_INCLUDE_RELACIONES = {
-  // De la cuenta solo los nombres de rol: la fila completa trae datos sensibles como el hash de la contraseña
+  // De la cuenta solo el estado y los nombres de rol: la fila completa trae datos sensibles como el hash de la contraseña
   persona: {
     include: {
-      cuenta_usuario: { select: { cuenta_rol: { select: { rol: { select: { nombre: true } } } } } },
+      cuenta_usuario: {
+        select: { estado: true, cuenta_rol: { select: { rol: { select: { nombre: true } } } } },
+      },
     },
   },
   docente_componente: {

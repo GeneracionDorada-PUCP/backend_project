@@ -40,13 +40,19 @@ import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 
-/** Los roles de la cuenta del docente solo viajan a quien tiene el rol Administrador. */
-function rolesSoloParaAdministrador(
+/**
+ * Los datos de la cuenta del docente solo viajan a quien los administra: los roles, al Administrador; el
+ * estado de la cuenta, al Administrador y al Director.
+ */
+function datosDeCuentaSegunRol(
   docente: DocenteEntity,
   rolesSesion: string[] | undefined,
 ): DocenteEntity {
   if (!rolesSesion?.includes(Rol.ADMINISTRADOR)) {
     delete docente.roles;
+  }
+  if (!rolesSesion?.some((rol) => rol === Rol.ADMINISTRADOR || rol === Rol.DIRECTOR)) {
+    delete docente.estadoCuenta;
   }
   return docente;
 }
@@ -98,10 +104,7 @@ export class DocentesController {
     @Body() createDocenteDto: CreateDocenteDto,
     @CurrentUser('roles') rolesSesion?: string[],
   ): Promise<DocenteEntity> {
-    return rolesSoloParaAdministrador(
-      await this.docentesService.create(createDocenteDto),
-      rolesSesion,
-    );
+    return datosDeCuentaSegunRol(await this.docentesService.create(createDocenteDto), rolesSesion);
   }
 
   /**
@@ -124,7 +127,7 @@ export class DocentesController {
     @CurrentUser('roles') rolesSesion?: string[],
   ): Promise<DocenteEntity[]> {
     const docentes = await this.docentesService.findAll(filterDto);
-    return docentes.map((docente) => rolesSoloParaAdministrador(docente, rolesSesion));
+    return docentes.map((docente) => datosDeCuentaSegunRol(docente, rolesSesion));
   }
 
   /**
@@ -154,7 +157,7 @@ export class DocentesController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser('roles') rolesSesion?: string[],
   ): Promise<DocenteEntity> {
-    return rolesSoloParaAdministrador(await this.docentesService.findOne(id), rolesSesion);
+    return datosDeCuentaSegunRol(await this.docentesService.findOne(id), rolesSesion);
   }
 
   /**
@@ -308,7 +311,7 @@ export class DocentesController {
     @Body() updateDocenteDto: UpdateDocenteDto,
     @CurrentUser('roles') rolesSesion?: string[],
   ): Promise<DocenteEntity> {
-    return rolesSoloParaAdministrador(
+    return datosDeCuentaSegunRol(
       await this.docentesService.update(id, updateDocenteDto),
       rolesSesion,
     );

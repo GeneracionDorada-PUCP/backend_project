@@ -9,6 +9,7 @@ interface FilaSeccion {
   grado: string;
   anio_inicio: string;
   anio_fin: string;
+  tutor_activo: boolean;
 }
 
 /**
@@ -29,10 +30,11 @@ export class RepositorioSeccionTutorPrisma extends RepositorioSeccionTutor {
     const filas = await this.prisma.$queryRaw<FilaSeccion[]>`
       SELECT s.id, s.nombre, g.nombre AS grado,
              to_char(a.fecha_inicio, 'YYYY-MM-DD') AS anio_inicio,
-             to_char(a.fecha_fin, 'YYYY-MM-DD') AS anio_fin
+             to_char(a.fecha_fin, 'YYYY-MM-DD') AS anio_fin,
+             d.activo AS tutor_activo
       FROM seccion_grado_anio s
       JOIN anio_escolar a ON a.id = s.anio_escolar_id AND a.activo = 'ACTIVO'
-      JOIN docente d ON d.id = s.tutor_docente_id AND d.activo = true
+      JOIN docente d ON d.id = s.tutor_docente_id
       JOIN cuenta_usuario c ON c.persona_id = d.persona_id
       JOIN grado g ON g.id = s.grado_id
       WHERE c.id = ${cuentaId}::uuid
@@ -46,6 +48,7 @@ export class RepositorioSeccionTutorPrisma extends RepositorioSeccionTutor {
           grado: fila.grado,
           anioInicio: fila.anio_inicio,
           anioFin: fila.anio_fin,
+          tutorActivo: fila.tutor_activo,
         }
       : null;
   }

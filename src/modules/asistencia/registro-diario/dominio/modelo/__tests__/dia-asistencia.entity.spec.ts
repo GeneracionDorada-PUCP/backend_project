@@ -18,6 +18,7 @@ const SECCION: SeccionDelTutor = {
   grado: '3.° de secundaria',
   anioInicio: '2026-03-01',
   anioFin: '2026-12-20',
+  tutorActivo: true,
 };
 
 // El primer y el último día de este año caen en día lectivo (lunes y viernes).

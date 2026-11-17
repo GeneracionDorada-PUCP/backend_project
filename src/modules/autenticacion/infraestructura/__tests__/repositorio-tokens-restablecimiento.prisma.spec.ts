@@ -158,7 +158,7 @@ describe('RepositorioTokensRestablecimientoPrisma.restablecer', () => {
     ).toBe(estado_cuenta.ACTIVA);
   });
 
-  it.each([estado_cuenta.INACTIVA, estado_cuenta.BLOQUEADA])(
+  it.each([estado_cuenta.BLOQUEADA])(
     'una cuenta %s no se restablece ni se reactiva, y el enlace no se consume',
     async (estado) => {
       const { repositorio, token_restablecimiento, cuenta_usuario } = crear();
