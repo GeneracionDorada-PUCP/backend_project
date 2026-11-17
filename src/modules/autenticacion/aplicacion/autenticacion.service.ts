@@ -33,7 +33,9 @@ import {
 } from '../dominio/autenticacion.types.js';
 import {
   BCRYPT_ROUNDS,
+  CODIGO_CUENTA_BLOQUEADA,
   MAX_INTENTOS_FALLIDOS,
+  MENSAJE_CUENTA_BLOQUEADA,
   MINUTOS_BLOQUEO,
 } from '../autenticacion.constants.js';
 import { GenerarCredencialesApoderadoDto } from '../api/dto/generar-credenciales-apoderado.dto.js';
@@ -195,7 +197,10 @@ export class AutenticacionService {
       return null;
     }
 
-    this.exigirCuentaHabilitada(cuenta, correoAcceso, ip);
+    if (cuenta.estado === estado_cuenta.BLOQUEADA) {
+      return this.rechazarCuentaBloqueada(cuenta, contrasena, correoAcceso, ip);
+    }
+
     const ahora = new Date();
     this.exigirCuentaNoBloqueada(cuenta, correoAcceso, ip, ahora);
 
@@ -213,16 +218,28 @@ export class AutenticacionService {
     return this.cuentas.buscarPorCorreoConRelaciones(correoAcceso.trim());
   }
 
-  /** Solo las cuentas activas o pendientes de su primer acceso pueden iniciar sesión. */
-  private exigirCuentaHabilitada(
+  /**
+   * Una cuenta bloqueada por la administración nunca inicia sesión. Con la contraseña correcta se le dice que
+   * está bloqueada; con una incorrecta se responde como a cualquier credencial inválida, sin revelar el
+   * bloqueo a quien no la conoce, y sin sumar intentos porque la cuenta ya no puede entrar.
+   *
+   * @returns `null` si la contraseña es incorrecta; con la correcta lanza el 401 de cuenta bloqueada
+   */
+  private async rechazarCuentaBloqueada(
     cuenta: CuentaConRelaciones,
+    contrasena: string,
     correoAcceso: string,
     ip?: string | null,
-  ): void {
-    if (cuenta.estado !== estado_cuenta.ACTIVA && cuenta.estado !== estado_cuenta.PENDIENTE) {
-      this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_DESHABILITADA', cuenta.id);
-      throw new UnauthorizedException('La cuenta no se encuentra habilitada para iniciar sesión');
+  ): Promise<null> {
+    if (!(await bcrypt.compare(contrasena, cuenta.contrasena_hash))) {
+      this.auditarInicioRechazado(correoAcceso, ip, 'CREDENCIALES_INVALIDAS', cuenta.id);
+      return null;
     }
+    this.auditarInicioRechazado(correoAcceso, ip, 'CUENTA_BLOQUEADA_POR_ADMINISTRACION', cuenta.id);
+    throw new UnauthorizedException({
+      message: MENSAJE_CUENTA_BLOQUEADA,
+      codigo: CODIGO_CUENTA_BLOQUEADA,
+    });
   }
 
   /** Una cuenta bloqueada por intentos fallidos no puede iniciar sesión hasta que pase el bloqueo. */

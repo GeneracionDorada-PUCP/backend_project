@@ -4,6 +4,10 @@ import { estado_cuenta } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { RevocacionTokens } from '../../aplicacion/revocacion-tokens.js';
+import {
+  CODIGO_CUENTA_BLOQUEADA,
+  MENSAJE_CUENTA_BLOQUEADA,
+} from '../../autenticacion.constants.js';
 import type { JwtPayload } from '../../dominio/autenticacion.types.js';
 import { JwtStrategy } from '../jwt.strategy.js';
 
@@ -184,16 +188,17 @@ describe('JwtStrategy: datos de la cuenta con una sola consulta', () => {
     );
   });
 
-  it.each([estado_cuenta.BLOQUEADA, estado_cuenta.INACTIVA])(
-    'rechaza una cuenta en estado %s',
-    async (estado) => {
-      const { estrategia } = crear({ ...FILA, estado });
+  it('CA-41: una cuenta bloqueada por la administración corta la sesión abierta con el mensaje y el código de bloqueo', async () => {
+    const { estrategia } = crear({ ...FILA, estado: estado_cuenta.BLOQUEADA });
 
-      await expect(estrategia.validate(PAYLOAD)).rejects.toThrow(
-        'La cuenta no se encuentra habilitada para acceder',
-      );
-    },
-  );
+    const error: unknown = await estrategia.validate(PAYLOAD).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(UnauthorizedException);
+    expect((error as UnauthorizedException).getResponse()).toEqual({
+      message: MENSAJE_CUENTA_BLOQUEADA,
+      codigo: CODIGO_CUENTA_BLOQUEADA,
+    });
+  });
 
   it('rechaza una cuenta bloqueada temporalmente', async () => {
     const { estrategia } = crear({ ...FILA, bloqueado_hasta: new Date(Date.now() + 60_000) });

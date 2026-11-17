@@ -5,7 +5,9 @@ import { DocenteEntity } from '../../dominio/docente.entity.js';
 import { DocentesService } from '../docentes.service.js';
 
 /** Registro de docente tal como lo devuelve Prisma, con o sin cuenta de usuario */
-function docentePrisma(cuenta: { cuenta_rol: { rol: { nombre: string } }[] } | null): object {
+function docentePrisma(
+  cuenta: { estado: string; cuenta_rol: { rol: { nombre: string } }[] } | null,
+): object {
   return {
     id: 'docente-1',
     codigo_docente: 'DOC-001',
@@ -38,6 +40,7 @@ function crearServicio(registros: object[]) {
 }
 
 const CUENTA_CON_ROLES = {
+  estado: 'ACTIVA',
   cuenta_rol: [{ rol: { nombre: 'Docente' } }, { rol: { nombre: 'Tutor' } }],
 };
 
@@ -49,9 +52,9 @@ describe('DocentesService: roles de la cuenta del docente', () => {
 
     expect(docente.roles).toEqual(['Docente', 'Tutor']);
     const incluir = prisma.docente.findMany.mock.calls[0][0].include;
-    // Solo los nombres de rol: nunca la fila completa de la cuenta (contraseña incluida)
+    // Solo el estado y los nombres de rol: nunca la fila completa de la cuenta (contraseña incluida)
     expect(incluir.persona.include.cuenta_usuario).toEqual({
-      select: { cuenta_rol: { select: { rol: { select: { nombre: true } } } } },
+      select: { estado: true, cuenta_rol: { select: { rol: { select: { nombre: true } } } } },
     });
   });
 
@@ -69,6 +72,34 @@ describe('DocentesService: roles de la cuenta del docente', () => {
     const docente = await servicio.findOne('docente-1');
 
     expect(docente.roles).toEqual([]);
+  });
+
+  it('CA-68: findAll y findOne exponen el estado de la cuenta del docente', async () => {
+    const bloqueada = { ...CUENTA_CON_ROLES, estado: 'BLOQUEADA' };
+    const { servicio } = crearServicio([docentePrisma(bloqueada)]);
+
+    const [enLista] = await servicio.findAll();
+    const detalle = await servicio.findOne('docente-1');
+
+    expect(enLista.estadoCuenta).toBe('BLOQUEADA');
+    expect(detalle.estadoCuenta).toBe('BLOQUEADA');
+  });
+
+  it('CA-68: un docente sin cuenta devuelve estadoCuenta nulo', async () => {
+    const { servicio } = crearServicio([docentePrisma(null)]);
+
+    const docente = await servicio.findOne('docente-1');
+
+    expect(docente.estadoCuenta).toBeNull();
+  });
+
+  it('CA-68: un registro sin la cuenta cargada no lleva la propiedad estadoCuenta', () => {
+    const registro = docentePrisma(null) as Parameters<typeof DocenteEntity.fromPrisma>[0];
+    delete registro.persona.cuenta_usuario;
+
+    const docente = DocenteEntity.fromPrisma(registro);
+
+    expect(JSON.parse(JSON.stringify(docente))).not.toHaveProperty('estadoCuenta');
   });
 
   it('CA-01: un registro sin la cuenta cargada no lleva la propiedad roles', () => {

@@ -66,8 +66,18 @@ const SELECCION_PERSONA = {
   estudiante: { where: { fecha_eliminacion: null }, select: { id: true }, take: 1 },
 } satisfies Prisma.personaSelect;
 
+/**
+ * Serializa los cambios que pueden dejar al sistema sin administrador activo (quitar el rol de
+ * Administrador, bloquear una cuenta): el candado se suelta solo al terminar la transacción.
+ */
+export async function tomarCandadoDeRoles(
+  tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('usuarios.gestion_roles'))`;
+}
+
 /** Cuenta las cuentas activas con el rol, sin contar la cuenta indicada cuando se la excluye. */
-function contarActivas(
+export function contarActivas(
   cliente: ClienteDeConteo,
   rol: RolTipo,
   excluirCuentaId: string | null,
@@ -393,7 +403,7 @@ export class RepositorioRolesPrisma implements RepositorioRoles {
     await this.prisma.$transaction(
       async (tx) => {
         const ahora = new Date();
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('usuarios.gestion_roles'))`;
+        await tomarCandadoDeRoles(tx);
         await exigirBajasSinBloqueo(tx, personaId, cambio.perfilesADarDeBaja);
         await this.escribir(tx, cuentaId, cambio.agregar, cambio.quitar);
         await activarPerfiles(tx, personaId, cambio, ahora);

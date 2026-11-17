@@ -13,7 +13,8 @@ import { ApoderadoEntity } from '../dominio/apoderado.entity.js';
  * @description Inclusión estándar para consultas de apoderado con persona y estudiantes vinculados
  */
 const APODERADO_INCLUDE_RELACIONES = {
-  persona: true,
+  // De la cuenta solo el estado: la fila completa trae datos sensibles como el hash de la contraseña
+  persona: { include: { cuenta_usuario: { select: { estado: true } } } },
   estudiante_apoderado: {
     include: {
       estudiante: {

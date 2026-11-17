@@ -18,16 +18,14 @@ import {
 import {
   CODIGO_CAMBIO_ROLES_RECHAZADO,
   MENSAJE_CAMBIO_ROLES_RECHAZADO,
+  MENSAJE_PERSONA_INEXISTENTE,
+  MENSAJE_SIN_CUENTA,
   type CodigoAdvertencia,
   type OpcionRol,
   type PerfilGestionado,
   type Rechazo,
   type ResultadoCambio,
 } from '../dominio/tipos/roles.types.js';
-
-const MENSAJE_SIN_CUENTA =
-  'La persona todavía no tiene cuenta de acceso. Genere sus credenciales primero.';
-const MENSAJE_PERSONA_INEXISTENTE = 'No se encontró a la persona';
 
 /** Roles de una persona con la situación de cada uno para la ventana de gestión. */
 export interface VistaRolesPersona {

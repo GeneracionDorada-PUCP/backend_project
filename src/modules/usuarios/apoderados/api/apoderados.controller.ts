@@ -25,6 +25,18 @@ import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
+
+/** El estado de la cuenta del apoderado solo viaja al Director y al Administrador, que son quienes lo administran. */
+function estadoCuentaSoloParaAdministracion(
+  apoderado: ApoderadoEntity,
+  rolesSesion: string[] | undefined,
+): ApoderadoEntity {
+  if (!rolesSesion?.some((rol) => rol === Rol.ADMINISTRADOR || rol === Rol.DIRECTOR)) {
+    delete apoderado.estadoCuenta;
+  }
+  return apoderado;
+}
 
 /**
  * @description Controlador HTTP para la gestión del recurso apoderados.
@@ -75,8 +87,11 @@ export class ApoderadosController {
     type: [ApoderadoEntity],
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  findAll(): Promise<ApoderadoEntity[]> {
-    return this.apoderadosService.findAll();
+  async findAll(@CurrentUser('roles') rolesSesion?: string[]): Promise<ApoderadoEntity[]> {
+    const apoderados = await this.apoderadosService.findAll();
+    return apoderados.map((apoderado) =>
+      estadoCuentaSoloParaAdministracion(apoderado, rolesSesion),
+    );
   }
 
   /**
@@ -93,8 +108,14 @@ export class ApoderadosController {
     type: ApoderadoEntity,
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<ApoderadoEntity> {
-    return this.apoderadosService.findOne(id);
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('roles') rolesSesion?: string[],
+  ): Promise<ApoderadoEntity> {
+    return estadoCuentaSoloParaAdministracion(
+      await this.apoderadosService.findOne(id),
+      rolesSesion,
+    );
   }
 
   /**

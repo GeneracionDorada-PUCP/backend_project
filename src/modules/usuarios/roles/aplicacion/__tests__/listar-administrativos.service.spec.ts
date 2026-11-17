@@ -61,7 +61,7 @@ describe('ListarAdministrativosService.listar', () => {
       fila('1', [Rol.DIRECTOR], 'ACTIVA'),
       fila('2', [Rol.DIRECTOR], 'BLOQUEADA'),
       fila('3', [Rol.ADMINISTRADOR], 'PENDIENTE'),
-      fila('4', [Rol.ADMINISTRADOR], 'INACTIVA'),
+      fila('4', [Rol.ADMINISTRADOR], 'BLOQUEADA'),
     ]);
 
     const resultado = await servicio.listar({});

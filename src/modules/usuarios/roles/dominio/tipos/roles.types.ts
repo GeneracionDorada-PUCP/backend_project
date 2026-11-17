@@ -1,7 +1,7 @@
 import { estado_cuenta } from '@prisma/client';
 import { Rol, type RolTipo } from '../../../../../common/constants/roles.constants.js';
 
-/** Estados de cuenta que cuentan como activos para las reglas y los conteos; BLOQUEADA e INACTIVA no cuentan. */
+/** Estados de cuenta que cuentan como activos para las reglas y los conteos; una cuenta BLOQUEADA no cuenta. */
 export const ESTADOS_CUENTA_ACTIVOS: readonly estado_cuenta[] = [
   estado_cuenta.ACTIVA,
   estado_cuenta.PENDIENTE,
@@ -24,6 +24,13 @@ export enum MotivoRechazo {
 
 /** Mensaje del 404 cuando la persona no existe o está eliminada. */
 export const MENSAJE_PERSONA_NO_EXISTE = 'La persona no existe';
+
+/** Mensaje del 409 cuando la persona todavía no tiene cuenta de acceso. */
+export const MENSAJE_SIN_CUENTA =
+  'La persona todavía no tiene cuenta de acceso. Genere sus credenciales primero.';
+
+/** Mensaje del 404 de la gestión de roles y del bloqueo cuando la persona no existe o está eliminada. */
+export const MENSAJE_PERSONA_INEXISTENTE = 'No se encontró a la persona';
 
 /** Mensaje del 422 que rechaza un cambio de roles; la lista de `Rechazo` viaja en `detalle`. */
 export const MENSAJE_CAMBIO_ROLES_RECHAZADO = 'No se puede guardar el cambio de roles';
