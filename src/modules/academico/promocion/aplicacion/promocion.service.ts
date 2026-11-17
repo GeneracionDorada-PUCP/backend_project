@@ -27,6 +27,59 @@ export class PromocionService {
 
   async calcular(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
     const matricula = await this.obtenerMatricula(matriculaId);
+    const evaluacion = await this.evaluar(matricula);
+    const guardado = await this.prisma.resultado_promocion.upsert({
+      where: { matricula_id: matriculaId },
+      create: {
+        matricula_id: matriculaId,
+        politica_promocion_id: matricula.anio_escolar.politica_promocion_id,
+        resultado: evaluacion.situacion as tipo_resultado_promocion,
+        detalle: evaluacion.detalle as unknown as Prisma.InputJsonValue,
+      },
+      update: {
+        politica_promocion_id: matricula.anio_escolar.politica_promocion_id,
+        resultado: evaluacion.situacion as tipo_resultado_promocion,
+        detalle: evaluacion.detalle as unknown as Prisma.InputJsonValue,
+        fecha_calculo: new Date(),
+      },
+    });
+    return this.respuesta(matricula, evaluacion.situacion, evaluacion.detalle, guardado.fecha_calculo);
+  }
+
+  async consultar(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
+    const matricula = await this.obtenerMatricula(matriculaId);
+    if (matricula.resultado_promocion) {
+      return this.respuesta(
+        matricula,
+        matricula.resultado_promocion.resultado as SituacionPromocion,
+        matricula.resultado_promocion.detalle as unknown as DetallePromocion,
+        matricula.resultado_promocion.fecha_calculo,
+      );
+    }
+
+    const evaluacion = await this.evaluar(matricula);
+    return this.respuesta(matricula, evaluacion.situacion, evaluacion.detalle, new Date());
+  }
+
+  async listar(anioEscolarId: string, seccionGradoAnioId?: string, busqueda?: string) {
+    const matriculas = await this.prisma.matricula.findMany({
+      where: {
+        anio_escolar_id: anioEscolarId,
+        estado: 'CONFIRMADA',
+        ...(seccionGradoAnioId ? { seccion_grado_anio_id: seccionGradoAnioId } : {}),
+        ...(busqueda
+          ? { estudiante: { OR: [{ codigo_estudiante: { contains: busqueda, mode: 'insensitive' } }, { persona: { nombres: { contains: busqueda, mode: 'insensitive' } } }, { persona: { apellido_paterno: { contains: busqueda, mode: 'insensitive' } } }] } }
+          : {}),
+      },
+      select: { id: true },
+      orderBy: { estudiante: { persona: { apellido_paterno: 'asc' } } },
+    });
+
+    // La consulta es de solo lectura: no debe crear ni actualizar resultados de promoción.
+    return Promise.all(matriculas.map(({ id }) => this.consultar(id)));
+  }
+
+  private async evaluar(matricula: Awaited<ReturnType<PromocionService['obtenerMatricula']>>) {
     const gradoNumero = Number.parseInt(matricula.seccion_grado_anio?.grado.nombre ?? '', 10);
     const esperadas = await this.prisma.componente_grado_competencia.findMany({
       where: {
@@ -65,49 +118,7 @@ export class PromocionService {
       agrupadas.set(area.areaId, area);
     }
     const evaluacion = determinarPromocion(gradoNumero, [...agrupadas.values()], faltantes);
-    const guardado = await this.prisma.resultado_promocion.upsert({
-      where: { matricula_id: matriculaId },
-      create: {
-        matricula_id: matriculaId,
-        politica_promocion_id: matricula.anio_escolar.politica_promocion_id,
-        resultado: evaluacion.situacion as tipo_resultado_promocion,
-        detalle: evaluacion.detalle as unknown as Prisma.InputJsonValue,
-      },
-      update: {
-        politica_promocion_id: matricula.anio_escolar.politica_promocion_id,
-        resultado: evaluacion.situacion as tipo_resultado_promocion,
-        detalle: evaluacion.detalle as unknown as Prisma.InputJsonValue,
-        fecha_calculo: new Date(),
-      },
-    });
-    return this.respuesta(matricula, evaluacion.situacion, evaluacion.detalle, guardado.fecha_calculo);
-  }
-
-  async consultar(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
-    const matricula = await this.obtenerMatricula(matriculaId);
-    if (!matricula.resultado_promocion) return this.calcular(matriculaId);
-    return this.respuesta(
-      matricula,
-      matricula.resultado_promocion.resultado as SituacionPromocion,
-      matricula.resultado_promocion.detalle as unknown as DetallePromocion,
-      matricula.resultado_promocion.fecha_calculo,
-    );
-  }
-
-  async listar(anioEscolarId: string, seccionGradoAnioId?: string, busqueda?: string) {
-    const matriculas = await this.prisma.matricula.findMany({
-      where: {
-        anio_escolar_id: anioEscolarId,
-        estado: 'CONFIRMADA',
-        ...(seccionGradoAnioId ? { seccion_grado_anio_id: seccionGradoAnioId } : {}),
-        ...(busqueda
-          ? { estudiante: { OR: [{ codigo_estudiante: { contains: busqueda, mode: 'insensitive' } }, { persona: { nombres: { contains: busqueda, mode: 'insensitive' } } }, { persona: { apellido_paterno: { contains: busqueda, mode: 'insensitive' } } }] } }
-          : {}),
-      },
-      select: { id: true },
-      orderBy: { estudiante: { persona: { apellido_paterno: 'asc' } } },
-    });
-    return Promise.all(matriculas.map(({ id }) => this.calcular(id)));
+    return { situacion: evaluacion.situacion, detalle: evaluacion.detalle };
   }
 
   async anios() {
@@ -135,7 +146,9 @@ export class PromocionService {
         resultado_promocion: true,
       },
     });
-    if (!matricula) throw new NotFoundException('Matrícula no encontrada');
+    if (!matricula) {
+      throw new NotFoundException('Matrícula no encontrada');
+    }
     return matricula;
   }
 
