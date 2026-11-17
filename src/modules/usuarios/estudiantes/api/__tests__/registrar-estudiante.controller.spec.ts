@@ -8,7 +8,7 @@ import { ROLES_KEY } from '../../../../../common/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../../common/guards/roles.guard.js';
 import { AUDITAR_KEY } from '../../../../auditoria/auditoria.constants.js';
-import { RolesModule } from '../../roles.module.js';
+import { EstudiantesModule } from '../../estudiantes.module.js';
 import { RegistrarEstudianteDto } from '../dto/registrar-estudiante.dto.js';
 import { RegistrarEstudianteController } from '../registrar-estudiante.controller.js';
 
@@ -60,10 +60,8 @@ describe('RegistrarEstudianteController (metadatos)', () => {
     expect(Reflect.getMetadata(ROLES_KEY, registrar)).toEqual([Rol.ADMINISTRADOR]);
   });
 
-  it('CA-25: responde a POST usuarios/estudiantes', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, RegistrarEstudianteController)).toBe(
-      'usuarios/estudiantes',
-    );
+  it('CA-25: responde a POST estudiantes', () => {
+    expect(Reflect.getMetadata(PATH_METADATA, RegistrarEstudianteController)).toBe('estudiantes');
     expect(Reflect.getMetadata(METHOD_METADATA, registrar)).toBe(RequestMethod.POST);
   });
 
@@ -78,7 +76,7 @@ describe('RegistrarEstudianteController (metadatos)', () => {
   });
 
   it('CA-25: el módulo de roles registra el controlador', () => {
-    expect(Reflect.getMetadata('controllers', RolesModule)).toContain(
+    expect(Reflect.getMetadata('controllers', EstudiantesModule)).toContain(
       RegistrarEstudianteController,
     );
   });

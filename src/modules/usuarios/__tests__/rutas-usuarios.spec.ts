@@ -14,10 +14,10 @@ import { PersonasModule } from '../personas/personas.module.js';
 import { AdministrativosController } from '../administrativos/api/administrativos.controller.js';
 import { BloqueoCuentasController } from '../personas/api/bloqueo-cuentas.controller.js';
 import { GestionRolesController } from '../personas/api/gestion-roles.controller.js';
-import { RegistrarEstudianteController } from '../roles/api/registrar-estudiante.controller.js';
+import { RegistrarEstudianteController } from '../estudiantes/api/registrar-estudiante.controller.js';
+import { EstudiantesVinculosController } from '../estudiantes/api/estudiantes-vinculos.controller.js';
+import { ApoderadosVinculosController } from '../apoderados/api/apoderados-vinculos.controller.js';
 import { RegistrarPersonaController } from '../personas/api/registrar-persona.controller.js';
-import { VinculosBusquedaController } from '../roles/api/vinculos-busqueda.controller.js';
-import { VinculosEdicionController } from '../roles/api/vinculos-edicion.controller.js';
 import { listarRutas } from './listar-rutas.js';
 
 const CONTROLADORES = [
@@ -31,8 +31,8 @@ const CONTROLADORES = [
   PersonasDatosController,
   RegistrarEstudianteController,
   RegistrarPersonaController,
-  VinculosBusquedaController,
-  VinculosEdicionController,
+  EstudiantesVinculosController,
+  ApoderadosVinculosController,
 ];
 
 /** Rutas de docentes que consume el módulo de Académico: se mantienen tal cual. */
@@ -45,7 +45,9 @@ const RUTAS_DE_ACADEMICO = [
 const RUTAS_ESPERADAS = [
   'GET /administrativos',
   'GET /apoderados',
+  'GET /apoderados/:apoderadoId/estudiantes',
   'GET /apoderados/:id',
+  'GET /apoderados/buscar',
   'GET /docentes',
   'GET /docentes/:id',
   'GET /docentes/:id/asignaciones',
@@ -53,28 +55,26 @@ const RUTAS_ESPERADAS = [
   'GET /docentes/me/asignaciones',
   'GET /docentes/me/asignaciones/:asignacionId',
   'GET /estudiantes',
+  'GET /estudiantes/:estudianteId/apoderados',
   'GET /estudiantes/:id',
+  'GET /estudiantes/buscar',
   'GET /personas',
   'GET /personas/:personaId/cuenta/bloqueo',
   'GET /personas/:personaId/roles',
   'GET /personas/dni/:dni',
   'GET /personas/mi-perfil',
-  'GET /usuarios/apoderados/:apoderadoId/estudiantes',
-  'GET /usuarios/apoderados/buscar',
-  'GET /usuarios/estudiantes/:estudianteId/apoderados',
-  'GET /usuarios/estudiantes/buscar',
   'PATCH /apoderados/:id',
   'PATCH /docentes/:id',
   'PATCH /estudiantes/:id',
   'PATCH /personas/:personaId',
   'PATCH /personas/mi-perfil',
+  'POST /estudiantes',
   'POST /personas',
   'POST /personas/:personaId/cuenta/bloquear',
   'POST /personas/:personaId/cuenta/desbloquear',
-  'POST /usuarios/estudiantes',
+  'PUT /apoderados/:apoderadoId/estudiantes',
+  'PUT /estudiantes/:estudianteId/apoderados',
   'PUT /personas/:personaId/roles',
-  'PUT /usuarios/apoderados/:apoderadoId/estudiantes',
-  'PUT /usuarios/estudiantes/:estudianteId/apoderados',
 ];
 
 describe('rutas de los controladores de usuarios', () => {

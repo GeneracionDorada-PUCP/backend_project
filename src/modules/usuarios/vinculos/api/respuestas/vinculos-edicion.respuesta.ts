@@ -1,7 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { parentesco } from '@prisma/client';
 import type { Parentesco } from '../../dominio/tipos/vinculos.types.js';
-import { ApoderadoNuevoCreadoRespuesta } from '../../../roles/api/respuestas/estudiante-registrado.respuesta.js';
+
+/** Apoderado nuevo creado junto con el estudiante. */
+export class ApoderadoNuevoCreadoRespuesta {
+  @ApiProperty({ format: 'uuid' })
+  apoderadoId: string;
+
+  @ApiProperty({ example: 'luis@familia.pe' })
+  correoAcceso: string;
+}
 
 const PARENTESCOS = Object.values(parentesco);
 

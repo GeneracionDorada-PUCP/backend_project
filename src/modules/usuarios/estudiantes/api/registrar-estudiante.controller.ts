@@ -38,7 +38,7 @@ import { EstudianteRegistradoRespuesta } from './respuestas/estudiante-registrad
   type: ErrorApiRespuesta,
 })
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('usuarios/estudiantes')
+@Controller('estudiantes')
 export class RegistrarEstudianteController {
   constructor(private readonly registrarEstudiante: RegistrarEstudianteService) {}
 

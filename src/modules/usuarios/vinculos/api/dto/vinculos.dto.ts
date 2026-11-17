@@ -16,6 +16,9 @@ import {
 } from 'class-validator';
 import type { Parentesco } from '../../dominio/tipos/vinculos.types.js';
 
+/** Máximo de apoderados de un estudiante. */
+export const MAXIMO_APODERADOS = 6;
+
 const PARENTESCOS = Object.values(parentesco);
 
 /** Datos de una persona que se crea dentro de un vínculo; los límites de longitud son los de las columnas. */

@@ -7,7 +7,10 @@ import {
 import { AutenticacionService } from '../../../autenticacion/aplicacion/autenticacion.service.js';
 import { RepositorioVinculos } from '../../vinculos/dominio/puertos/repositorio-vinculos.js';
 import { problemaEnVinculosConApoderados } from '../../vinculos/dominio/reglas/validar-vinculos.js';
-import type { EstudianteNuevo, VinculoConApoderado } from '../../vinculos/dominio/tipos/vinculos.types.js';
+import type {
+  EstudianteNuevo,
+  VinculoConApoderado,
+} from '../../vinculos/dominio/tipos/vinculos.types.js';
 import {
   conCorreoDeAccesoNormalizado,
   exigirPersonasNuevasLibres,

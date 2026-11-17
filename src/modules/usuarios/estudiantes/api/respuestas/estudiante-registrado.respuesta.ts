@@ -1,13 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-
-/** Apoderado nuevo creado junto con el estudiante. */
-export class ApoderadoNuevoCreadoRespuesta {
-  @ApiProperty({ format: 'uuid' })
-  apoderadoId: string;
-
-  @ApiProperty({ example: 'luis@familia.pe' })
-  correoAcceso: string;
-}
+import { ApoderadoNuevoCreadoRespuesta } from '../../../vinculos/api/respuestas/vinculos-edicion.respuesta.js';
 
 /** Lo creado al registrar un estudiante. */
 export class EstudianteRegistradoRespuesta {

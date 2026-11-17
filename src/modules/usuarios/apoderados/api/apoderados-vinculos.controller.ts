@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Query, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -8,6 +8,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
@@ -18,29 +19,24 @@ import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuesta.js';
-import {
-  EditarVinculosService,
-  type ApoderadosReemplazados,
-} from '../../vinculos/aplicacion/editar-vinculos.service.js';
+import { BuscarVinculosService } from '../../vinculos/aplicacion/buscar-vinculos.service.js';
+import { EditarVinculosService } from '../../vinculos/aplicacion/editar-vinculos.service.js';
 import type {
-  ApoderadoDelEstudiante,
   EstudianteDelApoderado,
   ResultadoReemplazoEstudiantes,
 } from '../../vinculos/dominio/tipos/vinculos.types.js';
+import type { ApoderadoEncontrado } from '../../vinculos/dominio/tipos/vinculos.types.js';
+import { ReemplazarEstudiantesDto } from '../../vinculos/api/dto/reemplazar-vinculos.dto.js';
 import {
-  ReemplazarApoderadosDto,
-  ReemplazarEstudiantesDto,
-} from '../../vinculos/api/dto/reemplazar-vinculos.dto.js';
-import {
-  ApoderadoDelEstudianteRespuesta,
-  ApoderadosReemplazadosRespuesta,
   EstudianteDelApoderadoRespuesta,
   EstudiantesReemplazadosRespuesta,
 } from '../../vinculos/api/respuestas/vinculos-edicion.respuesta.js';
+import { ApoderadoEncontradoRespuesta } from '../../vinculos/api/respuestas/vinculos-busqueda.respuesta.js';
 
 /**
- * @description Edición de los vínculos entre estudiantes y apoderados desde «Editar persona» (TR-H09): lista
- * los guardados y reemplaza el conjunto completo con las reglas de mínimo y de principal. Solo el Administrador.
+ * @description Vínculos de un apoderado con sus estudiantes (TR-H09): búsqueda de apoderados para vincular, lista de
+ * sus estudiantes y reemplazo del conjunto completo con las reglas de mínimo y de principal. Solo el Administrador.
+ * Debe registrarse antes que `ApoderadosController`, cuyo `GET /apoderados/:id` capturaría `buscar`.
  */
 @ApiTags('Usuarios · Roles')
 @ApiBearerAuth()
@@ -53,58 +49,27 @@ import {
   type: ErrorApiRespuesta,
 })
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('usuarios')
-export class VinculosEdicionController {
-  constructor(private readonly vinculos: EditarVinculosService) {}
+@Controller('apoderados')
+export class ApoderadosVinculosController {
+  constructor(
+    private readonly buscarVinculos: BuscarVinculosService,
+    private readonly vinculos: EditarVinculosService,
+  ) {}
 
-  @Get('estudiantes/:estudianteId/apoderados')
+  @Get('buscar')
   @Roles(Rol.ADMINISTRADOR)
   @ApiOperation({
-    summary: 'Apoderados de un estudiante',
+    summary: 'Buscar apoderados vigentes',
     description:
-      'Lista los apoderados vigentes del estudiante, el principal primero, con su parentesco y a cuántos estudiantes tiene a cargo cada uno. Rol: Administrador.',
+      'Busca por DNI, nombres o apellidos (cada palabra debe aparecer en algún dato). Devuelve hasta 8, con su cantidad de estudiantes; con menos de 2 caracteres devuelve una lista vacía. Rol: Administrador.',
   })
-  @ApiParam({ name: 'estudianteId', description: 'Identificador del estudiante (UUID)' })
-  @ApiOkResponse({ type: ApoderadoDelEstudianteRespuesta, isArray: true })
-  @ApiNotFoundResponse({ description: 'El estudiante no existe', type: ErrorApiRespuesta })
-  apoderadosDeEstudiante(
-    @Param('estudianteId', ParseUUIDPipe) estudianteId: string,
-  ): Promise<ApoderadoDelEstudiante[]> {
-    return this.vinculos.apoderadosDeEstudiante(estudianteId);
+  @ApiQuery({ name: 'q', required: false, description: 'Criterio de búsqueda' })
+  @ApiOkResponse({ type: ApoderadoEncontradoRespuesta, isArray: true })
+  buscar(@Query('q') q = ''): Promise<ApoderadoEncontrado[]> {
+    return this.buscarVinculos.apoderados(q);
   }
 
-  @Put('estudiantes/:estudianteId/apoderados')
-  @Roles(Rol.ADMINISTRADOR)
-  @Auditar('MODIFICAR_VINCULOS', 'estudiante')
-  @ApiOperation({
-    summary: 'Reemplazar los apoderados de un estudiante',
-    description:
-      'Recibe el conjunto final de apoderados (existentes por id o nuevos), cada uno con su parentesco y un solo principal. Un estudiante conserva al menos un apoderado, y no se quita a uno que se quedaría sin estudiantes a cargo. Se escribe en una sola transacción; cada apoderado nuevo recibe su cuenta con contraseña temporal después, y si falla viene en cuentasPendientes. Rol: Administrador.',
-  })
-  @ApiParam({ name: 'estudianteId', description: 'Identificador del estudiante (UUID)' })
-  @ApiOkResponse({ type: ApoderadosReemplazadosRespuesta })
-  @ApiBadRequestResponse({
-    description: 'Cuerpo inválido, sin apoderados, sin un único principal o con repetidos',
-    type: ErrorApiRespuesta,
-  })
-  @ApiNotFoundResponse({ description: 'El estudiante no existe', type: ErrorApiRespuesta })
-  @ApiConflictResponse({
-    description: 'Un DNI o un correo de acceso ya están en uso',
-    type: ErrorApiRespuesta,
-  })
-  @ApiUnprocessableEntityResponse({
-    description:
-      'Un apoderado no existe o quitarlo lo dejaría sin estudiantes a cargo; no se escribe nada',
-    type: ErrorApiRespuesta,
-  })
-  reemplazarApoderados(
-    @Param('estudianteId', ParseUUIDPipe) estudianteId: string,
-    @Body() cuerpo: ReemplazarApoderadosDto,
-  ): Promise<ApoderadosReemplazados> {
-    return this.vinculos.reemplazarApoderadosDeEstudiante(estudianteId, cuerpo.apoderados);
-  }
-
-  @Get('apoderados/:apoderadoId/estudiantes')
+  @Get(':apoderadoId/estudiantes')
   @Roles(Rol.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Estudiantes de un apoderado',
@@ -120,7 +85,7 @@ export class VinculosEdicionController {
     return this.vinculos.estudiantesDeApoderado(apoderadoId);
   }
 
-  @Put('apoderados/:apoderadoId/estudiantes')
+  @Put(':apoderadoId/estudiantes')
   @Roles(Rol.ADMINISTRADOR)
   @Auditar('MODIFICAR_VINCULOS', 'apoderado')
   @ApiOperation({
