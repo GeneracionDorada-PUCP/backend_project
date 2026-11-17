@@ -22,10 +22,10 @@ import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuest
 import { BuscarVinculosService } from '../../vinculos/aplicacion/buscar-vinculos.service.js';
 import { EditarVinculosService } from '../../vinculos/aplicacion/editar-vinculos.service.js';
 import type {
+  ApoderadoEncontrado,
   EstudianteDelApoderado,
   ResultadoReemplazoEstudiantes,
 } from '../../vinculos/dominio/tipos/vinculos.types.js';
-import type { ApoderadoEncontrado } from '../../vinculos/dominio/tipos/vinculos.types.js';
 import { ReemplazarEstudiantesDto } from '../../vinculos/api/dto/reemplazar-vinculos.dto.js';
 import {
   EstudianteDelApoderadoRespuesta,

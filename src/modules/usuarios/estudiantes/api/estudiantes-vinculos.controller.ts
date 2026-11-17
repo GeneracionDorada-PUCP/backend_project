@@ -20,11 +20,15 @@ import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuesta.js';
 import { BuscarVinculosService } from '../../vinculos/aplicacion/buscar-vinculos.service.js';
-import { EditarVinculosService } from '../../vinculos/aplicacion/editar-vinculos.service.js';
-import type { ApoderadoDelEstudiante } from '../../vinculos/dominio/tipos/vinculos.types.js';
-import type { EstudianteEncontrado } from '../../vinculos/dominio/tipos/vinculos.types.js';
+import {
+  EditarVinculosService,
+  type ApoderadosReemplazados,
+} from '../../vinculos/aplicacion/editar-vinculos.service.js';
+import type {
+  ApoderadoDelEstudiante,
+  EstudianteEncontrado,
+} from '../../vinculos/dominio/tipos/vinculos.types.js';
 import { ReemplazarApoderadosDto } from '../../vinculos/api/dto/reemplazar-vinculos.dto.js';
-import { type ApoderadosReemplazados } from '../../vinculos/aplicacion/editar-vinculos.service.js';
 import {
   ApoderadoDelEstudianteRespuesta,
   ApoderadosReemplazadosRespuesta,
