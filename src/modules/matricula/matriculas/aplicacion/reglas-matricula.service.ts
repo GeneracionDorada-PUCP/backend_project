@@ -6,8 +6,11 @@ import {
   estado_obligacion,
   Prisma,
   seccion_grado_anio,
+  tipo_resultado_promocion,
 } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { evaluarResultadoPromocion } from '../dominio/continuidad.js';
+import { ESTADOS_MATRICULA_SIN_VACANTE } from '../matriculas.constants.js';
 import { fechaDeHoy, TarifasMatricula } from '../dominio/obligaciones-matricula.js';
 import { SeccionVacantesEntity } from '../dominio/seccion-vacantes.entity.js';
 
@@ -29,8 +32,12 @@ export interface OrigenContinuidad {
   gradoOrigen: GradoOrdenado | null;
   seccionOrigenNombre: string | null;
   porcentajeDescuento: number;
-  /** Repite el grado porque el módulo Académico registró NO_PROMOVIDO. */
+  /** Repite el grado porque el módulo Académico registró PERMANECE (o NO_PROMOVIDO). */
   repite: boolean;
+  /** Resultado de promoción del año de origen (AC-H27); null si aún no se registró. */
+  resultadoPromocion: tipo_resultado_promocion | null;
+  /** Motivo académico por el que todavía no puede continuar; null si puede hacerlo. */
+  bloqueoAcademico: string | null;
   /** Grado que le corresponde en el año del proceso; null si culminó la secundaria. */
   gradoDestino: GradoOrdenado | null;
 }
@@ -99,7 +106,8 @@ export class ReglasMatriculaService {
     const matriculas = await this.prisma.matricula.findMany({
       where: {
         anio_escolar_id: origen.id,
-        estado: { not: estado_matricula.ANULADA },
+        // Un estudiante retirado o con matrícula anulada no continúa al año siguiente
+        estado: { notIn: ESTADOS_MATRICULA_SIN_VACANTE },
         estudiante: { fecha_eliminacion: null },
         ...(estudianteIds ? { estudiante_id: { in: estudianteIds } } : {}),
       },
@@ -114,12 +122,12 @@ export class ReglasMatriculaService {
 
     return matriculas.map((m) => {
       const gradoOrigen = m.seccion_grado_anio?.grado ?? null;
-      const repite = m.resultado_promocion?.resultado === 'NO_PROMOVIDO';
-      const gradoDestino = gradoOrigen
-        ? repite
-          ? gradoOrigen
-          : this.siguienteEn(grados, gradoOrigen.id)
-        : null;
+      const resultadoPromocion = m.resultado_promocion?.resultado ?? null;
+      const { repite, bloqueo } = evaluarResultadoPromocion(resultadoPromocion);
+      let gradoDestino: GradoOrdenado | null = null;
+      if (gradoOrigen) {
+        gradoDestino = repite ? gradoOrigen : this.siguienteEn(grados, gradoOrigen.id);
+      }
       return {
         matriculaOrigenId: m.id,
         estudianteId: m.estudiante_id,
@@ -128,6 +136,8 @@ export class ReglasMatriculaService {
         seccionOrigenNombre: m.seccion_grado_anio?.nombre ?? null,
         porcentajeDescuento: Number(m.porcentaje_descuento),
         repite,
+        resultadoPromocion,
+        bloqueoAcademico: bloqueo,
         gradoDestino,
       };
     });
@@ -149,7 +159,7 @@ export class ReglasMatriculaService {
       include: {
         grado: { select: { id: true, nombre: true, edad_inferior: true } },
         _count: {
-          select: { matricula: { where: { estado: { not: estado_matricula.ANULADA } } } },
+          select: { matricula: { where: { estado: { notIn: ESTADOS_MATRICULA_SIN_VACANTE } } } },
         },
       },
       orderBy: [{ grado: { edad_inferior: 'asc' } }, { nombre: 'asc' }],
@@ -253,7 +263,7 @@ export class ReglasMatriculaService {
     const ocupadas = await tx.matricula.count({
       where: {
         seccion_grado_anio_id: seccionGradoAnioId,
-        estado: { not: estado_matricula.ANULADA },
+        estado: { notIn: ESTADOS_MATRICULA_SIN_VACANTE },
       },
     });
     if (ocupadas >= Number(filas[0].aforo)) {
@@ -303,7 +313,8 @@ export class ReglasMatriculaService {
 
   /**
    * Impedimentos administrativos críticos que bloquean la continuidad (AD-H01 criterio 3):
-   * matrícula de origen sin pagar y deudas vencidas del estudiante.
+   * matrícula de origen sin pagar o retirada, deudas vencidas del estudiante y un resultado de
+   * promoción (AC-H27) que todavía no permite continuar.
    *
    * @param estudianteId id del estudiante
    * @param origen matrícula del año de origen
@@ -319,6 +330,18 @@ export class ReglasMatriculaService {
       impedimentos.push(
         'La matrícula del año de origen no está confirmada (pago de matrícula pendiente)',
       );
+    }
+    if (origen.estado === estado_matricula.RETIRADO) {
+      impedimentos.push('El estudiante fue retirado del colegio en el año de origen');
+    }
+
+    const resultado = await this.prisma.resultado_promocion.findUnique({
+      where: { matricula_id: origen.id },
+      select: { resultado: true },
+    });
+    const { bloqueo } = evaluarResultadoPromocion(resultado?.resultado);
+    if (bloqueo) {
+      impedimentos.push(bloqueo);
     }
 
     const vencidas = await this.prisma.obligacion_pago.findMany({

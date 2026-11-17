@@ -157,8 +157,12 @@ export class ProcesoMatriculaService {
       (o) => !conMatricula.has(o.estudianteId) && o.gradoDestino !== null,
     );
     if (pendientes.length > 0) {
+      // La búsqueda también aplica a quienes aún no inician la matrícula del año
       const estudiantes = await this.prisma.estudiante.findMany({
-        where: { id: { in: pendientes.map((o) => o.estudianteId) } },
+        where: {
+          id: { in: pendientes.map((o) => o.estudianteId) },
+          ...this.filtroBusqueda(opciones?.textoBusqueda),
+        },
         select: {
           id: true,
           codigo_estudiante: true,
@@ -190,6 +194,10 @@ export class ProcesoMatriculaService {
           seccionActual: origen.seccionOrigenNombre,
           porcentajeDescuento: origen.porcentajeDescuento,
           ordenPago: null,
+          resultadoPromocion: origen.resultadoPromocion,
+          bloqueoAcademico: origen.bloqueoAcademico,
+          fechaRetiro: null,
+          motivoRetiro: null,
         });
       }
     }
@@ -296,6 +304,22 @@ export class ProcesoMatriculaService {
     });
   }
 
+  private filtroBusqueda(texto?: string): Prisma.estudianteWhereInput {
+    const termino = texto?.trim();
+    if (!termino) {
+      return {};
+    }
+    return {
+      OR: [
+        { codigo_estudiante: { contains: termino, mode: 'insensitive' } },
+        { persona: { dni: { contains: termino, mode: 'insensitive' } } },
+        { persona: { nombres: { contains: termino, mode: 'insensitive' } } },
+        { persona: { apellido_paterno: { contains: termino, mode: 'insensitive' } } },
+        { persona: { apellido_materno: { contains: termino, mode: 'insensitive' } } },
+      ],
+    };
+  }
+
   private aFila(
     m: MatriculaProceso,
     tipo: TipoSolicitudMatricula,
@@ -366,6 +390,10 @@ export class ProcesoMatriculaService {
               cuota.pago_transaccion.find((p) => p.comprobante_pago)?.comprobante_pago?.id ?? null,
           }
         : null,
+      resultadoPromocion: origen?.resultadoPromocion ?? null,
+      bloqueoAcademico: origen?.bloqueoAcademico ?? null,
+      fechaRetiro: m.fecha_retiro,
+      motivoRetiro: m.motivo_retiro,
     };
   }
 }
