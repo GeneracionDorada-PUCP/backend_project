@@ -1,81 +1,33 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { DatosActualizacionApoderado, FiltroApoderado } from '../dominio/apoderado.types.js';
+import { cambiosDePersona } from '../../personas/dominio/reglas/cambios-persona.js';
 import { ApoderadoEntity } from '../dominio/apoderado.entity.js';
+import type { DatosActualizacionApoderado, FiltroApoderado } from '../dominio/apoderado.types.js';
+import { RepositorioApoderados } from '../dominio/puertos/repositorio-apoderados.js';
 
 /**
- * @description Inclusión estándar para consultas de apoderado con persona y estudiantes vinculados
- */
-const APODERADO_INCLUDE_RELACIONES = {
-  // De la cuenta solo el estado: la fila completa trae datos sensibles como el hash de la contraseña
-  persona: { include: { cuenta_usuario: { select: { estado: true } } } },
-  estudiante_apoderado: {
-    include: {
-      estudiante: {
-        include: {
-          persona: true,
-        },
-      },
-    },
-  },
-} as const satisfies Prisma.apoderadoInclude;
-
-/**
- * @description Servicio encargado de la gestión integral de apoderados, persona y vinculación con estudiantes
+ * @description Servicio de los apoderados: consulta, y edición de sus datos personales y de su vínculo con un estudiante.
+ * Las reglas viven aquí; la base de datos queda detrás de `RepositorioApoderados`.
  */
 @Injectable()
 export class ApoderadosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly repositorio: RepositorioApoderados) {}
 
   /**
    * Obtiene la lista de apoderados registrados (excluyendo eliminados lógicamente)
    */
-  async findAll(filtro?: FiltroApoderado): Promise<ApoderadoEntity[]> {
-    const where: Prisma.apoderadoWhereInput = {
-      fecha_eliminacion:
-        filtro?.activo !== undefined ? (filtro.activo ? null : { not: null }) : null,
-    };
-
-    if (filtro?.buscar && filtro.buscar.trim().length > 0) {
-      const texto = filtro.buscar.trim();
-      where.persona = {
-        OR: [
-          { nombres: { contains: texto, mode: 'insensitive' } },
-          { apellido_paterno: { contains: texto, mode: 'insensitive' } },
-          { apellido_materno: { contains: texto, mode: 'insensitive' } },
-          { dni: { contains: texto, mode: 'insensitive' } },
-        ],
-      };
-    }
-
-    const apoderados = await this.prisma.apoderado.findMany({
-      where,
-      include: APODERADO_INCLUDE_RELACIONES,
-      orderBy: [
-        { persona: { apellido_paterno: 'asc' } },
-        { persona: { apellido_materno: 'asc' } },
-        { persona: { nombres: 'asc' } },
-      ],
-    });
-
-    return apoderados.map((apoderado) => ApoderadoEntity.fromPrisma(apoderado));
+  findAll(filtro?: FiltroApoderado): Promise<ApoderadoEntity[]> {
+    return this.repositorio.listar(filtro);
   }
 
   /**
    * Busca un apoderado por su ID
    */
   async findOne(id: string): Promise<ApoderadoEntity> {
-    const apoderado = await this.prisma.apoderado.findUnique({
-      where: { id },
-      include: APODERADO_INCLUDE_RELACIONES,
-    });
-
-    if (!apoderado || apoderado.fecha_eliminacion !== null) {
+    const apoderado = await this.repositorio.obtener(id);
+    if (!apoderado) {
       throw new NotFoundException(`Apoderado con ID '${id}' no encontrado`);
     }
-
-    return ApoderadoEntity.fromPrisma(apoderado);
+    return apoderado;
   }
 
   /**
@@ -84,125 +36,30 @@ export class ApoderadosService {
   async update(id: string, dto: DatosActualizacionApoderado): Promise<ApoderadoEntity> {
     const apoderadoActual = await this.findOne(id);
 
-    // Validar DNI si cambia
-    if (dto.dni && dto.dni !== apoderadoActual.persona.dni) {
-      const personaDuplicada = await this.prisma.persona.findFirst({
-        where: { dni: dto.dni },
-      });
-      if (personaDuplicada) {
-        throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
-      }
+    if (
+      dto.dni &&
+      dto.dni !== apoderadoActual.persona.dni &&
+      (await this.repositorio.dniEnUso(dto.dni))
+    ) {
+      throw new ConflictException(`Ya existe una persona registrada con el DNI '${dto.dni}'`);
     }
 
-    // Validar estudiante si se provee
-    if (dto.estudianteId) {
-      const estudianteExistente = await this.prisma.estudiante.findUnique({
-        where: { id: dto.estudianteId },
-      });
-      if (!estudianteExistente || estudianteExistente.fecha_eliminacion !== null) {
-        throw new NotFoundException(`El estudiante con ID '${dto.estudianteId}' no existe`);
-      }
+    if (dto.estudianteId && !(await this.repositorio.estudianteVigenteExiste(dto.estudianteId))) {
+      throw new NotFoundException(`El estudiante con ID '${dto.estudianteId}' no existe`);
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      const personaUpdateData: Prisma.personaUpdateInput = {};
-      if (dto.nombres !== undefined) {
-        personaUpdateData.nombres = dto.nombres.trim();
-      }
-      if (dto.apellidoPaterno !== undefined) {
-        personaUpdateData.apellido_paterno = dto.apellidoPaterno.trim();
-      }
-      if (dto.apellidoMaterno !== undefined) {
-        personaUpdateData.apellido_materno = dto.apellidoMaterno?.trim() ?? null;
-      }
-      if (dto.dni !== undefined) {
-        personaUpdateData.dni = dto.dni.trim();
-      }
-      if (dto.fechaNacimiento !== undefined) {
-        personaUpdateData.fecha_nacimiento = dto.fechaNacimiento;
-      }
-      if (dto.genero !== undefined) {
-        personaUpdateData.genero = dto.genero.trim();
-      }
-      if (dto.direccion !== undefined) {
-        personaUpdateData.direccion = dto.direccion?.trim() ?? null;
-      }
-      if (dto.telefono !== undefined) {
-        personaUpdateData.telefono = dto.telefono?.trim() ?? null;
-      }
-      if (dto.correo !== undefined) {
-        const correoNormalizado = dto.correo?.trim().toLowerCase() ?? null;
-        personaUpdateData.correo = correoNormalizado;
-
-        if (correoNormalizado) {
-          const personaConCorreo = await tx.persona.findFirst({
-            where: {
-              correo: correoNormalizado,
-              id: { not: apoderadoActual.persona.id },
-            },
-          });
-          if (personaConCorreo) {
-            throw new ConflictException(
-              `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
-            );
-          }
-
-          const cuenta = await tx.cuenta_usuario.findUnique({
-            where: { persona_id: apoderadoActual.persona.id },
-          });
-
-          const cuentaExistente = await tx.cuenta_usuario.findFirst({
-            where: {
-              correo_acceso: correoNormalizado,
-              ...(cuenta ? { id: { not: cuenta.id } } : {}),
-            },
-          });
-          if (cuentaExistente) {
-            throw new ConflictException(
-              `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
-            );
-          }
-
-          if (cuenta && cuenta.correo_acceso !== correoNormalizado) {
-            await tx.cuenta_usuario.update({
-              where: { id: cuenta.id },
-              data: {
-                correo_acceso: correoNormalizado,
-                fecha_modificacion: new Date(),
-              },
-            });
-          }
-        }
-      }
-
-      if (Object.keys(personaUpdateData).length > 0) {
-        await tx.persona.update({
-          where: { id: apoderadoActual.persona.id },
-          data: personaUpdateData,
-        });
-      }
-
-      if (dto.estudianteId !== undefined) {
-        await tx.estudiante_apoderado.upsert({
-          where: {
-            estudiante_id_apoderado_id: {
-              estudiante_id: dto.estudianteId,
-              apoderado_id: id,
-            },
-          },
-          create: {
-            estudiante_id: dto.estudianteId,
-            apoderado_id: id,
-            parentesco: dto.parentesco ?? 'TUTOR_LEGAL',
-            es_principal: dto.esPrincipal ?? true,
-          },
-          update: {
+    await this.repositorio.guardarCambios(
+      id,
+      apoderadoActual.persona.id,
+      cambiosDePersona(dto),
+      dto.estudianteId === undefined
+        ? undefined
+        : {
+            estudianteId: dto.estudianteId,
             parentesco: dto.parentesco,
-            es_principal: dto.esPrincipal,
+            esPrincipal: dto.esPrincipal,
           },
-        });
-      }
-    });
+    );
 
     return this.findOne(id);
   }

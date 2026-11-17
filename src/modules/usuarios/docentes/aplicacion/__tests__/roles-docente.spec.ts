@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LoggerService } from '../../../../../common/logger/logger.service.js';
-import type { PrismaService } from '../../../../../prisma/prisma.service.js';
 import { DocenteEntity } from '../../dominio/docente.entity.js';
-import { DocentesService } from '../docentes.service.js';
+import { crearServiciosDocentes } from './servicios-docentes.js';
 
 /** Registro de docente tal como lo devuelve Prisma, con o sin cuenta de usuario */
 function docentePrisma(
@@ -33,10 +32,10 @@ function crearServicio(registros: object[]) {
       findUnique: vi.fn().mockResolvedValue(registros[0]),
     },
   };
-  const servicio = new DocentesService(
-    prisma as unknown as PrismaService,
-    { warn: vi.fn(), log: vi.fn() } as unknown as LoggerService,
-  );
+  const servicio = crearServiciosDocentes(prisma, {
+    warn: vi.fn(),
+    log: vi.fn(),
+  } as unknown as LoggerService).servicio;
   return { servicio, prisma };
 }
 

@@ -20,7 +20,9 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { AsignacionesDocenteService } from '../aplicacion/asignaciones-docente.service.js';
 import { DocentesService } from '../aplicacion/docentes.service.js';
+import { TutoriasDocenteService } from '../aplicacion/tutorias-docente.service.js';
 import { FilterAsignacionesDocenteDto } from './dto/filter-asignaciones-docente.dto.js';
 import { FilterDocenteDto } from './dto/filter-docente.dto.js';
 import { FilterTutoriaDocenteDto } from './dto/filter-tutoria-docente.dto.js';
@@ -63,7 +65,11 @@ function datosDeCuentaSegunRol(
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('/docentes')
 export class DocentesController {
-  constructor(private readonly docentesService: DocentesService) {}
+  constructor(
+    private readonly docentesService: DocentesService,
+    private readonly asignacionesService: AsignacionesDocenteService,
+    private readonly tutoriasService: TutoriasDocenteService,
+  ) {}
 
   /**
    * Obtiene la lista completa de docentes registrados con filtro opcional por estado.
@@ -145,7 +151,7 @@ export class DocentesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: FilterTutoriaDocenteDto,
   ): Promise<DocenteTutoriaEntity[]> {
-    return await this.docentesService.findTutorias(id, query);
+    return await this.tutoriasService.findTutorias(id, query);
   }
 
   /**
@@ -170,7 +176,7 @@ export class DocentesController {
     @CurrentUser('id') cuentaUsuarioId: string,
     @Query() query: FilterAsignacionesDocenteDto,
   ): Promise<DocenteAsignacionEntity[]> {
-    return await this.docentesService.findMisAsignaciones(cuentaUsuarioId, query);
+    return await this.asignacionesService.findMisAsignaciones(cuentaUsuarioId, query);
   }
 
   /**
@@ -203,7 +209,7 @@ export class DocentesController {
     @CurrentUser('id') cuentaUsuarioId: string,
     @Param('asignacionId', ParseUUIDPipe) asignacionId: string,
   ): Promise<DocenteAsignacionEntity> {
-    return await this.docentesService.findMiAsignacionPorId(cuentaUsuarioId, asignacionId);
+    return await this.asignacionesService.findMiAsignacionPorId(cuentaUsuarioId, asignacionId);
   }
 
   /**
@@ -233,7 +239,7 @@ export class DocentesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: FilterAsignacionesDocenteDto,
   ): Promise<DocenteAsignacionEntity[]> {
-    return await this.docentesService.findAsignaciones(id, query);
+    return await this.asignacionesService.findAsignaciones(id, query);
   }
 
   /**

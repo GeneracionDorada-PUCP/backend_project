@@ -8,7 +8,9 @@ import { RegistrarEstudianteController } from './api/registrar-estudiante.contro
 import { EstudiantesService } from './aplicacion/estudiantes.service.js';
 import { RegistrarEstudianteService } from './aplicacion/registrar-estudiante.service.js';
 import { ConsultaMatriculaVigente } from './dominio/consulta-matricula-vigente.js';
+import { RepositorioEstudiantes } from './dominio/puertos/repositorio-estudiantes.js';
 import { ConsultaMatriculaVigentePrisma } from './infraestructura/consulta-matricula-vigente.prisma.js';
+import { RepositorioEstudiantesPrisma } from './infraestructura/repositorio-estudiantes.prisma.js';
 
 /**
  * @description Submódulo del recurso estudiantes: consulta y edición, alta de estudiantes con sus apoderados (TR-H09)
@@ -28,6 +30,7 @@ import { ConsultaMatriculaVigentePrisma } from './infraestructura/consulta-matri
   providers: [
     EstudiantesService,
     RegistrarEstudianteService,
+    { provide: RepositorioEstudiantes, useClass: RepositorioEstudiantesPrisma },
     { provide: ConsultaMatriculaVigente, useClass: ConsultaMatriculaVigentePrisma },
   ],
   exports: [EstudiantesService],

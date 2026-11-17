@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../../prisma/prisma.service.js';
 import { ApoderadoEntity } from '../../dominio/apoderado.entity.js';
+import { RepositorioApoderadosPrisma } from '../../infraestructura/repositorio-apoderados.prisma.js';
 import { ApoderadosService } from '../apoderados.service.js';
 
 /** Registro de apoderado tal como lo devuelve Prisma, con o sin cuenta de usuario. */
@@ -33,7 +34,8 @@ function crearServicio(registros: object[]) {
       findUnique: vi.fn().mockResolvedValue(registros[0]),
     },
   };
-  return { servicio: new ApoderadosService(prisma as unknown as PrismaService), prisma };
+  const repositorio = new RepositorioApoderadosPrisma(prisma as unknown as PrismaService);
+  return { servicio: new ApoderadosService(repositorio), prisma };
 }
 
 describe('ApoderadosService: estado de la cuenta del apoderado', () => {

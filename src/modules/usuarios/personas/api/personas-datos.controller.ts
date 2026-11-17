@@ -18,7 +18,7 @@ import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuesta.js';
 import { ActualizarPersonaService } from '../aplicacion/actualizar-persona.service.js';
-import type { DatosFichaPersona } from '../dominio/puertos/repositorio-roles.js';
+import type { DatosFichaPersona } from '../dominio/puertos/repositorio-personas.js';
 import { ActualizarPersonaDto } from './dto/actualizar-persona.dto.js';
 import { FichaPersonaRespuesta } from './respuestas/ficha-persona.respuesta.js';
 
@@ -27,7 +27,7 @@ import { FichaPersonaRespuesta } from './respuestas/ficha-persona.respuesta.js';
  * `personas` con el alta y la gestión de roles, pero va en su propio controlador para no mezclar
  * responsabilidades. Solo el Administrador edita.
  */
-@ApiTags('Usuarios · Roles')
+@ApiTags('Usuarios · Personas')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({
   description: 'No autenticado o token inválido',

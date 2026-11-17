@@ -5,7 +5,7 @@ import { ListarAdministrativosService } from './aplicacion/listar-administrativo
 
 /**
  * @description Submódulo de administrativos: la lista de Director y Administradores con sus roles (TR-H09). Lee las
- * cuentas a través del puerto de personas y cuentas que expone `PersonasModule`.
+ * cuentas a través del puerto `RepositorioAdministrativos` que expone `PersonasModule`.
  */
 @Module({
   imports: [PersonasModule],

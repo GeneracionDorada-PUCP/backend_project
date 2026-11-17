@@ -6,8 +6,7 @@
 import { ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { LoggerService } from '../../../../../common/logger/logger.service.js';
-import type { PrismaService } from '../../../../../prisma/prisma.service.js';
-import { DocentesService } from '../docentes.service.js';
+import { crearServiciosDocentes } from './servicios-docentes.js';
 
 function docentePrisma(fechaEliminacion: Date | null): object {
   return {
@@ -41,10 +40,10 @@ function crearServicio(registro: object) {
     $transaction: vi.fn().mockImplementation(async (cb: (cliente: unknown) => unknown) => cb(tx)),
     tx,
   };
-  const servicio = new DocentesService(
-    prisma as unknown as PrismaService,
-    { warn: vi.fn(), log: vi.fn() } as unknown as LoggerService,
-  );
+  const servicio = crearServiciosDocentes(prisma, {
+    warn: vi.fn(),
+    log: vi.fn(),
+  } as unknown as LoggerService).servicio;
   return { servicio, prisma };
 }
 

@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Rol, type RolTipo } from '../../../../common/constants/roles.constants.js';
 import {
-  RepositorioRoles,
+  RepositorioAdministrativos,
   type FilaAdministrativo,
   type FiltroAdministrativos,
-} from '../../personas/dominio/puertos/repositorio-roles.js';
+} from '../../personas/dominio/puertos/repositorio-administrativos.js';
 import { ESTADOS_CUENTA_ACTIVOS } from '../../personas/dominio/tipos/roles.types.js';
 
 /** Cuentas activas con cada rol; no depende del filtro del listado. */
@@ -32,7 +32,7 @@ function contarActivas(filas: readonly FilaAdministrativo[], rol: RolTipo): numb
  */
 @Injectable()
 export class ListarAdministrativosService {
-  constructor(private readonly repositorio: RepositorioRoles) {}
+  constructor(private readonly repositorio: RepositorioAdministrativos) {}
 
   async listar(filtro: FiltroAdministrativos): Promise<ListaAdministrativos> {
     const items = await this.repositorio.listarAdministrativos(filtro);

@@ -2,12 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { ConflictException } from '@nestjs/common';
-import { DocentesService } from './docentes.service.js';
 import { UpdateDocenteDto } from '../api/dto/update-docente.dto.js';
 import { AsignarTutorDto } from '../../../estructura-escolar/secciones-grado-anio/api/dto/asignar-tutor.dto.js';
 import { DocenteTutoriaEntity } from '../dominio/docente-tutoria.entity.js';
-import type { PrismaService } from '../../../../prisma/prisma.service.js';
 import { LoggerService } from '../../../../common/logger/logger.service.js';
+import { crearServiciosDocentes } from './__tests__/servicios-docentes.js';
 
 describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
   const DOCENTE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -95,7 +94,7 @@ describe('Docentes - Asignación de Cursos y Liberación de Tutorías', () => {
       error: vi.fn(),
     } as unknown as LoggerService;
 
-    const service = new DocentesService(prisma as unknown as PrismaService, logger);
+    const service = crearServiciosDocentes(prisma, logger).servicio;
     return { service, prisma, tx };
   }
 

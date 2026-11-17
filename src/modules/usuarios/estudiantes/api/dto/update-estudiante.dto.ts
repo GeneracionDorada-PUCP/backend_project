@@ -1,7 +1,7 @@
 import { PartialType } from '@nestjs/swagger';
 import { DatosActualizacionEstudiante } from '../../dominio/estudiante.types.js';
-import { CreateEstudianteDto } from './create-estudiante.dto.js';
+import { BaseEstudianteDto } from './base-estudiante.dto.js';
 
 export class UpdateEstudianteDto
-  extends PartialType(CreateEstudianteDto)
+  extends PartialType(BaseEstudianteDto)
   implements DatosActualizacionEstudiante {}
