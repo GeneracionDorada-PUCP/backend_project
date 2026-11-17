@@ -109,7 +109,9 @@ export class ConsolidacionAnualService {
         const eliminada = await tx.nota_competencia_anual.deleteMany({
           where: { matricula_id: item.matriculaId, competencia_id: item.competenciaId },
         });
-        if (eliminada.count) exoneradas += 1;
+        if (eliminada.count) {
+          exoneradas += 1;
+        }
         continue;
       }
       const nivelNombre = item.nivelRecomendado;
@@ -166,8 +168,11 @@ export class ConsolidacionAnualService {
           resultado: 'EXITO',
         },
       });
-      if (existente) actualizadas += 1;
-      else creadas += 1;
+      if (existente) {
+        actualizadas += 1;
+      } else {
+        creadas += 1;
+      }
     }
     return {
       estado: 'CONSOLIDADA',
@@ -197,7 +202,9 @@ export class ConsolidacionAnualService {
         },
       },
     });
-    if (!anio) throw new NotFoundException('Año escolar no encontrado');
+    if (!anio) {
+      throw new NotFoundException('Año escolar no encontrado');
+    }
     if (!anio.periodo_academico.length) {
       throw new BadRequestException('El año escolar no tiene periodos académicos configurados.');
     }
@@ -218,8 +225,9 @@ export class ConsolidacionAnualService {
         where: { id: filtros.seccionGradoAnioId, anio_escolar_id: anioEscolarId },
         select: { id: true },
       });
-      if (!seccion)
+      if (!seccion) {
         throw new NotFoundException('La sección no pertenece al año escolar consultado.');
+      }
     }
     if (filtros.matriculaId) {
       const pertenece = await cliente.matricula.findFirst({
@@ -233,8 +241,9 @@ export class ConsolidacionAnualService {
         },
         select: { id: true },
       });
-      if (!pertenece)
+      if (!pertenece) {
         throw new NotFoundException('La matrícula no pertenece al año escolar consultado.');
+      }
     }
 
     const matriculas = await cliente.matricula.findMany({

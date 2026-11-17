@@ -454,7 +454,9 @@ export class PeriodosAcademicosService {
       where: { id },
       include: { anio_escolar: true },
     });
-    if (!updated) throw new NotFoundException(`Periodo académico con id '${id}' no encontrado`);
+    if (!updated) {
+      throw new NotFoundException(`Periodo académico con id '${id}' no encontrado`);
+    }
     return updated;
   }
 

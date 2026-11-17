@@ -405,12 +405,16 @@ export class FinalizacionAsignacionPeriodoService {
       where: { id: periodoAcademicoId },
       select: { anio_escolar_id: true },
     });
-    if (!periodo || !seccionId || !competencias.length) return validacion;
+    if (!periodo || !seccionId || !competencias.length) {
+      return validacion;
+    }
     const matriculas = await cliente.matricula.findMany({
       where: { seccion_grado_anio_id: seccionId, estado: 'CONFIRMADA' },
       select: { id: true },
     });
-    if (!matriculas.length) return validacion;
+    if (!matriculas.length) {
+      return validacion;
+    }
     const filas = await cliente.nota_competencia_periodo.findMany({
       where: {
         matricula_id: { in: matriculas.map((matricula) => matricula.id) },

@@ -73,13 +73,17 @@ export function seleccionarNivelAnual(
   const notasPorOrden = new Map(notas.map((nota) => [nota.orden, nota]));
   for (const orden of [...ordenesPeriodos].sort((a, b) => b - a)) {
     const nota = notasPorOrden.get(orden);
-    if (!nota) return { bloqueo: 'SIN_REGISTRO_PERIODO', periodo: orden };
+    if (!nota) {
+      return { bloqueo: 'SIN_REGISTRO_PERIODO', periodo: orden };
+    }
     if (nota.estado === 'CALIFICADO' && nota.nivel && nota.valorOrdinal !== null) {
       return ['AD', 'A', 'B', 'C'].includes(nota.nivel)
         ? { nivel: nota.nivel, valorOrdinal: nota.valorOrdinal, periodoOrigen: orden }
         : { bloqueo: 'NIVEL_FUERA_ESCALA', periodo: orden };
     }
-    if (nota.estado === 'NO_TRABAJADA' || nota.estado === 'EXONERADO_SIN_NOTA') continue;
+    if (nota.estado === 'NO_TRABAJADA' || nota.estado === 'EXONERADO_SIN_NOTA') {
+      continue;
+    }
     if (nota.estado === 'PENDIENTE' || nota.estado === 'NO_VERIFICABLE') {
       return { bloqueo: 'ULTIMO_PERIODO_PENDIENTE', periodo: orden };
     }
