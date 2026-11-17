@@ -4,8 +4,8 @@ import {
   RepositorioRoles,
   type FilaAdministrativo,
   type FiltroAdministrativos,
-} from '../dominio/puertos/repositorio-roles.js';
-import { ESTADOS_CUENTA_ACTIVOS } from '../dominio/tipos/roles.types.js';
+} from '../../roles/dominio/puertos/repositorio-roles.js';
+import { ESTADOS_CUENTA_ACTIVOS } from '../../roles/dominio/tipos/roles.types.js';
 
 /** Cuentas activas con cada rol; no depende del filtro del listado. */
 export interface ResumenAdministrativos {

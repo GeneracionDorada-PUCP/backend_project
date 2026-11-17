@@ -9,7 +9,7 @@ import { ApoderadosController } from '../apoderados/api/apoderados.controller.js
 import { DocentesController } from '../docentes/api/docentes.controller.js';
 import { EstudiantesController } from '../estudiantes/api/estudiantes.controller.js';
 import { PersonasController } from '../personas/api/personas.controller.js';
-import { AdministrativosController } from '../roles/api/administrativos.controller.js';
+import { AdministrativosController } from '../administrativos/api/administrativos.controller.js';
 import { BloqueoCuentasController } from '../roles/api/bloqueo-cuentas.controller.js';
 import { GestionRolesController } from '../roles/api/gestion-roles.controller.js';
 import { PersonasDatosController } from '../roles/api/personas-datos.controller.js';
@@ -42,6 +42,7 @@ const RUTAS_DE_ACADEMICO = [
 ];
 
 const RUTAS_ESPERADAS = [
+  'GET /administrativos',
   'GET /apoderados',
   'GET /apoderados/:id',
   'GET /docentes',
@@ -55,7 +56,6 @@ const RUTAS_ESPERADAS = [
   'GET /personas',
   'GET /personas/dni/:dni',
   'GET /personas/mi-perfil',
-  'GET /usuarios/administrativos',
   'GET /usuarios/apoderados/:apoderadoId/estudiantes',
   'GET /usuarios/apoderados/buscar',
   'GET /usuarios/estudiantes/:estudianteId/apoderados',

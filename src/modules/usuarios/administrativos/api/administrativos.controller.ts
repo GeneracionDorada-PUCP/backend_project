@@ -34,7 +34,7 @@ import { ListaAdministrativosRespuesta } from './respuestas/lista-administrativo
   type: ErrorApiRespuesta,
 })
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('usuarios/administrativos')
+@Controller('administrativos')
 export class AdministrativosController {
   constructor(private readonly listarAdministrativos: ListarAdministrativosService) {}
 
