@@ -482,7 +482,23 @@ describe('FinalizacionAsignacionPeriodoService', () => {
     });
 
     it('valida dentro de la transacción, después de tomar el bloqueo', async () => {
-      const { service, tx, validadorCobertura, proveedorResultados } = crearServicio();
+      const { service, tx, validadorCobertura, proveedorResultados } = crearServicio({
+        ultimoPeriodo: true,
+      });
+      vi.spyOn(tx.nota_competencia_periodo, 'findMany').mockImplementation(async (args: never) => {
+        const query = args as { where?: { estado?: string } };
+        return query.where?.estado === 'NO_TRABAJADA'
+          ? []
+          : [
+              {
+                matricula_id: 'm1',
+                competencia_id: COMPETENCIA.id,
+                estado: 'CALIFICADO',
+                periodo_academico_id: 'periodo-anterior',
+                periodo_academico: { orden: 3 },
+              },
+            ];
+      });
 
       await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
 

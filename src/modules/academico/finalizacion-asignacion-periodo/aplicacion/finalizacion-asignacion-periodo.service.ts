@@ -351,7 +351,7 @@ export class FinalizacionAsignacionPeriodoService {
 
     // Los bimestres intermedios se pueden finalizar aunque todavía no exista trabajo por
     // competencia. La única validación curricular adicional se aplica al último bimestre.
-    if (ultimo?.id !== periodoAcademicoId) {
+    if (!ultimo || ultimo.id !== periodoAcademicoId) {
       const validacion = evaluarFinalizacion(
         { ...configuracion, competencias: [] },
         null,
@@ -371,24 +371,80 @@ export class FinalizacionAsignacionPeriodoService {
       select: { horario: { select: { seccion_grado_anio_id: true } } },
     });
     const seccionId = asignacion?.horario.seccion_grado_anio_id;
-    const validacionBase = evaluarFinalizacion(
-      { ...configuracion, competencias: [] },
-      null,
-      [],
+    const matriculasSeccion = seccionId
+      ? await cliente.matricula.findMany({
+          where: { seccion_grado_anio_id: seccionId, estado: 'CONFIRMADA' },
+          select: { id: true },
+        })
+      : [];
+    const matriculaIds = matriculasSeccion.map((matricula) => matricula.id);
+    const marcadasNoTrabajadas = matriculaIds.length
+      ? await cliente.nota_competencia_periodo.findMany({
+          where: {
+            matricula_id: { in: matriculaIds },
+            competencia_id: { in: configuracion.competencias.map((competencia) => competencia.id) },
+            periodo_academico_id: periodoAcademicoId,
+            estado: estado_resultado_competencia.NO_TRABAJADA,
+          },
+          select: { matricula_id: true, competencia_id: true },
+        })
+      : [];
+    const noTrabajadaPorCompetencia = new Map<string, Set<string>>();
+    for (const registro of marcadasNoTrabajadas) {
+      const ids = noTrabajadaPorCompetencia.get(registro.competencia_id) ?? new Set<string>();
+      ids.add(registro.matricula_id);
+      noTrabajadaPorCompetencia.set(registro.competencia_id, ids);
+    }
+    const competenciasNoTrabajadas = new Set(
+      [...noTrabajadaPorCompetencia]
+        .filter(([, ids]) => ids.size === matriculaIds.length && matriculaIds.length > 0)
+        .map(([competenciaId]) => competenciaId),
     );
-    const validacion = await this.validarCoberturaAnual(
+    const competenciasAValidar = configuracion.competencias.filter(
+      (competencia) => !competenciasNoTrabajadas.has(competencia.id),
+    );
+    const configuracionValidada = { ...configuracion, competencias: competenciasAValidar };
+    if (!competenciasAValidar.length) {
+      return {
+        validacion: evaluarFinalizacion(configuracionValidada, null, []),
+        competencias: configuracion.competencias.map((competencia) => ({
+          ...competencia,
+          noTrabajada: competenciasNoTrabajadas.has(competencia.id),
+        })),
+      };
+    }
+    const cobertura = await this.validadorCobertura.validarCobertura(
       cliente,
+      asignacionCursoId,
       periodoAcademicoId,
-      seccionId,
-      configuracion.competencias,
-      validacionBase,
-      periodoActual?.orden ?? 0,
+      competenciasAValidar,
     );
+    const oficiales = await this.proveedorResultados.consultarResultados(cliente, {
+      asignacionCursoId,
+      periodoAcademicoId,
+    });
+    let validacion = evaluarFinalizacion(
+      configuracionValidada,
+      cobertura,
+      oficiales.resultados.filter(
+        (resultado) => !competenciasNoTrabajadas.has(resultado.competenciaId),
+      ),
+    );
+    if (ultimo?.id === periodoAcademicoId) {
+      validacion = await this.validarCoberturaAnual(
+        cliente,
+        periodoAcademicoId,
+        seccionId,
+        configuracion.competencias,
+        validacion,
+        periodoActual?.orden ?? 0,
+      );
+    }
     return {
       validacion,
       competencias: configuracion.competencias.map((competencia) => ({
         ...competencia,
-        noTrabajada: false,
+        noTrabajada: competenciasNoTrabajadas.has(competencia.id),
       })),
     };
   }
