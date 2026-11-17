@@ -28,6 +28,7 @@ function fila(
     direccion: null,
     correoAcceso: `${id}@colegio.edu.pe`,
     estadoCuenta,
+    estado: 'ACTIVO',
     roles,
   };
 }

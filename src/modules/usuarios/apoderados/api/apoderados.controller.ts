@@ -27,13 +27,13 @@ import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
 
-/** El estado de la cuenta del apoderado solo viaja al Director y al Administrador, que son quienes lo administran. */
+/** El estado del apoderado solo viaja al Director y al Administrador, que son quienes lo administran. */
 function estadoCuentaSoloParaAdministracion(
   apoderado: ApoderadoEntity,
   rolesSesion: string[] | undefined,
 ): ApoderadoEntity {
   if (!rolesSesion?.some((rol) => rol === Rol.ADMINISTRADOR || rol === Rol.DIRECTOR)) {
-    delete apoderado.estadoCuenta;
+    delete apoderado.estado;
   }
   return apoderado;
 }

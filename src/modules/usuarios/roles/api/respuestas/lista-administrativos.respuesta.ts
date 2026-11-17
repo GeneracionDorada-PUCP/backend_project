@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { estado_cuenta } from '@prisma/client';
 import { Rol, type RolTipo } from '../../../../../common/constants/roles.constants.js';
+import { EstadoPersona } from '../../../dominio/estado-persona.js';
 import { FichaPersonaRespuesta } from './ficha-persona.respuesta.js';
 
 const ROLES_DEL_SISTEMA: readonly RolTipo[] = Object.values(Rol);
@@ -21,6 +22,13 @@ export class FilaAdministrativoRespuesta extends FichaPersonaRespuesta {
     enumName: 'estado_cuenta',
   })
   estadoCuenta: estado_cuenta;
+
+  @ApiProperty({
+    description: 'Estado que se muestra de la persona, calculado en el servidor',
+    enum: EstadoPersona,
+    enumName: 'EstadoPersona',
+  })
+  estado: EstadoPersona;
 
   @ApiProperty({
     description: 'Todos los roles de la cuenta',

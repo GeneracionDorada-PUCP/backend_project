@@ -924,9 +924,22 @@ describe('RepositorioRolesPrisma.listarAdministrativos', () => {
         direccion: null,
         correoAcceso: 'ana@colegio.edu.pe',
         estadoCuenta: estado_cuenta.BLOQUEADA,
+        estado: 'BLOQUEADO',
         roles: [Rol.DIRECTOR, Rol.DOCENTE],
       },
     ]);
+  });
+
+  it.each([
+    [estado_cuenta.ACTIVA, 'ACTIVO'],
+    [estado_cuenta.PENDIENTE, 'PENDIENTE'],
+    [estado_cuenta.BLOQUEADA, 'BLOQUEADO'],
+  ])('CA-68: una cuenta %s se muestra %s', async (cuenta, esperado) => {
+    const { repositorio } = crearListado([cuentaListada([Rol.ADMINISTRADOR], cuenta)]);
+
+    const [fila] = await repositorio.listarAdministrativos({});
+
+    expect(fila.estado).toBe(esperado);
   });
 
   it('CA-23: la consulta pide solo las columnas de la persona que necesita la ficha', async () => {

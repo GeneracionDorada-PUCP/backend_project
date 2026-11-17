@@ -8,7 +8,7 @@ import { ApoderadoEntity } from '../../dominio/apoderado.entity.js';
 import { ApoderadosController } from '../apoderados.controller.js';
 
 function apoderadoConEstado(): ApoderadoEntity {
-  return new ApoderadoEntity({ id: 'apo-1', estadoCuenta: 'BLOQUEADA' });
+  return new ApoderadoEntity({ id: 'apo-1', estado: 'BLOQUEADO' });
 }
 
 function crearControlador(): ApoderadosController {
@@ -33,8 +33,8 @@ describe('ApoderadosController: estado de la cuenta del apoderado', () => {
       const [enLista] = await controlador.findAll(rolesSesion);
       const detalle = await controlador.findOne('apo-1', rolesSesion);
 
-      expect(enLista.estadoCuenta).toBe('BLOQUEADA');
-      expect(detalle.estadoCuenta).toBe('BLOQUEADA');
+      expect(enLista.estado).toBe('BLOQUEADO');
+      expect(detalle.estado).toBe('BLOQUEADO');
     },
   );
 
@@ -46,8 +46,8 @@ describe('ApoderadosController: estado de la cuenta del apoderado', () => {
       const [enLista] = await controlador.findAll(rolesSesion);
       const detalle = await controlador.findOne('apo-1', rolesSesion);
 
-      expect(json(enLista)).not.toHaveProperty('estadoCuenta');
-      expect(json(detalle)).not.toHaveProperty('estadoCuenta');
+      expect(json(enLista)).not.toHaveProperty('estado');
+      expect(json(detalle)).not.toHaveProperty('estado');
     },
   );
 });
