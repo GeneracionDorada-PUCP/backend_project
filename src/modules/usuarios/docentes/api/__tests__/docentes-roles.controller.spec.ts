@@ -11,7 +11,7 @@ function docenteConRoles(): DocenteEntity {
   return new DocenteEntity({
     id: 'docente-1',
     roles: [Rol.DOCENTE, Rol.DIRECTOR],
-    estadoCuenta: 'BLOQUEADA',
+    estado: 'BLOQUEADO',
   });
 }
 
@@ -39,21 +39,21 @@ describe('DocentesController: estado de la cuenta del docente', () => {
       const [enLista] = await controlador.findAll({}, rolesSesion);
       const detalle = await controlador.findOne('docente-1', rolesSesion);
 
-      expect(enLista.estadoCuenta).toBe('BLOQUEADA');
-      expect(detalle.estadoCuenta).toBe('BLOQUEADA');
+      expect(enLista.estado).toBe('BLOQUEADO');
+      expect(detalle.estado).toBe('BLOQUEADO');
     },
   );
 
   it.each([[[Rol.DOCENTE]], [[Rol.ESTUDIANTE]]])(
-    'CA-68: una sesión con %j no recibe el estado de la cuenta',
+    'CA-68: una sesión con %j no recibe el estado',
     async (rolesSesion) => {
       const controlador = crearControlador();
 
       const [enLista] = await controlador.findAll({}, rolesSesion);
       const detalle = await controlador.findOne('docente-1', rolesSesion);
 
-      expect(json(enLista)).not.toHaveProperty('estadoCuenta');
-      expect(json(detalle)).not.toHaveProperty('estadoCuenta');
+      expect(json(enLista)).not.toHaveProperty('estado');
+      expect(json(detalle)).not.toHaveProperty('estado');
     },
   );
 });

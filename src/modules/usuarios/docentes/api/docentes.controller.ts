@@ -42,7 +42,7 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 
 /**
  * Los datos de la cuenta del docente solo viajan a quien los administra: los roles, al Administrador; el
- * estado de la cuenta, al Administrador y al Director.
+ * estado que se muestra, al Administrador y al Director.
  */
 function datosDeCuentaSegunRol(
   docente: DocenteEntity,
@@ -52,7 +52,7 @@ function datosDeCuentaSegunRol(
     delete docente.roles;
   }
   if (!rolesSesion?.some((rol) => rol === Rol.ADMINISTRADOR || rol === Rol.DIRECTOR)) {
-    delete docente.estadoCuenta;
+    delete docente.estado;
   }
   return docente;
 }
