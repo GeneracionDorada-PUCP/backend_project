@@ -7,7 +7,7 @@ import { Rol, type RolTipo } from '../../../../../common/constants/roles.constan
 import {
   RepositorioRoles,
   type FilaAdministrativo,
-} from '../../../roles/dominio/puertos/repositorio-roles.js';
+} from '../../../personas/dominio/puertos/repositorio-roles.js';
 import { ListarAdministrativosService } from '../listar-administrativos.service.js';
 
 function fila(

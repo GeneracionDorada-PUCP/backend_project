@@ -9,12 +9,13 @@ import { ApoderadosController } from '../apoderados/api/apoderados.controller.js
 import { DocentesController } from '../docentes/api/docentes.controller.js';
 import { EstudiantesController } from '../estudiantes/api/estudiantes.controller.js';
 import { PersonasController } from '../personas/api/personas.controller.js';
+import { PersonasDatosController } from '../personas/api/personas-datos.controller.js';
+import { PersonasModule } from '../personas/personas.module.js';
 import { AdministrativosController } from '../administrativos/api/administrativos.controller.js';
-import { BloqueoCuentasController } from '../roles/api/bloqueo-cuentas.controller.js';
-import { GestionRolesController } from '../roles/api/gestion-roles.controller.js';
-import { PersonasDatosController } from '../roles/api/personas-datos.controller.js';
+import { BloqueoCuentasController } from '../personas/api/bloqueo-cuentas.controller.js';
+import { GestionRolesController } from '../personas/api/gestion-roles.controller.js';
 import { RegistrarEstudianteController } from '../roles/api/registrar-estudiante.controller.js';
-import { RegistrarPersonaController } from '../roles/api/registrar-persona.controller.js';
+import { RegistrarPersonaController } from '../personas/api/registrar-persona.controller.js';
 import { VinculosBusquedaController } from '../roles/api/vinculos-busqueda.controller.js';
 import { VinculosEdicionController } from '../roles/api/vinculos-edicion.controller.js';
 import { listarRutas } from './listar-rutas.js';
@@ -54,26 +55,26 @@ const RUTAS_ESPERADAS = [
   'GET /estudiantes',
   'GET /estudiantes/:id',
   'GET /personas',
+  'GET /personas/:personaId/cuenta/bloqueo',
+  'GET /personas/:personaId/roles',
   'GET /personas/dni/:dni',
   'GET /personas/mi-perfil',
   'GET /usuarios/apoderados/:apoderadoId/estudiantes',
   'GET /usuarios/apoderados/buscar',
   'GET /usuarios/estudiantes/:estudianteId/apoderados',
   'GET /usuarios/estudiantes/buscar',
-  'GET /usuarios/personas/:personaId/cuenta/bloqueo',
-  'GET /usuarios/personas/:personaId/roles',
   'PATCH /apoderados/:id',
   'PATCH /docentes/:id',
   'PATCH /estudiantes/:id',
+  'PATCH /personas/:personaId',
   'PATCH /personas/mi-perfil',
-  'PATCH /usuarios/personas/:personaId',
+  'POST /personas',
+  'POST /personas/:personaId/cuenta/bloquear',
+  'POST /personas/:personaId/cuenta/desbloquear',
   'POST /usuarios/estudiantes',
-  'POST /usuarios/personas',
-  'POST /usuarios/personas/:personaId/cuenta/bloquear',
-  'POST /usuarios/personas/:personaId/cuenta/desbloquear',
+  'PUT /personas/:personaId/roles',
   'PUT /usuarios/apoderados/:apoderadoId/estudiantes',
   'PUT /usuarios/estudiantes/:estudianteId/apoderados',
-  'PUT /usuarios/personas/:personaId/roles',
 ];
 
 describe('rutas de los controladores de usuarios', () => {
@@ -87,6 +88,14 @@ describe('rutas de los controladores de usuarios', () => {
     for (const ruta of RUTAS_DE_ACADEMICO) {
       expect(rutas).toContain(ruta);
     }
+  });
+
+  it('PATCH /personas/mi-perfil se registra antes que PATCH /personas/:personaId', () => {
+    const controladores = Reflect.getMetadata('controllers', PersonasModule) as unknown[];
+
+    expect(controladores.indexOf(PersonasController)).toBeLessThan(
+      controladores.indexOf(PersonasDatosController),
+    );
   });
 
   it('un controlador sin rutas no aporta ninguna', () => {

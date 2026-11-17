@@ -1,51 +1,22 @@
 import { Module } from '@nestjs/common';
-import { VinculosModule } from '../vinculos/vinculos.module.js';
-import { AuditoriaModule } from '../../auditoria/auditoria.module.js';
 import { AutenticacionModule } from '../../autenticacion/autenticacion.module.js';
-import { BloqueoCuentasController } from './api/bloqueo-cuentas.controller.js';
-import { GestionRolesController } from './api/gestion-roles.controller.js';
-import { PersonasDatosController } from './api/personas-datos.controller.js';
+import { VinculosModule } from '../vinculos/vinculos.module.js';
 import { RegistrarEstudianteController } from './api/registrar-estudiante.controller.js';
-import { RegistrarPersonaController } from './api/registrar-persona.controller.js';
 import { VinculosBusquedaController } from './api/vinculos-busqueda.controller.js';
 import { VinculosEdicionController } from './api/vinculos-edicion.controller.js';
-import { ActualizarPersonaService } from './aplicacion/actualizar-persona.service.js';
-import { BloqueoCuentasService } from './aplicacion/bloqueo-cuentas.service.js';
-import { GestionRolesService } from './aplicacion/gestion-roles.service.js';
 import { RegistrarEstudianteService } from './aplicacion/registrar-estudiante.service.js';
-import { RegistrarPersonaService } from './aplicacion/registrar-persona.service.js';
-import { RepositorioBloqueo } from './dominio/puertos/repositorio-bloqueo.js';
-import { RepositorioRoles } from './dominio/puertos/repositorio-roles.js';
-import { RepositorioBloqueoPrisma } from './infraestructura/repositorio-bloqueo.prisma.js';
-import { RepositorioRolesPrisma } from './infraestructura/repositorio-roles.prisma.js';
 
 /**
- * @description Submódulo de gestión de roles (TR-H09): consulta y cambio de los roles de una cuenta, alta de personas y
- * edición de los datos de las personas sin perfil, alta de estudiantes con sus apoderados, búsqueda de vínculos y
- * bloqueo y desbloqueo de cuentas (TR-H18).
- * Importa Auditoría para registrar cada cambio y Autenticación para generar las credenciales de la
- * persona nueva.
+ * @description Resto del antiguo submódulo de roles, en extinción: el alta de estudiantes con sus apoderados y las
+ * rutas de vínculos pasarán a `estudiantes` y `apoderados`.
  */
 @Module({
-  imports: [AuditoriaModule, AutenticacionModule, VinculosModule],
+  imports: [AutenticacionModule, VinculosModule],
   controllers: [
-    GestionRolesController,
-    BloqueoCuentasController,
-    RegistrarPersonaController,
-    PersonasDatosController,
     RegistrarEstudianteController,
     VinculosBusquedaController,
     VinculosEdicionController,
   ],
-  providers: [
-    GestionRolesService,
-    BloqueoCuentasService,
-    RegistrarPersonaService,
-    ActualizarPersonaService,
-    RegistrarEstudianteService,
-    { provide: RepositorioRoles, useClass: RepositorioRolesPrisma },
-    { provide: RepositorioBloqueo, useClass: RepositorioBloqueoPrisma },
-  ],
-  exports: [GestionRolesService, RepositorioRoles],
+  providers: [RegistrarEstudianteService],
 })
 export class RolesModule {}

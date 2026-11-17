@@ -10,7 +10,7 @@ import { ROLES_KEY } from '../../../../../common/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../../common/guards/roles.guard.js';
 import { AUDITAR_KEY } from '../../../../auditoria/auditoria.constants.js';
-import { RolesModule } from '../../roles.module.js';
+import { PersonasModule } from '../../personas.module.js';
 import { ActualizarPersonaDto } from '../dto/actualizar-persona.dto.js';
 import { PersonasDatosController } from '../personas-datos.controller.js';
 
@@ -28,8 +28,8 @@ describe('PersonasDatosController (metadatos)', () => {
     expect(Reflect.getMetadata(ROLES_KEY, actualizar)).toEqual([Rol.ADMINISTRADOR]);
   });
 
-  it('CA-23: responde a PATCH usuarios/personas/:personaId', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, PersonasDatosController)).toBe('usuarios/personas');
+  it('CA-23: responde a PATCH personas/:personaId', () => {
+    expect(Reflect.getMetadata(PATH_METADATA, PersonasDatosController)).toBe('personas');
     expect(Reflect.getMetadata(PATH_METADATA, actualizar)).toBe(':personaId');
     expect(Reflect.getMetadata(METHOD_METADATA, actualizar)).toBe(RequestMethod.PATCH);
   });
@@ -44,7 +44,7 @@ describe('PersonasDatosController (metadatos)', () => {
   });
 
   it('CA-23: el módulo de roles registra el controlador', () => {
-    expect(Reflect.getMetadata('controllers', RolesModule)).toContain(PersonasDatosController);
+    expect(Reflect.getMetadata('controllers', PersonasModule)).toContain(PersonasDatosController);
   });
 });
 

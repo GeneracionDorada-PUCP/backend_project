@@ -11,7 +11,7 @@ import { JwtAuthGuard } from '../../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../../common/guards/roles.guard.js';
 import { AUDITAR_KEY } from '../../../../auditoria/auditoria.constants.js';
 import { CodigoAdvertencia } from '../../dominio/tipos/roles.types.js';
-import { RolesModule } from '../../roles.module.js';
+import { PersonasModule } from '../../personas.module.js';
 import { RegistrarPersonaDto } from '../dto/registrar-persona.dto.js';
 import { RegistrarPersonaController } from '../registrar-persona.controller.js';
 
@@ -45,9 +45,9 @@ describe('RegistrarPersonaController (metadatos)', () => {
     expect(Reflect.getMetadata(ROLES_KEY, registrar)).toEqual([Rol.ADMINISTRADOR]);
   });
 
-  it('CA-21: responde a POST usuarios/personas', () => {
+  it('CA-21: responde a POST personas', () => {
     expect(Reflect.getMetadata(PATH_METADATA, RegistrarPersonaController)).toBe(
-      'usuarios/personas',
+      'personas',
     );
     expect(Reflect.getMetadata(METHOD_METADATA, registrar)).toBe(RequestMethod.POST);
   });
@@ -65,10 +65,10 @@ describe('RegistrarPersonaController (metadatos)', () => {
   });
 
   it('CA-21: el módulo ya no publica la ruta anterior usuarios/personal-administrativo', () => {
-    const controladores = Reflect.getMetadata('controllers', RolesModule) as object[];
+    const controladores = Reflect.getMetadata('controllers', PersonasModule) as object[];
     const rutas = controladores.map((c) => Reflect.getMetadata(PATH_METADATA, c) as string);
 
-    expect(rutas).toContain('usuarios/personas');
+    expect(rutas).toContain('personas');
     expect(rutas).not.toContain('usuarios/personal-administrativo');
   });
 });

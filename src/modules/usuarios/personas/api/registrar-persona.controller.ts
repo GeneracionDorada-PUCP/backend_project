@@ -26,8 +26,8 @@ import { PersonaRegistradaRespuesta } from './respuestas/persona-registrada.resp
 
 /**
  * @description Alta unificada de una persona con su cuenta, roles y perfiles (TR-H09). Va en su propio
- * controlador porque su ruta (`usuarios/personas`) no cuelga de la de gestión de roles de una persona
- * (`usuarios/personas/:personaId/roles`). Solo el Administrador registra; quien actúa sale siempre de la sesión.
+ * controlador porque su ruta (`personas`) no cuelga de la de gestión de roles de una persona
+ * (`personas/:personaId/roles`). Solo el Administrador registra; quien actúa sale siempre de la sesión.
  */
 @ApiTags('Usuarios · Roles')
 @ApiBearerAuth()
@@ -40,7 +40,7 @@ import { PersonaRegistradaRespuesta } from './respuestas/persona-registrada.resp
   type: ErrorApiRespuesta,
 })
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('usuarios/personas')
+@Controller('personas')
 export class RegistrarPersonaController {
   constructor(private readonly registrarPersona: RegistrarPersonaService) {}
 

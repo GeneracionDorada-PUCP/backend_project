@@ -24,7 +24,7 @@ import { FichaPersonaRespuesta } from './respuestas/ficha-persona.respuesta.js';
 
 /**
  * @description Edición de los datos personales de una persona sin perfil (TR-H09). Comparte la ruta
- * `usuarios/personas` con el alta y la gestión de roles, pero va en su propio controlador para no mezclar
+ * `personas` con el alta y la gestión de roles, pero va en su propio controlador para no mezclar
  * responsabilidades. Solo el Administrador edita.
  */
 @ApiTags('Usuarios · Roles')
@@ -38,7 +38,7 @@ import { FichaPersonaRespuesta } from './respuestas/ficha-persona.respuesta.js';
   type: ErrorApiRespuesta,
 })
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('usuarios/personas')
+@Controller('personas')
 export class PersonasDatosController {
   constructor(private readonly actualizarPersona: ActualizarPersonaService) {}
 

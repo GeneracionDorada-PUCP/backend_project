@@ -52,7 +52,7 @@ const PARAMETRO_PERSONA = { name: 'personaId', description: 'Identificador de la
   type: ErrorApiRespuesta,
 })
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('usuarios/personas/:personaId/roles')
+@Controller('personas/:personaId/roles')
 export class GestionRolesController {
   constructor(private readonly gestionRoles: GestionRolesService) {}
 

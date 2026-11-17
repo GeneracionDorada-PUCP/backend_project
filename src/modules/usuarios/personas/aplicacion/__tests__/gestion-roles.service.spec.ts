@@ -93,7 +93,7 @@ function cuerpoQueRecibeElCliente(error: UnprocessableEntityException): Record<s
   const anfitrion = {
     switchToHttp: () => ({
       getResponse: () => ({ status: vi.fn().mockReturnValue({ json }) }),
-      getRequest: () => ({ url: '/api/usuarios/personas/p1/roles', method: 'PUT' }),
+      getRequest: () => ({ url: '/api/personas/p1/roles', method: 'PUT' }),
     }),
   } as unknown as ArgumentsHost;
   new HttpExceptionFilter({ error: vi.fn() } as unknown as LoggerService).catch(error, anfitrion);
