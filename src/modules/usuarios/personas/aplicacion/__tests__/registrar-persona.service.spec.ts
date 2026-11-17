@@ -14,6 +14,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { Rol } from '../../../../../common/constants/roles.constants.js';
 import type { AutenticacionService } from '../../../../autenticacion/aplicacion/autenticacion.service.js';
+import { RepositorioPersonas } from '../../dominio/puertos/repositorio-personas.js';
 import {
   RepositorioRoles,
   type CambioDeRoles,
@@ -129,6 +130,7 @@ function crear(opciones: Opciones = {}) {
   };
   const servicio = new RegistrarPersonaService(
     repositorio as unknown as RepositorioRoles,
+    repositorio as unknown as RepositorioPersonas,
     autenticacion,
     vinculos as unknown as RepositorioVinculos,
   );

@@ -7,6 +7,10 @@ import {
 } from '@nestjs/common';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { AutenticacionService } from '../../../autenticacion/aplicacion/autenticacion.service.js';
+import {
+  RepositorioPersonas,
+  type DatosPersonaNueva,
+} from '../dominio/puertos/repositorio-personas.js';
 import { RepositorioRoles } from '../dominio/puertos/repositorio-roles.js';
 import { RepositorioVinculos } from '../../vinculos/dominio/puertos/repositorio-vinculos.js';
 import { problemaEnVinculosConEstudiantes } from '../../vinculos/dominio/reglas/validar-vinculos.js';
@@ -88,7 +92,8 @@ export class RegistrarPersonaService {
   private readonly logger = new Logger(RegistrarPersonaService.name);
 
   constructor(
-    private readonly repositorio: RepositorioRoles,
+    private readonly roles: RepositorioRoles,
+    private readonly personas: RepositorioPersonas,
     private readonly autenticacion: AutenticacionService,
     private readonly vinculos: RepositorioVinculos,
   ) {}
@@ -150,7 +155,7 @@ export class RegistrarPersonaService {
     const otrosRoles = datos.roles.slice(1);
     const perfiles = perfilesDe(datos.roles);
     if (otrosRoles.length > 0 || perfiles.length > 0) {
-      await this.repositorio.aplicarRoles(cuentaId, personaId, {
+      await this.roles.aplicarRoles(cuentaId, personaId, {
         agregar: otrosRoles,
         quitar: [],
         perfilesAActivar: perfiles,
@@ -241,12 +246,12 @@ export class RegistrarPersonaService {
     if (!datos.roles.includes(Rol.DOCENTE)) {
       throw new BadRequestException(MENSAJE_CURSOS_SIN_DOCENTE);
     }
-    await this.repositorio.validarCursos(cursosIds);
+    await this.roles.validarCursos(cursosIds);
   }
 
   /** Crea la persona con el correo de acceso como correo de contacto. */
   private crearPersona(datos: DatosPersonaARegistrar, correo: string): Promise<{ id: string }> {
-    return this.repositorio.crearPersona({
+    return this.personas.crearPersona({
       nombres: datos.nombres,
       apellidoPaterno: datos.apellidoPaterno,
       apellidoMaterno: datos.apellidoMaterno,
@@ -261,10 +266,10 @@ export class RegistrarPersonaService {
 
   /** El DNI no puede pertenecer a otra persona vigente ni el correo a otra cuenta. */
   private async exigirDatosLibres(dni: string, correoAcceso: string): Promise<void> {
-    if (await this.repositorio.existePersonaConDni(dni)) {
+    if (await this.personas.existePersonaConDni(dni)) {
       throw new ConflictException(MENSAJE_DNI_REPETIDO);
     }
-    if (await this.repositorio.correoDeAccesoEnUso(correoAcceso)) {
+    if (await this.personas.correoDeAccesoEnUso(correoAcceso)) {
       throw new ConflictException(MENSAJE_CORREO_EN_USO);
     }
   }
@@ -277,7 +282,7 @@ export class RegistrarPersonaService {
     try {
       return await this.autenticacion.generarCredencialesPersona({ personaId, ...datos });
     } catch (error) {
-      await this.repositorio.eliminarPersona(personaId).catch((fallo: unknown) => {
+      await this.personas.eliminarPersona(personaId).catch((fallo: unknown) => {
         this.logger.error(
           `No se pudo eliminar a la persona ${personaId} tras el fallo del alta`,
           fallo,
@@ -293,7 +298,7 @@ export class RegistrarPersonaService {
     actorCuentaId: string,
     roles: readonly string[],
   ): Promise<CodigoAdvertencia[]> {
-    const estado = await this.repositorio.contextoDePersona(personaId, actorCuentaId);
+    const estado = await this.roles.contextoDePersona(personaId, actorCuentaId);
     return advertenciasDeDirector(
       estado?.contexto.directoresActivosOtros ?? 0,
       roles.includes(Rol.DIRECTOR),

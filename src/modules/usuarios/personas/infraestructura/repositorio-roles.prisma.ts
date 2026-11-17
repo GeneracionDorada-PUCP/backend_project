@@ -12,14 +12,20 @@ import { estadoDeCuenta, type EstadoPersona } from '../../dominio/estado-persona
 import {
   RepositorioRoles,
   type CambioDeRoles,
+  type EstadoPersonaRoles,
+} from '../dominio/puertos/repositorio-roles.js';
+import {
+  RepositorioPersonas,
   type CambiosDatosPersona,
   type DatosFichaPersona,
   type DatosPersonaNueva,
   type EstadoParaEdicion,
-  type EstadoPersonaRoles,
+} from '../dominio/puertos/repositorio-personas.js';
+import {
+  RepositorioAdministrativos,
   type FilaAdministrativo,
   type FiltroAdministrativos,
-} from '../dominio/puertos/repositorio-roles.js';
+} from '../dominio/puertos/repositorio-administrativos.js';
 import {
   CODIGO_CAMBIO_ROLES_RECHAZADO,
   ESTADOS_CUENTA_ACTIVOS,
@@ -237,7 +243,9 @@ function aEstado(
  * administradores no puedan dejar el sistema sin administrador activo.
  */
 @Injectable()
-export class RepositorioRolesPrisma implements RepositorioRoles {
+export class RepositorioRolesPrisma
+  implements RepositorioRoles, RepositorioPersonas, RepositorioAdministrativos
+{
   constructor(private readonly prisma: PrismaService) {}
 
   async contextoDePersona(

@@ -6,11 +6,7 @@ import {
 } from '@nestjs/common';
 import type { estado_cuenta } from '@prisma/client';
 import { Rol, type RolTipo } from '../../../../common/constants/roles.constants.js';
-import {
-  RepositorioRoles,
-  type CambioDeRoles,
-  type EstadoPersonaRoles,
-} from '../dominio/puertos/repositorio-roles.js';
+import { RepositorioRoles, type CambioDeRoles, type EstadoPersonaRoles } from '../dominio/puertos/repositorio-roles.js';
 import {
   calcularOpciones,
   validarCambioDeRoles,

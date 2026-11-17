@@ -5,10 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  RepositorioRoles,
+  RepositorioPersonas,
   type CambiosDatosPersona,
   type DatosFichaPersona,
-} from '../dominio/puertos/repositorio-roles.js';
+} from '../dominio/puertos/repositorio-personas.js';
 import { MENSAJE_PERSONA_NO_EXISTE } from '../dominio/tipos/roles.types.js';
 
 const MENSAJE_SIN_CAMBIOS = 'Debe indicar al menos un dato para actualizar';
@@ -33,7 +33,7 @@ function soloEnviados(cambios: CambiosDatosPersona): CambiosDatosPersona {
  */
 @Injectable()
 export class ActualizarPersonaService {
-  constructor(private readonly repositorio: RepositorioRoles) {}
+  constructor(private readonly repositorio: RepositorioPersonas) {}
 
   /**
    * Rechaza con 400 un cuerpo sin datos, con 404 una persona inexistente o eliminada y con 409 una

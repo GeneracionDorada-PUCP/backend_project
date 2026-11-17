@@ -4,10 +4,8 @@
  */
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  DatosFichaPersona,
-  RepositorioRoles,
-} from '../../dominio/puertos/repositorio-roles.js';
+import type { DatosFichaPersona } from '../../dominio/puertos/repositorio-personas.js';
+import type { RepositorioPersonas } from '../../dominio/puertos/repositorio-personas.js';
 import { ActualizarPersonaService } from '../actualizar-persona.service.js';
 
 const FICHA: DatosFichaPersona = {
@@ -32,7 +30,7 @@ function crearServicio(estado: { tienePerfilVigente: boolean } | null) {
     actualizarDatosPersona,
     existePersonaConDni,
     correoEnUsoPorOtro,
-  } as unknown as RepositorioRoles;
+  } as unknown as RepositorioPersonas;
   return {
     servicio: new ActualizarPersonaService(repositorio),
     estadoParaEdicion,

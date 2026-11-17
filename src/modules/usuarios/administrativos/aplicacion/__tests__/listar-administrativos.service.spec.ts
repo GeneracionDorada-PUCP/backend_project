@@ -4,10 +4,10 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { Rol, type RolTipo } from '../../../../../common/constants/roles.constants.js';
-import {
-  RepositorioRoles,
-  type FilaAdministrativo,
-} from '../../../personas/dominio/puertos/repositorio-roles.js';
+import type {
+  FilaAdministrativo,
+  RepositorioAdministrativos,
+} from '../../../personas/dominio/puertos/repositorio-administrativos.js';
 import { ListarAdministrativosService } from '../listar-administrativos.service.js';
 
 function fila(
@@ -40,7 +40,7 @@ function crearServicio(todas: FilaAdministrativo[], filtradas: FilaAdministrativ
     .mockImplementation((filtro: object) =>
       Promise.resolve(Object.keys(filtro).length === 0 ? todas : filtradas),
     );
-  const repositorio = { listarAdministrativos } as unknown as RepositorioRoles;
+  const repositorio = { listarAdministrativos } as unknown as RepositorioAdministrativos;
   return { servicio: new ListarAdministrativosService(repositorio), listarAdministrativos };
 }
 
