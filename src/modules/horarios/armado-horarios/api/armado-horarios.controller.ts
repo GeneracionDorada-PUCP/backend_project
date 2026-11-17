@@ -40,7 +40,7 @@ import { FiltroDisponibilidadDto } from './dto/filtro-disponibilidad.dto.js';
 import { FiltroSeccionesDto } from './dto/filtro-secciones.dto.js';
 import { LiberarClaseDto } from './dto/liberar-clase.dto.js';
 import { ReasignarDocenteDto } from './dto/reasignar-docente.dto.js';
-import { ErrorApiRespuesta } from './respuestas/error-api.respuesta.js';
+import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuesta.js';
 import { SeccionConEstadoHorarioRespuesta } from './respuestas/seccion-con-estado-horario.respuesta.js';
 import { VistaDisponibilidadRespuesta } from './respuestas/vista-disponibilidad.respuesta.js';
 import { VistaDocentesCursoRespuesta } from './respuestas/vista-docentes-curso.respuesta.js';

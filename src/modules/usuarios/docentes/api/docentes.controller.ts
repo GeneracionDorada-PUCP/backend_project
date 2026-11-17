@@ -1,23 +1,17 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
-  HttpCode,
-  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
-  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
 import {
-  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
-  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -27,7 +21,6 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { DocentesService } from '../aplicacion/docentes.service.js';
-import { CreateDocenteDto } from './dto/create-docente.dto.js';
 import { FilterAsignacionesDocenteDto } from './dto/filter-asignaciones-docente.dto.js';
 import { FilterDocenteDto } from './dto/filter-docente.dto.js';
 import { FilterTutoriaDocenteDto } from './dto/filter-tutoria-docente.dto.js';
@@ -71,41 +64,6 @@ function datosDeCuentaSegunRol(
 @Controller('/docentes')
 export class DocentesController {
   constructor(private readonly docentesService: DocentesService) {}
-
-  /**
-   * Registra un nuevo docente de forma integral junto a sus datos personales y especialidades curriculares.
-   * Restringido a roles con facultades de contratación y gestión de personal (Director, Administrador).
-   */
-  @Post()
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({
-    summary: 'Registrar un nuevo docente de forma integral',
-    description:
-      'Crea el registro de persona, docente y asigna las especialidades curriculares en una transacción atómica.',
-  })
-  @ApiCreatedResponse({
-    description: 'Docente registrado exitosamente',
-    type: DocenteEntity,
-  })
-  @ApiBadRequestResponse({
-    description:
-      'Datos de entrada inválidos o componentes curriculares pertenecientes a áreas no vigentes',
-  })
-  @ApiConflictResponse({
-    description: 'El DNI o el código de docente ya se encuentra registrado en el sistema',
-  })
-  @ApiNotFoundResponse({
-    description: 'Uno o más componentes curriculares (especialidades) no existen',
-  })
-  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  async create(
-    @Body() createDocenteDto: CreateDocenteDto,
-    @CurrentUser('roles') rolesSesion?: string[],
-  ): Promise<DocenteEntity> {
-    return datosDeCuentaSegunRol(await this.docentesService.create(createDocenteDto), rolesSesion);
-  }
 
   /**
    * Obtiene la lista completa de docentes registrados con filtro opcional por estado.
@@ -315,41 +273,5 @@ export class DocentesController {
       await this.docentesService.update(id, updateDocenteDto),
       rolesSesion,
     );
-  }
-
-  /**
-   * Desactiva lógicamente a un docente en el sistema (activo = false).
-   * Restringido a roles administrativos (Director, Administrador).
-   */
-  @Delete(':id')
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
-  @ApiOperation({
-    summary: 'Desactivar un docente',
-    description: 'Aplica una desactivación lógica estableciendo el campo activo en false.',
-  })
-  @ApiParam({
-    name: 'id',
-    description: 'Identificador único (UUID) del docente',
-    example: 'd9b2f3a4-1234-5678-9abc-def012345678',
-  })
-  @ApiOkResponse({
-    description: 'Docente desactivado correctamente',
-    schema: {
-      type: 'object',
-      properties: {
-        message: {
-          type: 'string',
-          example: 'Docente desactivado correctamente',
-        },
-      },
-    },
-  })
-  @ApiNotFoundResponse({
-    description: 'Docente no encontrado',
-  })
-  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<{ message: string }> {
-    return await this.docentesService.remove(id);
   }
 }

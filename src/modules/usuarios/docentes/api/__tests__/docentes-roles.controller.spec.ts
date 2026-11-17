@@ -69,23 +69,19 @@ describe('DocentesController: roles de la cuenta del docente', () => {
     expect(detalle.roles).toEqual([Rol.DOCENTE, Rol.DIRECTOR]);
   });
 
-  it('CA-16: el Administrador recibe roles al registrar y al actualizar un docente', async () => {
+  it('CA-16: el Administrador recibe roles al actualizar un docente', async () => {
     const controlador = crearControlador();
 
-    const creado = await controlador.create({} as never, [Rol.ADMINISTRADOR]);
     const actualizado = await controlador.update('docente-1', {}, [Rol.ADMINISTRADOR]);
 
-    expect(creado.roles).toEqual([Rol.DOCENTE, Rol.DIRECTOR]);
     expect(actualizado.roles).toEqual([Rol.DOCENTE, Rol.DIRECTOR]);
   });
 
-  it('CA-11: el Director no recibe roles al registrar ni al actualizar un docente', async () => {
+  it('CA-11: el Director no recibe roles al actualizar un docente', async () => {
     const controlador = crearControlador();
 
-    const creado = await controlador.create({} as never, [Rol.DIRECTOR]);
     const actualizado = await controlador.update('docente-1', {}, [Rol.DIRECTOR]);
 
-    expect(json(creado)).not.toHaveProperty('roles');
     expect(json(actualizado)).not.toHaveProperty('roles');
   });
 

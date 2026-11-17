@@ -1,12 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { Rol } from '../../../../common/constants/roles.constants.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import {
-  DatosActualizacionApoderado,
-  DatosRegistroApoderado,
-  FiltroApoderado,
-} from '../dominio/apoderado.types.js';
+import { DatosActualizacionApoderado, FiltroApoderado } from '../dominio/apoderado.types.js';
 import { ApoderadoEntity } from '../dominio/apoderado.entity.js';
 
 /**
@@ -32,143 +27,6 @@ const APODERADO_INCLUDE_RELACIONES = {
 @Injectable()
 export class ApoderadosService {
   constructor(private readonly prisma: PrismaService) {}
-
-  /**
-   * Registra un nuevo apoderado junto a sus datos personales y opcionalmente lo vincula a un estudiante
-   */
-  async create(dto: DatosRegistroApoderado): Promise<ApoderadoEntity> {
-    // 1. Validar si la persona ya existe en el sistema
-    const personaExistente = await this.prisma.persona.findFirst({
-      where: { dni: dto.dni },
-      include: {
-        apoderado: { where: { fecha_eliminacion: null } },
-        cuenta_usuario: { include: { cuenta_rol: true } },
-      },
-    });
-
-    if (personaExistente && personaExistente.apoderado.length > 0) {
-      throw new ConflictException(`Ya existe un apoderado registrado con el DNI '${dto.dni}'`);
-    }
-
-    // 2. Si se especificó un estudiante, validar que exista y no esté eliminado
-    if (dto.estudianteId) {
-      const estudianteExistente = await this.prisma.estudiante.findUnique({
-        where: { id: dto.estudianteId },
-      });
-      if (!estudianteExistente || estudianteExistente.fecha_eliminacion !== null) {
-        throw new NotFoundException(`El estudiante con ID '${dto.estudianteId}' no existe`);
-      }
-    }
-
-    // 3. Validar que el correo no pertenezca a otra persona o cuenta distinta
-    if (dto.correo) {
-      const correoNormalizado = dto.correo.trim().toLowerCase();
-      const cuentaConCorreo = await this.prisma.cuenta_usuario.findFirst({
-        where: {
-          correo_acceso: correoNormalizado,
-          ...(personaExistente ? { persona_id: { not: personaExistente.id } } : {}),
-        },
-      });
-      if (cuentaConCorreo) {
-        throw new ConflictException(
-          `El correo '${correoNormalizado}' ya pertenece a otra cuenta de usuario`,
-        );
-      }
-      const personaConCorreo = await this.prisma.persona.findFirst({
-        where: {
-          correo: correoNormalizado,
-          ...(personaExistente ? { id: { not: personaExistente.id } } : {}),
-        },
-      });
-      if (personaConCorreo) {
-        throw new ConflictException(
-          `El correo '${correoNormalizado}' ya se encuentra registrado para otra persona`,
-        );
-      }
-    }
-
-    // 4. Ejecutar creación atómica en transacción
-    const apoderadoCreado = await this.prisma.$transaction(async (tx) => {
-      let personaId: string;
-
-      if (personaExistente) {
-        personaId = personaExistente.id;
-        const personaUpdateData: Prisma.personaUpdateInput = {};
-        if (dto.direccion) {
-          personaUpdateData.direccion = dto.direccion.trim();
-        }
-        if (dto.telefono) {
-          personaUpdateData.telefono = dto.telefono.trim();
-        }
-        if (dto.correo) {
-          personaUpdateData.correo = dto.correo.trim().toLowerCase();
-        }
-
-        if (Object.keys(personaUpdateData).length > 0) {
-          await tx.persona.update({
-            where: { id: personaExistente.id },
-            data: personaUpdateData,
-          });
-        }
-      } else {
-        const persona = await tx.persona.create({
-          data: {
-            nombres: dto.nombres.trim(),
-            apellido_paterno: dto.apellidoPaterno.trim(),
-            apellido_materno: dto.apellidoMaterno?.trim() ?? null,
-            dni: dto.dni.trim(),
-            fecha_nacimiento: dto.fechaNacimiento ?? new Date(),
-            genero: dto.genero?.trim() ?? null,
-            direccion: dto.direccion?.trim() ?? null,
-            telefono: dto.telefono?.trim() ?? null,
-            correo: dto.correo?.trim().toLowerCase() ?? null,
-          },
-        });
-        personaId = persona.id;
-      }
-
-      const nuevoApoderado = await tx.apoderado.create({
-        data: { persona_id: personaId },
-      });
-
-      if (dto.estudianteId) {
-        await tx.estudiante_apoderado.create({
-          data: {
-            estudiante_id: dto.estudianteId,
-            apoderado_id: nuevoApoderado.id,
-            parentesco: dto.parentesco ?? 'TUTOR_LEGAL',
-            es_principal: dto.esPrincipal ?? true,
-          },
-        });
-      }
-
-      // Si la persona ya tenía cuenta de usuario, vincular el rol de apoderado
-      if (personaExistente?.cuenta_usuario) {
-        const rolApoderado = await tx.rol.findFirst({
-          where: { nombre: { equals: Rol.APODERADO, mode: 'insensitive' } },
-        });
-        if (rolApoderado) {
-          await tx.cuenta_rol.upsert({
-            where: {
-              cuenta_usuario_id_rol_id: {
-                cuenta_usuario_id: personaExistente.cuenta_usuario.id,
-                rol_id: rolApoderado.id,
-              },
-            },
-            create: {
-              cuenta_usuario_id: personaExistente.cuenta_usuario.id,
-              rol_id: rolApoderado.id,
-            },
-            update: {},
-          });
-        }
-      }
-
-      return nuevoApoderado;
-    });
-
-    return this.findOne(apoderadoCreado.id);
-  }
 
   /**
    * Obtiene la lista de apoderados registrados (excluyendo eliminados lógicamente)
@@ -347,21 +205,5 @@ export class ApoderadosService {
     });
 
     return this.findOne(id);
-  }
-
-  /**
-   * Desactiva lógicamente un apoderado
-   */
-  async remove(id: string): Promise<{ message: string }> {
-    await this.findOne(id);
-
-    await this.prisma.apoderado.update({
-      where: { id },
-      data: { fecha_eliminacion: new Date() },
-    });
-
-    return {
-      message: 'Apoderado eliminado correctamente',
-    };
   }
 }
