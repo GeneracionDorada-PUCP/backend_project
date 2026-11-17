@@ -5,11 +5,13 @@
  * @date 25/10/2026
  * @description Valida el comportamiento de la caché en memoria y la omisión de relaciones pesadas.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LoggerService } from '../../../../../common/logger/logger.service.js';
 import type { PrismaService } from '../../../../../prisma/prisma.service.js';
 import type { DocenteEntity } from '../../dominio/docente.entity.js';
 import { DocentesService } from '../docentes.service.js';
+import { RepositorioDocentesPrisma } from '../../infraestructura/repositorio-docentes.prisma.js';
+import { crearServiciosDocentes } from './servicios-docentes.js';
 
 function crearServicioConDatos() {
   const asignacionMock = {
@@ -48,15 +50,19 @@ function crearServicioConDatos() {
     },
   };
 
-  const servicio = new DocentesService(
-    prisma as unknown as PrismaService,
-    { warn: vi.fn(), log: vi.fn() } as unknown as LoggerService,
-  );
+  const servicio = crearServiciosDocentes(prisma, {
+    warn: vi.fn(),
+    log: vi.fn(),
+  } as unknown as LoggerService).asignaciones;
 
   return { servicio, prisma, asignacionMock };
 }
 
 describe('DocentesService: Caché y optimización de asignaciones', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('retorna la información desde caché en llamadas consecutivas a findMisAsignaciones', async () => {
     const { servicio, prisma } = crearServicioConDatos();
 
@@ -70,7 +76,9 @@ describe('DocentesService: Caché y optimización de asignaciones', () => {
 
   it('retorna la información desde caché en llamadas consecutivas a findAsignaciones', async () => {
     const { servicio, prisma } = crearServicioConDatos();
-    const spyFindOne = vi.spyOn(servicio, 'findOne').mockResolvedValue({} as DocenteEntity);
+    const spyFindOne = vi
+      .spyOn(RepositorioDocentesPrisma.prototype, 'obtener')
+      .mockResolvedValue({ docente: {} as DocenteEntity, dadoDeBaja: false });
 
     const resultado1 = await servicio.findAsignaciones('docente-1', {});
     const resultado2 = await servicio.findAsignaciones('docente-1', {});

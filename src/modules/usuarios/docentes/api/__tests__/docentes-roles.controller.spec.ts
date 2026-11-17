@@ -22,7 +22,7 @@ function crearControlador(): DocentesController {
     create: vi.fn().mockImplementation(() => Promise.resolve(docenteConRoles())),
     update: vi.fn().mockImplementation(() => Promise.resolve(docenteConRoles())),
   };
-  return new DocentesController(servicio as never);
+  return new DocentesController(servicio as never, {} as never, {} as never);
 }
 
 /** Forma que llega al cliente tras la serialización. */
