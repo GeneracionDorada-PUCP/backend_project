@@ -8,6 +8,7 @@ import {
   ConsultaMatriculaVigente,
   type MatriculasVigentes,
 } from '../../dominio/consulta-matricula-vigente.js';
+import { RepositorioEstudiantesPrisma } from '../../infraestructura/repositorio-estudiantes.prisma.js';
 import { EstudiantesService } from '../estudiantes.service.js';
 
 function estudiantePrisma(id: string): object {
@@ -38,7 +39,10 @@ function crearServicio(registros: object[], matriculas: MatriculasVigentes) {
   const deEstudiantes = vi.fn().mockResolvedValue(matriculas);
   const consulta = { deEstudiantes } as unknown as ConsultaMatriculaVigente;
   return {
-    servicio: new EstudiantesService(prisma as unknown as PrismaService, consulta),
+    servicio: new EstudiantesService(
+      new RepositorioEstudiantesPrisma(prisma as unknown as PrismaService),
+      consulta,
+    ),
     deEstudiantes,
   };
 }
