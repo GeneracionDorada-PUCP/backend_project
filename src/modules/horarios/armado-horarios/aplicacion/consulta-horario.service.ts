@@ -85,12 +85,28 @@ export class ConsultaHorarioService {
       estado: horario.estado,
       aprobadoPorId: horario.aprobadoPorId,
       fechaAprobacion: horario.fechaAprobacion,
-      matriz: this.constructorMatriz.construir(horario.asignaciones, jornada),
+      matriz: this.constructorMatriz.construir(horario.asignaciones, jornada, {
+        aulaBase: seccion.aulaBase ?? null,
+        nombresEspacios: await this.nombresDeEspacios(horario),
+      }),
       cursos: completitud.cursos,
       docentes,
       advertencias: await this.advertencias.evaluar(horario, cursos, docentes),
       completo: completitud.completo,
     };
+  }
+
+  /** Nombre de cada espacio propio que usan las clases del horario, aunque ya esté desactivado. */
+  private async nombresDeEspacios(
+    horario: NonNullable<ContextoHorario['horario']>,
+  ): Promise<Map<string, string>> {
+    const ids = new Set(
+      horario.asignaciones.flatMap((a) =>
+        a.bloques.flatMap((bloque) => (bloque.espacioId ? [bloque.espacioId] : [])),
+      ),
+    );
+    const espacios = await Promise.all([...ids].map((id) => this.espacios.obtener(id)));
+    return new Map(espacios.flatMap((e) => (e ? [[e.id, e.nombre] as const] : [])));
   }
 
   /**
