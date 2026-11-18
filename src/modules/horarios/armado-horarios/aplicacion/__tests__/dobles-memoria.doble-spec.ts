@@ -116,12 +116,15 @@ export class ConsultaEstructuraMemoria extends ConsultaEstructura {
   readonly cursos = new Map<string, CursoDelGrado[]>();
   /** Nombres de cursos que ya no pertenecen a ningún grado, para las advertencias. */
   readonly nombresExtra = new Map<string, string>();
+  /** Cuántas veces se pidió la lista de secciones de un año. */
+  listados = 0;
 
   obtenerSeccion(seccionId: string): Promise<SeccionResumen | null> {
     return Promise.resolve(this.secciones.find((s) => s.id === seccionId) ?? null);
   }
 
   listarSecciones(anioEscolarId: string, gradoId?: string): Promise<SeccionResumen[]> {
+    this.listados += 1;
     return Promise.resolve(
       this.secciones.filter(
         (s) => s.anioEscolarId === anioEscolarId && (!gradoId || s.gradoId === gradoId),

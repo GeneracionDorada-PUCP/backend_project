@@ -102,6 +102,28 @@ describe('ConsultaHorarioService.espaciosDisponibles', () => {
     expect(vista.aulaBaseOcupada).toBeNull();
   });
 
+  it('no necesita la jornada ni el horario: responde aunque el año no tenga jornada', async () => {
+    const e = escenarioConAulaBase();
+    e.jornadas.jornadas.clear();
+
+    const vista = await e.consulta.espaciosDisponibles('s1', LUNES, ['f1']);
+
+    expect(ids(vista.disponibles)).toEqual(['sala', 'lab']);
+  });
+
+  it('solo pide la lista de secciones cuando hay que decir quién ocupa un espacio', async () => {
+    const e = escenarioConAulaBase();
+
+    await e.consulta.espaciosDisponibles('s1', LUNES, ['f1']);
+    expect(e.estructura.listados).toBe(0);
+
+    e.ocupacionEspacio.ocupaciones = [
+      { espacioId: 'lab', seccionId: 's2', dia: LUNES, franjaId: 'f1' },
+    ];
+    await e.consulta.espaciosDisponibles('s1', LUNES, ['f1']);
+    expect(e.estructura.listados).toBe(1);
+  });
+
   it('una sección sin aula base devuelve aulaBase null', async () => {
     const e = escenarioConAulaBase(null);
 
