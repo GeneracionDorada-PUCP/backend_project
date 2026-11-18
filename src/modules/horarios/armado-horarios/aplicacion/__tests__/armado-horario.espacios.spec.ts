@@ -32,9 +32,7 @@ const LUNES_1 = { componenteId: 'mat', docenteId: 'd1', dia: DiaSemana.LUNES, fr
 
 async function conBorrador(conAulaBase = true) {
   const escenario = crearEscenario();
-  if (conAulaBase) {
-    escenario.estructura.secciones[0]!.aulaBase = AULA_BASE;
-  }
+  escenario.estructura.secciones[0]!.aulaBase = conAulaBase ? AULA_BASE : null;
   await escenario.armado.crearBorrador('s1');
   return escenario;
 }

@@ -232,6 +232,7 @@ export function crearEscenario() {
     anioEscolarId: 'a1',
     estadoAnio: EstadoAnioEscolar.POR_ABRIR,
     aforo: 30,
+    aulaBase: { id: `aula-${id}`, nombre: `Aula ${nombre}`, capacidad: 35 },
   });
   estructura.secciones = [seccion('s1', 'A'), seccion('s2', 'B')];
   estructura.cursos.set('g1', [
@@ -280,6 +281,12 @@ export function crearEscenario() {
       espacios,
       ocupacionEspacio,
     ),
-    aprobacion: new AprobacionHorarioService(contexto, horarios, ocupacion, advertencias),
+    aprobacion: new AprobacionHorarioService(
+      contexto,
+      horarios,
+      ocupacion,
+      advertencias,
+      ocupacionEspacio,
+    ),
   };
 }
