@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type dia_semana } from '@prisma/client';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { LoggerService } from '../../../../common/logger/logger.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
@@ -20,6 +20,20 @@ import {
 /**
  * @description Servicio para la configuración académica de secciones por grado y año escolar
  */
+/** Qué se lee de la clase que reserva un espacio: el día y la sección a la que pertenece. */
+const SECCION_DE_LA_CLASE = {
+  dia_semana: true,
+  asignacion_curso: {
+    select: {
+      horario: {
+        select: {
+          seccion_grado_anio: { select: { nombre: true, grado: { select: { nombre: true } } } },
+        },
+      },
+    },
+  },
+} as const;
+
 @Injectable()
 export class SeccionesGradoAnioService {
   constructor(
@@ -510,6 +524,80 @@ export class SeccionesGradoAnioService {
     }
   }
 
+  /**
+   * Las clases sin espacio propio usan el aula base, así que cambiarla mueve esas clases. Quitarla
+   * deja sin aula a un horario aprobado; ponerla no puede chocar con una clase de otra sección que
+   * ya reserva ese espacio a la misma hora.
+   */
+  private async validarCambioDeAulaBaseConHorario(
+    seccionId: string,
+    anioEscolarId: string,
+    espacioNuevoId: string | null,
+  ): Promise<void> {
+    if (espacioNuevoId === null) {
+      await this.exigirSinHorarioAprobado(seccionId);
+    } else {
+      await this.exigirSinChoqueDeAula(seccionId, anioEscolarId, espacioNuevoId);
+    }
+  }
+
+  private async exigirSinHorarioAprobado(seccionId: string): Promise<void> {
+    const aprobado = await this.prisma.horario.findFirst({
+      where: { seccion_grado_anio_id: seccionId, estado: 'PUBLICADO' },
+      select: { id: true },
+    });
+    if (aprobado) {
+      throw new ConflictException(
+        'No se puede quitar el aula base: la sección tiene un horario aprobado y sus clases quedarían sin aula',
+      );
+    }
+  }
+
+  private async exigirSinChoqueDeAula(
+    seccionId: string,
+    anioEscolarId: string,
+    espacioId: string,
+  ): Promise<void> {
+    const heredadas = await this.prisma.bloque_horario.findMany({
+      where: {
+        espacio_id: null,
+        asignacion_curso: { horario: { seccion_grado_anio_id: seccionId } },
+      },
+      select: { dia_semana: true, franja_horaria_id: true },
+    });
+    if (heredadas.length === 0) {
+      return;
+    }
+    const choque = await this.buscarClaseQueReserva(seccionId, anioEscolarId, espacioId, heredadas);
+    if (choque) {
+      const otra = choque.asignacion_curso.horario.seccion_grado_anio;
+      throw new ConflictException(
+        `No se puede asignar esa aula: la sección ${otra.grado.nombre} ${otra.nombre} la usa el ${choque.dia_semana.toLowerCase()} a la misma hora que una clase de esta sección`,
+      );
+    }
+  }
+
+  /** Clase de otra sección del año con ese espacio propio en alguna de las horas indicadas. */
+  private buscarClaseQueReserva(
+    seccionId: string,
+    anioEscolarId: string,
+    espacioId: string,
+    horas: Array<{ dia_semana: dia_semana; franja_horaria_id: string }>,
+  ) {
+    return this.prisma.bloque_horario.findFirst({
+      where: {
+        espacio_id: espacioId,
+        asignacion_curso: {
+          horario: {
+            seccion_grado_anio: { anio_escolar_id: anioEscolarId, NOT: { id: seccionId } },
+          },
+        },
+        OR: horas,
+      },
+      select: SECCION_DE_LA_CLASE,
+    });
+  }
+
   /** El aforo de una sección que ya tiene aula base no puede superar la capacidad de esa aula. */
   private async exigirCapacidadDelAula(espacioId: string, aforo: number): Promise<void> {
     const espacio = await this.prisma.espacio.findUnique({ where: { id: espacioId } });
@@ -598,6 +686,9 @@ export class SeccionesGradoAnioService {
 
     // 3. Validar el aula base: la nueva, o la actual si el aforo sube por encima de su capacidad
     const aforoResultante = datos.aforo ?? seccion.aforo;
+    if (datos.espacioId !== undefined && datos.espacioId !== seccion.espacio_id) {
+      await this.validarCambioDeAulaBaseConHorario(id, seccion.anio_escolar_id, datos.espacioId);
+    }
     if (datos.espacioId) {
       await this.validarAulaBase(datos.espacioId, aforoResultante, seccion.anio_escolar_id, id);
     } else if (datos.espacioId === undefined && datos.aforo !== undefined && seccion.espacio_id) {

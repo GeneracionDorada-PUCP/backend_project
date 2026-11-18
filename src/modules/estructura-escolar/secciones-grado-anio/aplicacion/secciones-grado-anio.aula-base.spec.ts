@@ -20,6 +20,12 @@ interface Opciones {
   /** Otra sección del mismo año que ya usa el espacio como aula base. */
   ocupadoPor?: { id: string; nombre: string } | null;
   aforoActual?: number;
+  /** Horas (día y franja) de clases de esta sección que usan su aula base por no tener espacio propio. */
+  horasHeredadas?: Array<{ dia_semana: string; franja_horaria_id: string }>;
+  /** Clase de otra sección que ya reserva el espacio nuevo en alguna de esas horas. */
+  claseEnChoque?: { dia_semana: string; seccion: string } | null;
+  /** La sección tiene un horario aprobado. */
+  horarioAprobado?: boolean;
 }
 
 function registro(espacioId: string | null, aforo: number) {
@@ -44,6 +50,9 @@ function crearServicio(opciones: Opciones = {}) {
     espacio = { id: ESPACIO_ID, nombre: 'Aula 1.° A', capacidad: 35, activo: true },
     ocupadoPor = null,
     aforoActual = 30,
+    horasHeredadas = [],
+    claseEnChoque = null,
+    horarioAprobado = false,
   } = opciones;
   const guardar = ({ data }: { data: { espacio_id?: string | null; aforo?: number } }) =>
     Promise.resolve(registro(data.espacio_id ?? null, data.aforo ?? aforoActual));
@@ -69,6 +78,25 @@ function crearServicio(opciones: Opciones = {}) {
         ),
     },
     docente: { findUnique: vi.fn() },
+    horario: { findFirst: vi.fn().mockResolvedValue(horarioAprobado ? { id: 'h1' } : null) },
+    bloque_horario: {
+      findMany: vi.fn().mockResolvedValue(horasHeredadas),
+      findFirst: vi.fn().mockResolvedValue(
+        claseEnChoque
+          ? {
+              dia_semana: claseEnChoque.dia_semana,
+              asignacion_curso: {
+                horario: {
+                  seccion_grado_anio: {
+                    nombre: claseEnChoque.seccion,
+                    grado: { nombre: '2.° Secundaria' },
+                  },
+                },
+              },
+            }
+          : null,
+      ),
+    },
     $transaction: vi
       .fn()
       .mockImplementation((operacion: (cliente: typeof tx) => Promise<unknown>) => operacion(tx)),
@@ -223,6 +251,59 @@ describe('SeccionesGradoAnioService: aula base al actualizar', () => {
     await expect(
       servicio.update(SECCION_ID, { espacioId: ESPACIO_ID, aforo: 25 }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('SeccionesGradoAnioService: aula base y horario', () => {
+  const HORA = { dia_semana: 'LUNES', franja_horaria_id: 'f1' };
+
+  it('rechaza quitar el aula base si la sección tiene un horario aprobado', async () => {
+    const { servicio, tx } = crearServicio({ espacioActual: ESPACIO_ID, horarioAprobado: true });
+
+    const error = await servicio.update(SECCION_ID, { espacioId: null }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as Error).message).toMatch(/horario aprobado/);
+    expect(tx.seccion_grado_anio.update).not.toHaveBeenCalled();
+  });
+
+  it('permite quitar el aula base si el horario no está aprobado', async () => {
+    const { servicio, tx } = crearServicio({ espacioActual: ESPACIO_ID });
+
+    await servicio.update(SECCION_ID, { espacioId: null });
+
+    expect(tx.seccion_grado_anio.update).toHaveBeenCalled();
+  });
+
+  it('rechaza el aula nueva si otra sección ya la reserva a la misma hora que una clase heredada', async () => {
+    const { servicio, tx } = crearServicio({
+      horasHeredadas: [HORA],
+      claseEnChoque: { dia_semana: 'LUNES', seccion: 'B' },
+    });
+
+    const error = await servicio
+      .update(SECCION_ID, { espacioId: ESPACIO_ID })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as Error).message).toMatch(/2\.° Secundaria B/);
+    expect(tx.seccion_grado_anio.update).not.toHaveBeenCalled();
+  });
+
+  it('asigna el aula aunque el horario esté aprobado cuando no hay choques', async () => {
+    const { servicio, tx } = crearServicio({ horasHeredadas: [HORA], horarioAprobado: true });
+
+    await servicio.update(SECCION_ID, { espacioId: ESPACIO_ID });
+
+    expect(tx.seccion_grado_anio.update).toHaveBeenCalled();
+  });
+
+  it('sin clases heredadas no busca choques', async () => {
+    const { servicio, prisma } = crearServicio({ horasHeredadas: [] });
+
+    await servicio.update(SECCION_ID, { espacioId: ESPACIO_ID });
+
+    expect(prisma.bloque_horario.findFirst).not.toHaveBeenCalled();
   });
 });
 
