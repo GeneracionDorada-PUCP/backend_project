@@ -122,6 +122,7 @@ function crear(encontrada: unknown = matricula) {
     },
     exoneracion: { count: vi.fn().mockResolvedValue(0) },
     nota_competencia_anual: { findMany: vi.fn().mockResolvedValue([]) },
+    evaluacion_tutoria: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const seccionTutor = { buscarSeccionDelTutor: vi.fn().mockResolvedValue(null) };
   const consolidacion = {

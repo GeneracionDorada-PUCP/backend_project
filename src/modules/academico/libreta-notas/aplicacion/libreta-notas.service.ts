@@ -299,11 +299,40 @@ export class LibretaNotasService {
       periodos,
       resultadoAnualOficial: null,
     } as const;
+    const evaluacionesTutoria = await this.prisma.evaluacion_tutoria.findMany({
+      where: {
+        matricula_id: matricula.id,
+        periodo_academico_id: { in: periodos.map((p) => p.id) },
+      },
+    });
+    const evalPorPeriodo = new Map(evaluacionesTutoria.map((e) => [e.periodo_academico_id, e]));
+
+    const comportamiento = periodos.map((periodo) => {
+      const evalItem = evalPorPeriodo.get(periodo.id);
+      return {
+        periodoAcademicoId: periodo.id,
+        orden: periodo.orden,
+        nota: (evalItem?.conducta as 'AD' | 'A' | 'B' | 'C') ?? null,
+        observacion: null,
+      };
+    });
+
+    const apreciaciones = periodos.map((periodo) => {
+      const evalItem = evalPorPeriodo.get(periodo.id);
+      return {
+        periodoAcademicoId: periodo.id,
+        orden: periodo.orden,
+        texto: evalItem?.apreciacion ?? null,
+      };
+    });
+
     if (!tipoRegistro) {
       return {
         ...base,
         cursos: [],
         competencias: [],
+        comportamiento,
+        apreciaciones,
         observaciones: ['El año escolar no tiene configurado su régimen de evaluación'],
       };
     }
@@ -431,6 +460,8 @@ export class LibretaNotasService {
       ...base,
       cursos: cursos.sort((a, b) => a.curso.localeCompare(b.curso)),
       competencias,
+      comportamiento,
+      apreciaciones,
       observaciones: [],
     };
   }

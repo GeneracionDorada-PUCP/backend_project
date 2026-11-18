@@ -236,6 +236,7 @@ model docente {
   docente_componente docente_componente[]
   justificacion      justificacion[]
   seccion_grado_anio seccion_grado_anio[]
+  evaluacion_tutoria evaluacion_tutoria[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -440,6 +441,7 @@ model matricula {
   obligacion_pago          obligacion_pago[]
   registro_asistencia      registro_asistencia[]
   resultado_promocion      resultado_promocion?
+  evaluacion_tutoria       evaluacion_tutoria[]
 
   @@unique([estudiante_id, anio_escolar_id], map: "uq_matricula_estudiante_id_anio_escolar_id")
   @@index([anio_escolar_id], map: "ix_matricula_anio_escolar_id")
@@ -595,6 +597,7 @@ model periodo_academico {
   entregable                entregable[]
   estado_asignacion_periodo estado_asignacion_periodo[]
   nota_competencia_periodo  nota_competencia_periodo[]
+  evaluacion_tutoria        evaluacion_tutoria[]
   anio_escolar              anio_escolar                @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_periodo_academico_anio_escolar")
 
   @@unique([anio_escolar_id, orden], map: "uq_periodo_academico_anio_escolar_id_orden")
@@ -836,6 +839,25 @@ model resultado_promocion {
   politica_promocion    politica_promocion?      @relation(fields: [politica_promocion_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_resultado_promocion_politica_promocion")
 
   @@index([politica_promocion_id], map: "ix_resultado_promocion_politica_promocion_id")
+}
+
+model evaluacion_tutoria {
+  id                   String            @id(map: "pk_evaluacion_tutoria") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricula_id         String            @db.Uuid
+  periodo_academico_id String            @db.Uuid
+  docente_tutor_id     String            @db.Uuid
+  conducta             String?           @db.VarChar(2)
+  apreciacion          String?
+  fecha_registro       DateTime          @default(now()) @db.Timestamptz(6)
+  fecha_modificacion   DateTime          @default(now()) @db.Timestamptz(6)
+  docente              docente           @relation(fields: [docente_tutor_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_evaluacion_tutoria_docente")
+  matricula            matricula         @relation(fields: [matricula_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_evaluacion_tutoria_matricula")
+  periodo_academico    periodo_academico @relation(fields: [periodo_academico_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_evaluacion_tutoria_periodo_academico")
+
+  @@unique([matricula_id, periodo_academico_id], map: "uq_evaluacion_tutoria_matricula_periodo")
+  @@index([docente_tutor_id], map: "ix_evaluacion_tutoria_docente_tutor_id")
+  @@index([matricula_id], map: "ix_evaluacion_tutoria_matricula_id")
+  @@index([periodo_academico_id], map: "ix_evaluacion_tutoria_periodo_academico_id")
 }
 
 enum estado_anio_escolar {
