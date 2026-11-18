@@ -78,12 +78,16 @@ model bloque_horario {
   asignacion_curso_id String           @db.Uuid
   dia_semana          dia_semana
   horario_id          String           @db.Uuid
+  espacio_id          String?          @db.Uuid
   asignacion_curso    asignacion_curso @relation(fields: [asignacion_curso_id, horario_id], references: [id, horario_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_bloque_horario_asignacion_curso")
+  espacio             espacio?         @relation(fields: [espacio_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_bloque_horario_espacio")
   franja_horaria      franja_horaria   @relation(fields: [franja_horaria_id], references: [id], onUpdate: NoAction, map: "fk_bloque_horario_franja_horaria")
 
   @@unique([asignacion_curso_id, dia_semana, franja_horaria_id], map: "uq_bloque_horario_asignacion_dia_franja")
   @@unique([horario_id, dia_semana, franja_horaria_id], map: "uq_bloque_horario_horario_dia_franja")
+  @@unique([espacio_id, dia_semana, franja_horaria_id], map: "uq_bloque_horario_espacio_dia_franja")
   @@index([asignacion_curso_id], map: "ix_bloque_horario_asignacion_curso_id")
+  @@index([espacio_id], map: "ix_bloque_horario_espacio_id")
   @@index([franja_horaria_id], map: "ix_bloque_horario_franja_horaria_id")
 }
 
@@ -275,6 +279,21 @@ model equivalencia_nivel_logro {
 
   @@index([configuracion_evaluacion_id], map: "ix_equivalencia_nivel_logro_configuracion_evaluacion_id")
   @@index([nivel_logro_id], map: "ix_equivalencia_nivel_logro_nivel_logro_id")
+}
+
+/// Aula o sala física del colegio (aula, laboratorio, sala de música…). Una sección tiene un aula base y cada clase
+/// del horario puede usar otro espacio. This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model espacio {
+  id                 String               @id(map: "pk_espacio") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre             String               @unique(map: "uq_espacio_nombre") @db.VarChar(100)
+  tipo               tipo_espacio
+  descripcion        String?
+  capacidad          Int
+  activo             Boolean              @default(true)
+  fecha_creacion     DateTime             @default(now()) @db.Timestamptz(6)
+  fecha_modificacion DateTime             @default(now()) @db.Timestamptz(6)
+  bloque_horario     bloque_horario[]
+  seccion_grado_anio seccion_grado_anio[]
 }
 
 model estudiante {
@@ -669,15 +688,19 @@ model seccion_grado_anio {
   grado_id         String          @db.Uuid
   nombre           String          @db.VarChar(100)
   aforo            Int
+  espacio_id       String?         @db.Uuid
   cobro_seccion    cobro_seccion[]
   horario          horario?
   matricula        matricula[]
+  espacio          espacio?        @relation(fields: [espacio_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_seccion_grado_anio_espacio")
   anio_escolar     anio_escolar    @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_seccion_grado_anio_anio_escolar")
   grado            grado           @relation(fields: [grado_id], references: [id], onUpdate: NoAction, map: "fk_seccion_grado_anio_grado")
   docente          docente?        @relation(fields: [tutor_docente_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_seccion_grado_anio_tutor_docente")
 
   @@unique([anio_escolar_id, grado_id, nombre], map: "uq_seccion_grado_anio_anio_escolar_id_grado_id_nombre")
   @@unique([anio_escolar_id, tutor_docente_id], map: "uq_seccion_grado_anio_anio_escolar_id_tutor_docente_id")
+  @@unique([anio_escolar_id, espacio_id], map: "uq_seccion_grado_anio_anio_escolar_id_espacio_id")
+  @@index([espacio_id], map: "ix_seccion_grado_anio_espacio_id")
   @@index([grado_id], map: "ix_seccion_grado_anio_grado_id")
   @@index([tutor_docente_id], map: "ix_seccion_grado_anio_tutor_docente_id")
 }
@@ -977,4 +1000,15 @@ enum dia_semana {
   MIERCOLES
   JUEVES
   VIERNES
+}
+
+enum tipo_espacio {
+  AULA
+  LABORATORIO
+  SALA_DE_COMPUTO
+  SALA_DE_MUSICA
+  TALLER
+  AUDITORIO
+  CANCHA
+  OTRO
 }
