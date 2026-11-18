@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../../prisma/prisma.service.js';
 import { DiaSemana } from '../../dominio/modelo/dia-semana.js';
@@ -195,6 +196,36 @@ describe('RepositorioHorarioPrisma: espacio propio de las clases', () => {
     });
     expect(tx.bloque_horario.deleteMany).not.toHaveBeenCalled();
     expect(tx.bloque_horario.createMany).not.toHaveBeenCalled();
+  });
+
+  it('si la base rechaza la clase porque el espacio ya está ocupado, responde un cruce de espacio', async () => {
+    const { repositorio, horario, tx } = crearRepositorio();
+    horario.colocarClase(
+      {
+        componenteId: 'curso-1',
+        docenteId: 'd1',
+        dia: DiaSemana.LUNES,
+        franjaIds: ['f1'],
+        espacioId: 'sala',
+      },
+      { jornada: jornadaDePrueba(), ocupacionDocente: [], horasSemanales: null },
+    );
+    tx.bloque_horario.createMany.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('duplicado', {
+        code: 'P2002',
+        clientVersion: 'test',
+        meta: { target: ['espacio_id', 'dia_semana', 'franja_horaria_id'] },
+      }),
+    );
+
+    const falla = repositorio.guardar(horario);
+
+    await expect(falla).rejects.toMatchObject({
+      response: {
+        codigo: 'CRUCE',
+        detalle: [expect.objectContaining({ tipo: 'ESPACIO', espacioId: 'sala', franjaId: 'f1' })],
+      },
+    });
   });
 
   it('si el espacio no cambió no escribe nada en los bloques', async () => {

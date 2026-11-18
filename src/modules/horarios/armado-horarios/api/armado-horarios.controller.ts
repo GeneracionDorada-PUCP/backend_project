@@ -35,6 +35,7 @@ import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 import { AprobacionHorarioService } from '../aplicacion/aprobacion-horario.service.js';
 import { ArmadoHorarioService } from '../aplicacion/armado-horario.service.js';
 import { ConsultaHorarioService } from '../aplicacion/consulta-horario.service.js';
+import { CambiarEspacioClaseDto } from './dto/cambiar-espacio-clase.dto.js';
 import { ColocarClaseDto } from './dto/colocar-clase.dto.js';
 import { FiltroDisponibilidadDto } from './dto/filtro-disponibilidad.dto.js';
 import { FiltroSeccionesDto } from './dto/filtro-secciones.dto.js';
@@ -227,6 +228,39 @@ export class ArmadoHorariosController {
     @Body() dto: ColocarClaseDto,
   ): Promise<VistaHorarioRespuesta> {
     return this.consulta.vistaDe(await this.armado.colocarClase(id, dto));
+  }
+
+  @Patch(':id/clases/espacio')
+  @Roles(Rol.ADMINISTRADOR)
+  @Auditar('CAMBIAR_ESPACIO_CLASE', ENTIDAD_AUDITADA)
+  @ApiOperation({
+    summary: 'Cambiar el espacio de una clase',
+    description:
+      'Cambia el espacio propio de las franjas indicadas de un día; con null la clase vuelve a usar el aula base de la sección. Valida que el espacio exista, esté activo, alcance para el aforo y no choque con otra sección. Solo se edita un horario en borrador. Se registra en auditoría como CAMBIAR_ESPACIO_CLASE. Rol: Administrador.',
+  })
+  @ApiParam(PARAMETRO_SECCION)
+  @ApiOkResponse({ description: 'Horario actualizado', type: VistaHorarioRespuesta })
+  @ApiBadRequestResponse({
+    description:
+      'Cuerpo inválido, alguna franja sin clase (CELDA_VACIA), espacio inexistente (ESPACIO_NO_ENCONTRADO), inactivo (ESPACIO_INACTIVO) o chico para la sección (ESPACIO_CAPACIDAD_INSUFICIENTE)',
+    type: ErrorApiRespuesta,
+  })
+  @ApiNotFoundResponse({
+    description: 'La sección no existe o aún no tiene horario',
+    type: ErrorApiRespuesta,
+  })
+  @ApiConflictResponse({
+    description:
+      'CRUCE de espacio, HORARIO_NO_EDITABLE (ya aprobado), HORARIO_MODIFICADO o el año está cerrado',
+    type: ErrorApiRespuesta,
+  })
+  async cambiarEspacioClase(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CambiarEspacioClaseDto,
+  ): Promise<VistaHorarioRespuesta> {
+    return this.consulta.vistaDe(
+      await this.armado.cambiarEspacioClase(id, dto.dia, dto.franjaIds, dto.espacioId),
+    );
   }
 
   @Post(':id/clases/liberar')

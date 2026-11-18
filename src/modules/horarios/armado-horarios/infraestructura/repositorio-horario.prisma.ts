@@ -273,12 +273,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
       if (cambio.idsBloquesABorrar.length > 0) {
         await tx.bloque_horario.deleteMany({ where: { id: { in: cambio.idsBloquesABorrar } } });
       }
-      for (const bloque of cambio.bloquesConOtroEspacio) {
-        await tx.bloque_horario.update({
-          where: { id: bloque.id },
-          data: { espacio_id: bloque.espacioId },
-        });
-      }
+      await this.actualizarEspacios(tx, cambio);
       if (cambio.bloquesACrear.length > 0) {
         await this.crearBloques(tx, horarioId, asignacionId, cambio.bloquesACrear);
       }
@@ -319,6 +314,23 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
 
     // Los bloques que queden se borran en cascada con la asignación
     await tx.asignacion_curso.delete({ where: { id: asignacionId } });
+  }
+
+  /** Cambia el espacio propio de los bloques que siguen en su celda; la base impide un espacio repetido. */
+  private async actualizarEspacios(
+    tx: Prisma.TransactionClient,
+    cambio: CambioAsignacion,
+  ): Promise<void> {
+    try {
+      for (const bloque of cambio.bloquesConOtroEspacio) {
+        await tx.bloque_horario.update({
+          where: { id: bloque.id },
+          data: { espacio_id: bloque.espacioId },
+        });
+      }
+    } catch (error) {
+      throw conflictoDeBloques(error, cambio.asignacion.bloques);
+    }
   }
 
   /**
@@ -410,6 +422,18 @@ function filtroDeChoques(
  */
 function conflictoDeBloques(error: unknown, bloques: readonly BloqueHorarioEntity[]): unknown {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    if (String(error.meta?.target ?? '').includes('espacio')) {
+      return new ConflictException({
+        message: 'El espacio ya está ocupado por otra sección en alguna de las franjas',
+        codigo: 'CRUCE',
+        detalle: bloques.map((bloque) => ({
+          tipo: TipoCruce.ESPACIO,
+          dia: bloque.dia,
+          franjaId: bloque.franjaId,
+          espacioId: bloque.espacioId ?? undefined,
+        })),
+      });
+    }
     return new ConflictException({
       message: 'Alguna de las franjas ya tiene una clase en esta sección',
       codigo: 'CRUCE',

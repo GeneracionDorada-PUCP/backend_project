@@ -33,12 +33,21 @@ export interface OcupacionDocente {
   franjaId: string;
 }
 
+/** Franja en que un espacio ya está ocupado por una clase de otra sección del mismo año. */
+export interface OcupacionEspacio {
+  espacioId: string;
+  seccionId: string;
+  dia: DiaSemana;
+  franjaId: string;
+}
+
 /** Conflicto detectado al colocar una clase. */
 export interface Cruce {
   tipo: TipoCruce;
   dia: DiaSemana;
   franjaId: string;
   seccionId?: string;
+  espacioId?: string;
 }
 
 /** Clase que se quiere colocar: un curso con su docente en franjas consecutivas de un día. */
@@ -56,6 +65,10 @@ export interface ContextoColocacion {
   jornada: Jornada;
   ocupacionDocente: readonly OcupacionDocente[];
   horasSemanales: number | null;
+  /** Lo que otras secciones ya ocupan de los espacios, para detectar choques de espacio. */
+  ocupacionEspacio?: readonly OcupacionEspacio[];
+  /** Aula base de la sección: es el espacio de las clases que no tienen espacio propio. */
+  aulaBaseId?: string | null;
 }
 
 /** Bloques consecutivos de un mismo curso en un mismo día, que se muestran como una celda. */

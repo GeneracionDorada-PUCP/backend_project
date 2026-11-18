@@ -2,12 +2,22 @@ import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
 import { HorarioEntity } from '../../dominio/modelo/horario.entity.js';
 import { Jornada } from '../../dominio/modelo/jornada.js';
 import { ConsultaDocentes } from '../../dominio/puertos/consulta-docentes.js';
+import { ConsultaEspacios } from '../../dominio/puertos/consulta-espacios.js';
 import { ConsultaEstructura } from '../../dominio/puertos/consulta-estructura.js';
 import { ConsultaJornada } from '../../dominio/puertos/consulta-jornada.js';
 import { ConsultaOcupacionDocente } from '../../dominio/puertos/consulta-ocupacion-docente.js';
+import { ConsultaOcupacionEspacio } from '../../dominio/puertos/consulta-ocupacion-espacio.js';
 import { RepositorioHorario } from '../../dominio/puertos/repositorio-horario.js';
-import type { DocenteResumen, SeccionResumen } from '../../dominio/tipos/consultas.types.js';
-import type { CursoDelGrado, OcupacionDocente } from '../../dominio/tipos/horario.types.js';
+import type {
+  DocenteResumen,
+  EspacioResumen,
+  SeccionResumen,
+} from '../../dominio/tipos/consultas.types.js';
+import type {
+  CursoDelGrado,
+  OcupacionDocente,
+  OcupacionEspacio,
+} from '../../dominio/tipos/horario.types.js';
 import { AdvertenciasHorarioService } from '../advertencias-horario.service.js';
 import { AprobacionHorarioService } from '../aprobacion-horario.service.js';
 import { ArmadoHorarioService } from '../armado-horario.service.js';
@@ -72,6 +82,31 @@ export class ConsultaOcupacionDocenteMemoria extends ConsultaOcupacionDocente {
         (ocupacion) =>
           docenteIds.includes(ocupacion.docenteId) && ocupacion.seccionId !== excluirSeccionId,
       ),
+    );
+  }
+}
+
+export class ConsultaEspaciosMemoria extends ConsultaEspacios {
+  readonly espacios = new Map<string, EspacioResumen>();
+
+  obtener(espacioId: string): Promise<EspacioResumen | null> {
+    return Promise.resolve(this.espacios.get(espacioId) ?? null);
+  }
+
+  listarActivos(): Promise<EspacioResumen[]> {
+    return Promise.resolve([...this.espacios.values()].filter((espacio) => espacio.activo));
+  }
+}
+
+export class ConsultaOcupacionEspacioMemoria extends ConsultaOcupacionEspacio {
+  ocupaciones: OcupacionEspacio[] = [];
+  /** Cuántas veces se consultó: sirve para comprobar que no se consulta de más. */
+  consultas = 0;
+
+  delAnio(_anioEscolarId: string, excluirSeccionId: string): Promise<OcupacionEspacio[]> {
+    this.consultas += 1;
+    return Promise.resolve(
+      this.ocupaciones.filter((ocupacion) => ocupacion.seccionId !== excluirSeccionId),
     );
   }
 }
@@ -153,6 +188,28 @@ export function crearEscenario() {
   const ocupacion = new ConsultaOcupacionDocenteMemoria();
   const estructura = new ConsultaEstructuraMemoria();
   const docentes = new ConsultaDocentesMemoria();
+  const espacios = new ConsultaEspaciosMemoria();
+  const ocupacionEspacio = new ConsultaOcupacionEspacioMemoria();
+  const espacio = (
+    id: string,
+    nombre: string,
+    capacidad: number,
+    activo = true,
+  ): EspacioResumen => ({
+    id,
+    nombre,
+    tipo: 'AULA',
+    capacidad,
+    activo,
+  });
+  for (const e of [
+    espacio('sala', 'Sala de música', 35),
+    espacio('chica', 'Aula chica', 10),
+    espacio('cerrada', 'Aula cerrada', 40, false),
+    espacio('lab', 'Laboratorio', 40),
+  ]) {
+    espacios.espacios.set(e.id, e);
+  }
 
   jornadas.jornadas.set(
     'a1',
@@ -201,6 +258,8 @@ export function crearEscenario() {
     ocupacion,
     estructura,
     docentes,
+    espacios,
+    ocupacionEspacio,
     consulta: new ConsultaHorarioService(
       contexto,
       horarios,
@@ -209,7 +268,16 @@ export function crearEscenario() {
       ocupacion,
       advertencias,
     ),
-    armado: new ArmadoHorarioService(contexto, horarios, jornadas, estructura, docentes, ocupacion),
+    armado: new ArmadoHorarioService(
+      contexto,
+      horarios,
+      jornadas,
+      estructura,
+      docentes,
+      ocupacion,
+      espacios,
+      ocupacionEspacio,
+    ),
     aprobacion: new AprobacionHorarioService(contexto, horarios, ocupacion, advertencias),
   };
 }

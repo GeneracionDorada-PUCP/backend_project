@@ -8,6 +8,7 @@ import type { CursoDelGrado } from '../dominio/tipos/horario.types.js';
 const INCLUDE_SECCION = {
   grado: { select: { nombre: true } },
   anio_escolar: { select: { activo: true } },
+  espacio: { select: { id: true, nombre: true, capacidad: true } },
 } satisfies Prisma.seccion_grado_anioInclude;
 
 type SeccionConRelaciones = Prisma.seccion_grado_anioGetPayload<{
@@ -23,6 +24,7 @@ function aSeccionResumen(seccion: SeccionConRelaciones): SeccionResumen {
     anioEscolarId: seccion.anio_escolar_id,
     estadoAnio: seccion.anio_escolar.activo,
     aforo: seccion.aforo,
+    aulaBase: seccion.espacio,
   };
 }
 

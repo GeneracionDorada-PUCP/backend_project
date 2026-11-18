@@ -12,6 +12,7 @@ import type {
   Cruce,
   CursoDelGrado,
   OcupacionDocente,
+  OcupacionEspacio,
   ResultadoCompletitud,
 } from '../tipos/horario.types.js';
 import type { Jornada } from './jornada.js';
@@ -110,9 +111,16 @@ export class HorarioEntity {
 
   /**
    * Cambia el espacio propio de las franjas indicadas de un día; con `null` la clase vuelve a usar el
-   * aula base de la sección. Falla si alguna franja no tiene clase o si el horario está aprobado.
+   * aula base de la sección. Falla si alguna franja no tiene clase, si el horario está aprobado o si
+   * el espacio (el propio o el aula base) ya está ocupado por otra sección en alguna de las franjas.
    */
-  cambiarEspacio(dia: DiaSemana, franjaIds: readonly string[], espacioId: string | null): void {
+  cambiarEspacio(
+    dia: DiaSemana,
+    franjaIds: readonly string[],
+    espacioId: string | null,
+    ocupacionEspacio: readonly OcupacionEspacio[] = [],
+    aulaBaseId: string | null = null,
+  ): void {
     this.exigirBorrador();
 
     const vacias = franjaIds.filter((franjaId) => !this.asignacionEn(dia, franjaId));
@@ -122,6 +130,16 @@ export class HorarioEntity {
         'Alguna de las franjas indicadas no tiene clase',
         { franjaIds: vacias },
       );
+    }
+
+    const cruces = this.detector.detectarDeEspacio(
+      espacioId ?? aulaBaseId,
+      dia,
+      franjaIds,
+      ocupacionEspacio,
+    );
+    if (cruces.length > 0) {
+      throw this.errorDeCruces(cruces);
     }
 
     for (const franjaId of franjaIds) {
@@ -150,11 +168,19 @@ export class HorarioEntity {
 
   /** La clase no puede cruzarse con otras de la sección ni con las del docente en otras secciones. */
   private exigirSinCruces(clase: ClaseSolicitada, contexto: ContextoColocacion): void {
-    const cruces = this.detector.detectar(
-      { docenteId: clase.docenteId, dia: clase.dia, franjaIds: clase.franjaIds },
-      this.bloquesDeLaSeccion(),
-      contexto.ocupacionDocente,
-    );
+    const cruces = [
+      ...this.detector.detectar(
+        { docenteId: clase.docenteId, dia: clase.dia, franjaIds: clase.franjaIds },
+        this.bloquesDeLaSeccion(),
+        contexto.ocupacionDocente,
+      ),
+      ...this.detector.detectarDeEspacio(
+        clase.espacioId ?? contexto.aulaBaseId ?? null,
+        clase.dia,
+        clase.franjaIds,
+        contexto.ocupacionEspacio ?? [],
+      ),
+    ];
     if (cruces.length > 0) {
       throw this.errorDeCruces(cruces);
     }
@@ -361,7 +387,7 @@ export class HorarioEntity {
   private errorDeCruces(cruces: readonly Cruce[]): ErrorHorario {
     return new ErrorHorario(
       CodigoErrorHorario.CRUCE,
-      'Hay cruces de docente o de sección en las franjas elegidas',
+      'Hay cruces de docente, de sección o de espacio en las franjas elegidas',
       cruces,
     );
   }
