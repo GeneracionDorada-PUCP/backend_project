@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { DiaSemana } from '../dominio/modelo/dia-semana.js';
 import { ConsultaDocentes } from '../dominio/puertos/consulta-docentes.js';
+import { ConsultaEspacios } from '../dominio/puertos/consulta-espacios.js';
 import { ConsultaEstructura } from '../dominio/puertos/consulta-estructura.js';
 import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-docente.js';
+import { ConsultaOcupacionEspacio } from '../dominio/puertos/consulta-ocupacion-espacio.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import { ConstructorMatriz } from '../dominio/reglas/constructor-matriz.js';
 import { DetectorCruces } from '../dominio/reglas/detector-cruces.js';
@@ -10,9 +12,11 @@ import { AdvertenciasHorarioService } from './advertencias-horario.service.js';
 import { ContextoHorarioService, type ContextoHorario } from './contexto-horario.service.js';
 import type {
   DisponibilidadDocente,
+  EspacioNoDisponible,
   SeccionConEstadoHorario,
   VistaDisponibilidad,
   VistaDocentesCurso,
+  VistaEspacios,
   VistaHorario,
 } from './vista-horario.types.js';
 
@@ -32,6 +36,8 @@ export class ConsultaHorarioService {
     private readonly docentes: ConsultaDocentes,
     private readonly ocupacion: ConsultaOcupacionDocente,
     private readonly advertencias: AdvertenciasHorarioService,
+    private readonly espacios: ConsultaEspacios,
+    private readonly ocupacionEspacio: ConsultaOcupacionEspacio,
   ) {}
 
   /**
@@ -152,6 +158,58 @@ export class ConsultaHorarioService {
         cruces: this.detector.detectarDeDocente(docente.id, bloquesDelCurso, ocupacion),
       })),
     };
+  }
+
+  /**
+   * Espacios que se pueden elegir para una clase de un día y unas franjas. Un espacio activo se ofrece si
+   * alcanza para el aforo de la sección y ninguna otra sección lo ocupa en esas franjas; los demás se
+   * devuelven aparte con su motivo. El aula base de la sección no se repite: es la opción por defecto.
+   */
+  async espaciosDisponibles(
+    seccionId: string,
+    dia: DiaSemana,
+    franjaIds: readonly string[],
+  ): Promise<VistaEspacios> {
+    const { seccion } = await this.contexto.cargar(seccionId);
+    const aulaBaseId = seccion.aulaBase?.id ?? null;
+    const [activos, ocupacion, secciones] = await Promise.all([
+      this.espacios.listarActivos(),
+      this.ocupacionEspacio.delAnio(seccion.anioEscolarId, seccionId),
+      this.estructura.listarSecciones(seccion.anioEscolarId),
+    ]);
+
+    const disponibles = [];
+    const noDisponibles: EspacioNoDisponible[] = [];
+    for (const espacio of activos.filter((candidato) => candidato.id !== aulaBaseId)) {
+      if (espacio.capacidad < seccion.aforo) {
+        noDisponibles.push({
+          espacio,
+          motivo: {
+            codigo: 'CAPACIDAD_INSUFICIENTE',
+            mensaje: `Capacidad ${espacio.capacidad}, la sección necesita ${seccion.aforo}`,
+          },
+        });
+        continue;
+      }
+      const cruce = this.detector.detectarDeEspacio(espacio.id, dia, franjaIds, ocupacion)[0];
+      if (cruce) {
+        const ocupante = secciones.find((s) => s.id === cruce.seccionId);
+        noDisponibles.push({
+          espacio,
+          motivo: {
+            codigo: 'OCUPADO',
+            mensaje: ocupante
+              ? `Ocupado por ${ocupante.gradoNombre} ${ocupante.nombre}`
+              : 'Ocupado por otra sección',
+            seccionId: cruce.seccionId,
+          },
+        });
+        continue;
+      }
+      disponibles.push(espacio);
+    }
+
+    return { aulaBase: seccion.aulaBase ?? null, disponibles, noDisponibles };
   }
 }
 

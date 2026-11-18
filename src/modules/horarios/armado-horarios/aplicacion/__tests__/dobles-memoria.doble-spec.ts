@@ -267,6 +267,8 @@ export function crearEscenario() {
       docentes,
       ocupacion,
       advertencias,
+      espacios,
+      ocupacionEspacio,
     ),
     armado: new ArmadoHorarioService(
       contexto,

@@ -422,7 +422,7 @@ function filtroDeChoques(
  */
 function conflictoDeBloques(error: unknown, bloques: readonly BloqueHorarioEntity[]): unknown {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-    if (String(error.meta?.target ?? '').includes('espacio')) {
+    if (JSON.stringify(error.meta?.target ?? '').includes('espacio')) {
       return new ConflictException({
         message: 'El espacio ya está ocupado por otra sección en alguna de las franjas',
         codigo: 'CRUCE',
