@@ -51,4 +51,23 @@ describe('ConsultaHorarioService.obtenerMatriz: aula de la clase', () => {
       espacio: { id: 'sala', origen: 'PROPIA' },
     });
   });
+
+  it('los nombres de los espacios propios se leen en una sola consulta', async () => {
+    const e = await conClaseEnLunes();
+    await e.armado.cambiarEspacioClase('s1', DiaSemana.LUNES, ['f1'], 'sala');
+    await e.armado.colocarClase('s1', {
+      componenteId: 'com',
+      docenteId: 'd2',
+      dia: DiaSemana.MARTES,
+      franjaIds: ['f1'],
+      espacioId: 'lab',
+    });
+    e.espacios.lecturasUnitarias = 0;
+    e.espacios.lecturasPorLote = 0;
+
+    await e.consulta.obtenerMatriz('s1');
+
+    expect(e.espacios.lecturasPorLote).toBe(1);
+    expect(e.espacios.lecturasUnitarias).toBe(0);
+  });
 });

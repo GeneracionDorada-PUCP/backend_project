@@ -107,8 +107,8 @@ export class ConsultaHorarioService {
         a.bloques.flatMap((bloque) => (bloque.espacioId ? [bloque.espacioId] : [])),
       ),
     );
-    const espacios = await Promise.all([...ids].map((id) => this.espacios.obtener(id)));
-    return new Map(espacios.flatMap((e) => (e ? [[e.id, e.nombre] as const] : [])));
+    const espacios = await this.espacios.obtenerVarios([...ids]);
+    return new Map(espacios.map((espacio) => [espacio.id, espacio.nombre] as const));
   }
 
   /**
