@@ -47,6 +47,8 @@ export interface ClaseSolicitada {
   docenteId: string;
   dia: DiaSemana;
   franjaIds: readonly string[];
+  /** Espacio propio de la clase; sin él se usa el aula base de la sección. */
+  espacioId?: string | null;
 }
 
 /** Datos externos necesarios para validar la colocación de una clase. */
@@ -62,6 +64,8 @@ export interface Sesion {
   docenteId: string;
   dia: DiaSemana;
   franjaIds: readonly string[];
+  /** Espacio propio de la sesión; ausente cuando usa el aula base de la sección. */
+  espacioId?: string;
 }
 
 /** Avance de un curso frente a las horas semanales que le corresponden. */

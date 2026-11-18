@@ -1,5 +1,5 @@
 import { AsignacionCursoEntity } from './asignacion-curso.entity.js';
-import { BloqueHorarioEntity } from './bloque-horario.entity.js';
+import { BloqueHorarioEntity, claveCelda } from './bloque-horario.entity.js';
 import { CodigoErrorHorario } from '../errores/codigo-error-horario.js';
 import { DetectorCruces } from '../reglas/detector-cruces.js';
 import { DiaSemana } from './dia-semana.js';
@@ -100,9 +100,37 @@ export class HorarioEntity {
       asignacion.reasignarDocente(clase.docenteId);
     }
     asignacion.agregarBloques(
-      clase.franjaIds.map((franjaId) => new BloqueHorarioEntity(clase.dia, franjaId)),
+      clase.franjaIds.map(
+        (franjaId) =>
+          new BloqueHorarioEntity(clase.dia, franjaId, undefined, clase.espacioId ?? null),
+      ),
     );
     return asignacion;
+  }
+
+  /**
+   * Cambia el espacio propio de las franjas indicadas de un día; con `null` la clase vuelve a usar el
+   * aula base de la sección. Falla si alguna franja no tiene clase o si el horario está aprobado.
+   */
+  cambiarEspacio(dia: DiaSemana, franjaIds: readonly string[], espacioId: string | null): void {
+    this.exigirBorrador();
+
+    const vacias = franjaIds.filter((franjaId) => !this.asignacionEn(dia, franjaId));
+    if (vacias.length > 0) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.CELDA_VACIA,
+        'Alguna de las franjas indicadas no tiene clase',
+        { franjaIds: vacias },
+      );
+    }
+
+    for (const franjaId of franjaIds) {
+      const asignacion = this.asignacionEn(dia, franjaId);
+      const actual = asignacion?.bloques.find(
+        (bloque) => bloque.clave === claveCelda(dia, franjaId),
+      );
+      asignacion?.reemplazarBloque(new BloqueHorarioEntity(dia, franjaId, actual?.id, espacioId));
+    }
   }
 
   /** Un curso que ya tiene clases en este horario solo puede seguir con su mismo docente. */

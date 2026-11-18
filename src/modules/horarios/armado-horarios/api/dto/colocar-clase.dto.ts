@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { ArrayNotEmpty, IsArray, IsEnum, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ArrayNotEmpty, IsArray, IsEnum, IsOptional, IsUUID } from 'class-validator';
 import { DiaSemana } from '../../dominio/modelo/dia-semana.js';
 
 /**
@@ -44,4 +44,15 @@ export class ColocarClaseDto {
   @ArrayNotEmpty({ message: 'Debe indicar al menos una franja' })
   @IsUUID('4', { each: true, message: 'Cada franja debe ser un UUID v4 válido' })
   franjaIds: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Espacio (aula o sala) propio de la clase. Sin él, la clase se da en el aula base de la sección',
+    format: 'uuid',
+    nullable: true,
+    example: '8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d',
+  })
+  @IsOptional()
+  @IsUUID('4', { message: 'espacioId debe ser un UUID v4 válido' })
+  espacioId?: string | null;
 }

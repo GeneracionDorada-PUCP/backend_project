@@ -4,8 +4,22 @@ import { DiaSemana } from '../../dominio/modelo/dia-semana.js';
 import { aHorario } from '../mapeadores.js';
 import { RepositorioHorarioPrisma } from '../repositorio-horario.prisma.js';
 import { EstadoHorario } from '../../dominio/modelo/estado-horario.js';
+import { Jornada } from '../../dominio/modelo/jornada.js';
 
 const HORARIO_ID = 'horario-1';
+
+/** Jornada de seis franjas (f1 a f6) para colocar clases en las pruebas. */
+function jornadaDePrueba(): Jornada {
+  return new Jornada(
+    Array.from({ length: 6 }, (_, i) => ({
+      id: `f${i + 1}`,
+      orden: i + 1,
+      horaInicio: '08:00',
+      horaFin: '08:45',
+    })),
+    [],
+  );
+}
 const MODIFICADO = new Date('2026-10-20T10:00:00.000Z');
 
 /** Bloque tal como lo devuelve Prisma */
@@ -56,6 +70,7 @@ function crearRepositorio(opciones: { entregables?: number; registro?: unknown }
       findMany: vi.fn().mockResolvedValue([]),
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
+      update: vi.fn().mockResolvedValue({}),
     },
     asignacion_curso: {
       create: vi.fn().mockResolvedValue({ id: 'asig-nueva' }),
@@ -119,5 +134,74 @@ describe('RepositorioHorarioPrisma.guardar: curso que se queda sin clases', () =
     await repositorio.guardar(horario);
 
     expect(tx.asignacion_curso.delete).toHaveBeenCalledWith({ where: { id: 'asig-1' } });
+  });
+});
+
+describe('RepositorioHorarioPrisma: espacio propio de las clases', () => {
+  const conEspacio = (id: string, dia: string, franja: string, espacioId: string | null) => ({
+    ...bloque(id, dia, franja),
+    espacio_id: espacioId,
+  });
+
+  it('al leer, cada bloque trae su espacio propio (o null)', () => {
+    const { horario } = crearRepositorio({
+      registro: registroHorario([
+        conEspacio('b1', DiaSemana.MARTES, 'f5', 'sala'),
+        conEspacio('b2', DiaSemana.MARTES, 'f6', null),
+      ]),
+    });
+
+    expect(horario.asignaciones[0]!.bloques.map((b) => b.espacioId)).toEqual(['sala', null]);
+  });
+
+  it('al colocar una clase con espacio propio, los bloques nuevos se guardan con ese espacio', async () => {
+    const { repositorio, horario, tx } = crearRepositorio();
+    horario.colocarClase(
+      {
+        componenteId: 'curso-1',
+        docenteId: 'd1',
+        dia: DiaSemana.LUNES,
+        franjaIds: ['f1'],
+        espacioId: 'sala',
+      },
+      { jornada: jornadaDePrueba(), ocupacionDocente: [], horasSemanales: null },
+    );
+
+    await repositorio.guardar(horario);
+
+    expect(tx.bloque_horario.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ franja_horaria_id: 'f1', espacio_id: 'sala' })],
+    });
+  });
+
+  it('al cambiar solo el espacio de una clase, actualiza esos bloques sin borrarlos ni recrearlos', async () => {
+    const { repositorio, horario, tx } = crearRepositorio({
+      registro: registroHorario([
+        conEspacio('b1', DiaSemana.MARTES, 'f5', null),
+        conEspacio('b2', DiaSemana.MARTES, 'f6', null),
+      ]),
+    });
+    horario.cambiarEspacio(DiaSemana.MARTES, ['f5', 'f6'], 'sala');
+
+    await repositorio.guardar(horario);
+
+    expect(tx.bloque_horario.update).toHaveBeenCalledWith({
+      where: { id: 'b1' },
+      data: { espacio_id: 'sala' },
+    });
+    expect(tx.bloque_horario.update).toHaveBeenCalledWith({
+      where: { id: 'b2' },
+      data: { espacio_id: 'sala' },
+    });
+    expect(tx.bloque_horario.deleteMany).not.toHaveBeenCalled();
+    expect(tx.bloque_horario.createMany).not.toHaveBeenCalled();
+  });
+
+  it('si el espacio no cambió no escribe nada en los bloques', async () => {
+    const { repositorio, horario, tx } = crearRepositorio();
+
+    await repositorio.guardar(horario);
+
+    expect(tx.bloque_horario.update).not.toHaveBeenCalled();
   });
 });

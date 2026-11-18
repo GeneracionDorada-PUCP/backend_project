@@ -29,6 +29,8 @@ interface CambioAsignacion {
   docenteCambio: boolean;
   bloquesACrear: BloqueHorarioEntity[];
   idsBloquesABorrar: string[];
+  /** Bloques que siguen en la misma celda pero cambiaron de espacio propio. */
+  bloquesConOtroEspacio: Array<{ id: string; espacioId: string | null }>;
 }
 
 /**
@@ -154,12 +156,24 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
         enBase.map((bloque) => claveCelda(aDiaSemana(bloque.dia_semana), bloque.franja_horaria_id)),
       );
       const clavesEnDominio = new Set(asignacion.bloques.map((bloque) => bloque.clave));
+      const espacioEnBase = new Map(
+        enBase.map((bloque) => [
+          claveCelda(aDiaSemana(bloque.dia_semana), bloque.franja_horaria_id),
+          { id: bloque.id, espacioId: bloque.espacio_id ?? null },
+        ]),
+      );
 
       return {
         asignacion,
         previa,
         docenteCambio: previa !== undefined && previa.docente_id !== asignacion.docenteId,
         bloquesACrear: asignacion.bloques.filter((bloque) => !clavesEnBase.has(bloque.clave)),
+        bloquesConOtroEspacio: asignacion.bloques.flatMap((bloque) => {
+          const enBaseDeLaCelda = espacioEnBase.get(bloque.clave);
+          return enBaseDeLaCelda && enBaseDeLaCelda.espacioId !== bloque.espacioId
+            ? [{ id: enBaseDeLaCelda.id, espacioId: bloque.espacioId }]
+            : [];
+        }),
         idsBloquesABorrar: enBase
           .filter(
             (bloque) =>
@@ -259,6 +273,12 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
       if (cambio.idsBloquesABorrar.length > 0) {
         await tx.bloque_horario.deleteMany({ where: { id: { in: cambio.idsBloquesABorrar } } });
       }
+      for (const bloque of cambio.bloquesConOtroEspacio) {
+        await tx.bloque_horario.update({
+          where: { id: bloque.id },
+          data: { espacio_id: bloque.espacioId },
+        });
+      }
       if (cambio.bloquesACrear.length > 0) {
         await this.crearBloques(tx, horarioId, asignacionId, cambio.bloquesACrear);
       }
@@ -321,6 +341,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
           asignacion_curso_id: asignacionId,
           franja_horaria_id: bloque.franjaId,
           dia_semana: dia_semana[bloque.dia],
+          espacio_id: bloque.espacioId,
         })),
       });
     } catch (error) {
