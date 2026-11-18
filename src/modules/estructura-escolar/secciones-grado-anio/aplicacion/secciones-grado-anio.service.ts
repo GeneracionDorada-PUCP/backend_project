@@ -106,6 +106,11 @@ export class SeccionesGradoAnioService {
       }
     }
 
+    // 6. Si se asigna aula base, validar el espacio (existe, activo, capacidad suficiente y libre en el año)
+    if (datos.espacioId) {
+      await this.validarAulaBase(datos.espacioId, datos.aforo, datos.anioEscolarId);
+    }
+
     try {
       const record = await this.prisma.$transaction(async (tx) => {
         const creada = await tx.seccion_grado_anio.create({
@@ -115,10 +120,12 @@ export class SeccionesGradoAnioService {
             grado_id: datos.gradoId,
             anio_escolar_id: datos.anioEscolarId,
             tutor_docente_id: tutorId ?? null,
+            espacio_id: datos.espacioId ?? null,
           },
           include: {
             grado: true,
             anio_escolar: true,
+            espacio: true,
             docente: {
               include: {
                 persona: true,
@@ -175,6 +182,7 @@ export class SeccionesGradoAnioService {
       include: {
         grado: true,
         anio_escolar: true,
+        espacio: true,
         docente: {
           include: {
             persona: true,
@@ -453,6 +461,7 @@ export class SeccionesGradoAnioService {
       include: {
         anio_escolar: true,
         grado: true,
+        espacio: true,
         docente: {
           include: {
             persona: true,
@@ -464,6 +473,57 @@ export class SeccionesGradoAnioService {
       throw new NotFoundException(`Sección grado año con id '${id}' no encontrada`);
     }
     return SeccionGradoAnioEntity.fromPrisma(record);
+  }
+
+  /**
+   * Comprueba que un espacio sirva de aula base de una sección: que exista, esté activo, alcance para el
+   * aforo y no sea aula base de otra sección del mismo año.
+   *
+   * @param excluirSeccionId Sección que se está editando, para que no choque consigo misma.
+   */
+  private async validarAulaBase(
+    espacioId: string,
+    aforo: number,
+    anioEscolarId: string,
+    excluirSeccionId?: string,
+  ): Promise<void> {
+    const espacio = await this.prisma.espacio.findUnique({ where: { id: espacioId } });
+    if (!espacio) {
+      throw new NotFoundException(`Espacio con id '${espacioId}' no existe`);
+    }
+    if (!espacio.activo) {
+      throw new BadRequestException(`El espacio '${espacio.nombre}' está inactivo`);
+    }
+    this.exigirCapacidad(espacio, aforo);
+
+    const ocupado = await this.prisma.seccion_grado_anio.findFirst({
+      where: {
+        anio_escolar_id: anioEscolarId,
+        espacio_id: espacioId,
+        ...(excluirSeccionId ? { NOT: { id: excluirSeccionId } } : {}),
+      },
+    });
+    if (ocupado) {
+      throw new ConflictException(
+        `El espacio '${espacio.nombre}' ya es el aula base de otra sección del mismo año escolar`,
+      );
+    }
+  }
+
+  /** El aforo de una sección que ya tiene aula base no puede superar la capacidad de esa aula. */
+  private async exigirCapacidadDelAula(espacioId: string, aforo: number): Promise<void> {
+    const espacio = await this.prisma.espacio.findUnique({ where: { id: espacioId } });
+    if (espacio) {
+      this.exigirCapacidad(espacio, aforo);
+    }
+  }
+
+  private exigirCapacidad(espacio: { nombre: string; capacidad: number }, aforo: number): void {
+    if (aforo > espacio.capacidad) {
+      throw new ConflictException(
+        `El aforo (${aforo}) supera la capacidad del espacio '${espacio.nombre}' (${espacio.capacidad})`,
+      );
+    }
   }
 
   /**
@@ -536,6 +596,14 @@ export class SeccionesGradoAnioService {
       }
     }
 
+    // 3. Validar el aula base: la nueva, o la actual si el aforo sube por encima de su capacidad
+    const aforoResultante = datos.aforo ?? seccion.aforo;
+    if (datos.espacioId) {
+      await this.validarAulaBase(datos.espacioId, aforoResultante, seccion.anio_escolar_id, id);
+    } else if (datos.espacioId === undefined && datos.aforo !== undefined && seccion.espacio_id) {
+      await this.exigirCapacidadDelAula(seccion.espacio_id, aforoResultante);
+    }
+
     const data: Prisma.seccion_grado_anioUpdateInput = {};
     if (datos.nombre !== undefined) {
       data.nombre = datos.nombre.trim();
@@ -550,6 +618,10 @@ export class SeccionesGradoAnioService {
         data.docente = { connect: { id: nuevoTutorId } };
       }
     }
+    if (datos.espacioId !== undefined) {
+      data.espacio =
+        datos.espacioId === null ? { disconnect: true } : { connect: { id: datos.espacioId } };
+    }
 
     try {
       const record = await this.prisma.$transaction(async (tx) => {
@@ -559,6 +631,7 @@ export class SeccionesGradoAnioService {
           include: {
             grado: true,
             anio_escolar: true,
+            espacio: true,
             docente: {
               include: {
                 persona: true,
@@ -576,7 +649,7 @@ export class SeccionesGradoAnioService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException(
-          'Violación de restricción única (sección, grado, nombre o tutor por año)',
+          'Violación de restricción única (sección, grado, nombre, tutor o aula base por año)',
         );
       }
       throw error;
