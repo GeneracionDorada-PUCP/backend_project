@@ -1,5 +1,20 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EstadoAnioEscolar } from '../../dominio/modelo/estado-anio-escolar.js';
+
+/** Aula base de la sección, con su capacidad. */
+export class AulaBaseDeSeccionRespuesta {
+  @ApiProperty({
+    description: 'Identificador del espacio (UUID)',
+    example: '9b2f4c1d-6e7a-4f08-8a3b-5c6d7e8f9a0b',
+  })
+  id: string;
+
+  @ApiProperty({ description: 'Nombre del aula', example: 'Aula 101' })
+  nombre: string;
+
+  @ApiProperty({ description: 'Capacidad del aula', example: 35 })
+  capacidad: number;
+}
 
 /**
  * @description Sección de un grado en un año escolar, con los datos que la pantalla muestra.
@@ -38,4 +53,11 @@ export class SeccionResumenRespuesta {
 
   @ApiProperty({ description: 'Capacidad de la sección (el aula es la sección)', example: 30 })
   aforo: number;
+
+  @ApiPropertyOptional({
+    description: 'Aula base de la sección; null si todavía no tiene',
+    nullable: true,
+    type: () => AulaBaseDeSeccionRespuesta,
+  })
+  aulaBase?: AulaBaseDeSeccionRespuesta | null;
 }

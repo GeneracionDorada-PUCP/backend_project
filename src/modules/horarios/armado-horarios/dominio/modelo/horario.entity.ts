@@ -1,5 +1,5 @@
 import { AsignacionCursoEntity } from './asignacion-curso.entity.js';
-import { BloqueHorarioEntity } from './bloque-horario.entity.js';
+import { BloqueHorarioEntity, claveCelda } from './bloque-horario.entity.js';
 import { CodigoErrorHorario } from '../errores/codigo-error-horario.js';
 import { DetectorCruces } from '../reglas/detector-cruces.js';
 import { DiaSemana } from './dia-semana.js';
@@ -12,6 +12,7 @@ import type {
   Cruce,
   CursoDelGrado,
   OcupacionDocente,
+  OcupacionEspacio,
   ResultadoCompletitud,
 } from '../tipos/horario.types.js';
 import type { Jornada } from './jornada.js';
@@ -100,9 +101,54 @@ export class HorarioEntity {
       asignacion.reasignarDocente(clase.docenteId);
     }
     asignacion.agregarBloques(
-      clase.franjaIds.map((franjaId) => new BloqueHorarioEntity(clase.dia, franjaId)),
+      clase.franjaIds.map(
+        (franjaId) =>
+          new BloqueHorarioEntity(clase.dia, franjaId, undefined, clase.espacioId ?? null),
+      ),
     );
     return asignacion;
+  }
+
+  /**
+   * Cambia el espacio propio de las franjas indicadas de un día; con `null` la clase vuelve a usar el
+   * aula base de la sección. Falla si alguna franja no tiene clase, si el horario está aprobado o si
+   * el espacio (el propio o el aula base) ya está ocupado por otra sección en alguna de las franjas.
+   */
+  cambiarEspacio(
+    dia: DiaSemana,
+    franjaIds: readonly string[],
+    espacioId: string | null,
+    ocupacionEspacio: readonly OcupacionEspacio[] = [],
+    aulaBaseId: string | null = null,
+  ): void {
+    this.exigirBorrador();
+
+    const vacias = franjaIds.filter((franjaId) => !this.asignacionEn(dia, franjaId));
+    if (vacias.length > 0) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.CELDA_VACIA,
+        'Alguna de las franjas indicadas no tiene clase',
+        { franjaIds: vacias },
+      );
+    }
+
+    const cruces = this.detector.detectarDeEspacio(
+      espacioId ?? aulaBaseId,
+      dia,
+      franjaIds,
+      ocupacionEspacio,
+    );
+    if (cruces.length > 0) {
+      throw this.errorDeCruces(cruces);
+    }
+
+    for (const franjaId of franjaIds) {
+      const asignacion = this.asignacionEn(dia, franjaId);
+      const actual = asignacion?.bloques.find(
+        (bloque) => bloque.clave === claveCelda(dia, franjaId),
+      );
+      asignacion?.reemplazarBloque(new BloqueHorarioEntity(dia, franjaId, actual?.id, espacioId));
+    }
   }
 
   /** Un curso que ya tiene clases en este horario solo puede seguir con su mismo docente. */
@@ -122,11 +168,19 @@ export class HorarioEntity {
 
   /** La clase no puede cruzarse con otras de la sección ni con las del docente en otras secciones. */
   private exigirSinCruces(clase: ClaseSolicitada, contexto: ContextoColocacion): void {
-    const cruces = this.detector.detectar(
-      { docenteId: clase.docenteId, dia: clase.dia, franjaIds: clase.franjaIds },
-      this.bloquesDeLaSeccion(),
-      contexto.ocupacionDocente,
-    );
+    const cruces = [
+      ...this.detector.detectar(
+        { docenteId: clase.docenteId, dia: clase.dia, franjaIds: clase.franjaIds },
+        this.bloquesDeLaSeccion(),
+        contexto.ocupacionDocente,
+      ),
+      ...this.detector.detectarDeEspacio(
+        clase.espacioId ?? contexto.aulaBaseId ?? null,
+        clase.dia,
+        clase.franjaIds,
+        contexto.ocupacionEspacio ?? [],
+      ),
+    ];
     if (cruces.length > 0) {
       throw this.errorDeCruces(cruces);
     }
@@ -224,11 +278,15 @@ export class HorarioEntity {
     cursos: readonly CursoDelGrado[],
     ocupacionDocente: readonly OcupacionDocente[],
     inconsistencias: readonly Advertencia[] = [],
+    espacios: { aulaBaseId: string | null; ocupacion: readonly OcupacionEspacio[] } = {
+      aulaBaseId: null,
+      ocupacion: [],
+    },
   ): void {
     if (!this.estaEnBorrador()) {
       throw new ErrorHorario(CodigoErrorHorario.ESTADO_INVALIDO, 'El horario ya está aprobado');
     }
-    this.exigirAprobable(cursos, ocupacionDocente, inconsistencias);
+    this.exigirAprobable(cursos, ocupacionDocente, inconsistencias, espacios);
 
     this.estadoActual = EstadoHorario.PUBLICADO;
     this.aprobadorActual = aprobadorId;
@@ -240,6 +298,7 @@ export class HorarioEntity {
     cursos: readonly CursoDelGrado[],
     ocupacionDocente: readonly OcupacionDocente[],
     inconsistencias: readonly Advertencia[],
+    espacios: { aulaBaseId: string | null; ocupacion: readonly OcupacionEspacio[] },
   ): void {
     if (inconsistencias.length > 0) {
       throw new ErrorHorario(
@@ -249,6 +308,21 @@ export class HorarioEntity {
       );
     }
 
+    this.exigirCompleto(cursos);
+    this.exigirAulaEnCadaClase(espacios.aulaBaseId);
+
+    const cruces = [
+      ...this.asignacionesActuales.flatMap((asignacion) =>
+        this.detector.detectarDeDocente(asignacion.docenteId, asignacion.bloques, ocupacionDocente),
+      ),
+      ...this.crucesDeEspacio(espacios.aulaBaseId, espacios.ocupacion),
+    ];
+    if (cruces.length > 0) {
+      throw this.errorDeCruces(cruces);
+    }
+  }
+
+  private exigirCompleto(cursos: readonly CursoDelGrado[]): void {
     const completitud = this.evaluarCompletitud(cursos);
     if (!completitud.completo) {
       throw new ErrorHorario(
@@ -257,13 +331,48 @@ export class HorarioEntity {
         completitud.cursos.filter((curso) => curso.estado !== EstadoCurso.COMPLETO),
       );
     }
+  }
 
-    const cruces = this.asignacionesActuales.flatMap((asignacion) =>
-      this.detector.detectarDeDocente(asignacion.docenteId, asignacion.bloques, ocupacionDocente),
-    );
-    if (cruces.length > 0) {
-      throw this.errorDeCruces(cruces);
+  /** Toda clase necesita aula: su espacio propio o, si no lo tiene, el aula base de la sección. */
+  private exigirAulaEnCadaClase(aulaBaseId: string | null): void {
+    if (aulaBaseId !== null) {
+      return;
     }
+    const sinAula = this.asignacionesActuales.flatMap((asignacion) => {
+      const dias = new Map<DiaSemana, string[]>();
+      for (const bloque of asignacion.bloques.filter((b) => b.espacioId === null)) {
+        dias.set(bloque.dia, [...(dias.get(bloque.dia) ?? []), bloque.franjaId]);
+      }
+      return [...dias].map(([dia, franjaIds]) => ({
+        componenteId: asignacion.componenteId,
+        dia,
+        franjaIds,
+      }));
+    });
+    if (sinAula.length > 0) {
+      throw new ErrorHorario(
+        CodigoErrorHorario.HORARIO_SIN_AULA,
+        'No se puede aprobar: hay clases sin aula. Asigne el aula base a la sección o un espacio a cada clase',
+        sinAula,
+      );
+    }
+  }
+
+  /** Choques de cada bloque, con su espacio propio o el aula base, contra lo que ocupan otras secciones. */
+  private crucesDeEspacio(
+    aulaBaseId: string | null,
+    ocupacion: readonly OcupacionEspacio[],
+  ): Cruce[] {
+    return this.asignacionesActuales.flatMap((asignacion) =>
+      asignacion.bloques.flatMap((bloque) =>
+        this.detector.detectarDeEspacio(
+          bloque.espacioId ?? aulaBaseId,
+          bloque.dia,
+          [bloque.franjaId],
+          ocupacion,
+        ),
+      ),
+    );
   }
 
   /**
@@ -333,7 +442,7 @@ export class HorarioEntity {
   private errorDeCruces(cruces: readonly Cruce[]): ErrorHorario {
     return new ErrorHorario(
       CodigoErrorHorario.CRUCE,
-      'Hay cruces de docente o de sección en las franjas elegidas',
+      'Hay cruces de docente, de sección o de espacio en las franjas elegidas',
       cruces,
     );
   }

@@ -41,6 +41,7 @@ const registroSeccion = {
   grado_id: 'grado-1',
   anio_escolar_id: 'anio-1',
   tutor_docente_id: null,
+  espacio_id: null,
 };
 
 const registroDocente = {

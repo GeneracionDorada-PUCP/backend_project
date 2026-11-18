@@ -4,6 +4,7 @@ import {
   grado as PrismaGrado,
   anio_escolar as PrismaAnioEscolar,
   docente as PrismaDocente,
+  espacio as PrismaEspacio,
   persona as PrismaPersona,
 } from '@prisma/client';
 import { GradoEntity } from '../../grados/dominio/grado.entity.js';
@@ -14,7 +15,23 @@ export type PrismaSeccionWithRelations = PrismaSeccionGradoAnio & {
   grado?: PrismaGrado;
   anio_escolar?: PrismaAnioEscolar;
   docente?: (PrismaDocente & { persona?: PrismaPersona | null }) | null;
+  espacio?: PrismaEspacio | null;
 };
+
+/** Aula base de una sección, con lo mínimo que necesita quien la muestra. */
+export class EspacioDeSeccionEntity {
+  @ApiProperty({
+    description: 'Identificador del espacio',
+    example: '123e4567-e89b-12d3-a456-426614174000',
+  })
+  id: string;
+
+  @ApiProperty({ description: 'Nombre del espacio', example: 'Aula 1.° A' })
+  nombre: string;
+
+  @ApiProperty({ description: 'Capacidad del espacio', example: 35 })
+  capacidad: number;
+}
 
 /**
  * @description Entidad de dominio que representa una sección grado año
@@ -76,6 +93,19 @@ export class SeccionGradoAnioEntity {
   })
   docente?: DocenteTutorResumenEntity | null;
 
+  @ApiPropertyOptional({
+    description: 'Identificador UUID del espacio que es el aula base de la sección',
+    nullable: true,
+  })
+  espacioId?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Aula base de la sección',
+    type: () => EspacioDeSeccionEntity,
+    nullable: true,
+  })
+  espacio?: EspacioDeSeccionEntity | null;
+
   constructor(partial?: Partial<SeccionGradoAnioEntity>) {
     if (partial) {
       Object.assign(this, partial);
@@ -121,6 +151,14 @@ export class SeccionGradoAnioEntity {
         ? AnioEscolarEntity.fromPrisma(record.anio_escolar)
         : undefined,
       docente,
+      espacioId: record.espacio_id ?? null,
+      espacio: record.espacio
+        ? {
+            id: record.espacio.id,
+            nombre: record.espacio.nombre,
+            capacidad: record.espacio.capacidad,
+          }
+        : null,
     });
   }
 }

@@ -1,18 +1,24 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DiaSemana } from '../dominio/modelo/dia-semana.js';
 import { ConsultaDocentes } from '../dominio/puertos/consulta-docentes.js';
+import { ConsultaEspacios } from '../dominio/puertos/consulta-espacios.js';
 import { ConsultaEstructura } from '../dominio/puertos/consulta-estructura.js';
 import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-docente.js';
+import { ConsultaOcupacionEspacio } from '../dominio/puertos/consulta-ocupacion-espacio.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import { ConstructorMatriz } from '../dominio/reglas/constructor-matriz.js';
 import { DetectorCruces } from '../dominio/reglas/detector-cruces.js';
+import type { EspacioResumen, SeccionResumen } from '../dominio/tipos/consultas.types.js';
+import type { Cruce } from '../dominio/tipos/horario.types.js';
 import { AdvertenciasHorarioService } from './advertencias-horario.service.js';
 import { ContextoHorarioService, type ContextoHorario } from './contexto-horario.service.js';
 import type {
   DisponibilidadDocente,
+  EspacioNoDisponible,
   SeccionConEstadoHorario,
   VistaDisponibilidad,
   VistaDocentesCurso,
+  VistaEspacios,
   VistaHorario,
 } from './vista-horario.types.js';
 
@@ -32,6 +38,8 @@ export class ConsultaHorarioService {
     private readonly docentes: ConsultaDocentes,
     private readonly ocupacion: ConsultaOcupacionDocente,
     private readonly advertencias: AdvertenciasHorarioService,
+    private readonly espacios: ConsultaEspacios,
+    private readonly ocupacionEspacio: ConsultaOcupacionEspacio,
   ) {}
 
   /**
@@ -79,12 +87,28 @@ export class ConsultaHorarioService {
       estado: horario.estado,
       aprobadoPorId: horario.aprobadoPorId,
       fechaAprobacion: horario.fechaAprobacion,
-      matriz: this.constructorMatriz.construir(horario.asignaciones, jornada),
+      matriz: this.constructorMatriz.construir(horario.asignaciones, jornada, {
+        aulaBase: seccion.aulaBase ?? null,
+        nombresEspacios: await this.nombresDeEspacios(horario),
+      }),
       cursos: completitud.cursos,
       docentes,
       advertencias: await this.advertencias.evaluar(horario, cursos, docentes),
       completo: completitud.completo,
     };
+  }
+
+  /** Nombre de cada espacio propio que usan las clases del horario, aunque ya esté desactivado. */
+  private async nombresDeEspacios(
+    horario: NonNullable<ContextoHorario['horario']>,
+  ): Promise<Map<string, string>> {
+    const ids = new Set(
+      horario.asignaciones.flatMap((a) =>
+        a.bloques.flatMap((bloque) => (bloque.espacioId ? [bloque.espacioId] : [])),
+      ),
+    );
+    const espacios = await Promise.all([...ids].map((id) => this.espacios.obtener(id)));
+    return new Map(espacios.flatMap((e) => (e ? [[e.id, e.nombre] as const] : [])));
   }
 
   /**
@@ -153,6 +177,107 @@ export class ConsultaHorarioService {
       })),
     };
   }
+
+  /**
+   * Espacios que se pueden elegir para una clase de un día y unas franjas. Un espacio activo se ofrece si
+   * alcanza para el aforo de la sección y ninguna otra sección lo ocupa en esas franjas; los demás se
+   * devuelven aparte con su motivo. El aula base de la sección no se repite: es la opción por defecto.
+   */
+  async espaciosDisponibles(
+    seccionId: string,
+    dia: DiaSemana,
+    franjaIds: readonly string[],
+  ): Promise<VistaEspacios> {
+    // Solo hace falta la sección: la jornada, el horario y los cursos no intervienen y cada lectura cuesta un viaje a la base.
+    const [seccion, activos] = await Promise.all([
+      this.seccionDe(seccionId),
+      this.espacios.listarActivos(),
+    ]);
+    const aulaBaseId = seccion.aulaBase?.id ?? null;
+    const ocupacion = await this.ocupacionEspacio.delAnio(seccion.anioEscolarId, seccionId);
+
+    const disponibles = [];
+    const noDisponibles: EspacioNoDisponible[] = [];
+    for (const espacio of activos.filter((candidato) => candidato.id !== aulaBaseId)) {
+      if (espacio.capacidad < seccion.aforo) {
+        noDisponibles.push({
+          espacio,
+          motivo: {
+            codigo: 'CAPACIDAD_INSUFICIENTE',
+            mensaje: `Capacidad ${espacio.capacidad}, la sección necesita ${seccion.aforo}`,
+          },
+        });
+        continue;
+      }
+      const cruce = this.detector.detectarDeEspacio(espacio.id, dia, franjaIds, ocupacion)[0];
+      if (cruce) {
+        noDisponibles.push({
+          espacio,
+          motivo: { codigo: 'OCUPADO', mensaje: '', seccionId: cruce.seccionId },
+        });
+        continue;
+      }
+      disponibles.push(espacio);
+    }
+
+    const cruceAulaBase = this.detector.detectarDeEspacio(aulaBaseId, dia, franjaIds, ocupacion)[0];
+    return this.conNombresDeOcupantes(seccion, disponibles, noDisponibles, cruceAulaBase);
+  }
+
+  /** La sección sin leer nada más; 404 si no existe. */
+  private async seccionDe(seccionId: string): Promise<SeccionResumen> {
+    const seccion = await this.estructura.obtenerSeccion(seccionId);
+    if (!seccion) {
+      throw new NotFoundException(`La sección '${seccionId}' no existe`);
+    }
+    return seccion;
+  }
+
+  /**
+   * Pone «quién» ocupa cada espacio. La lista de secciones del año solo se lee si de verdad hay algún
+   * espacio ocupado: sin choques no hace falta ningún nombre.
+   */
+  private async conNombresDeOcupantes(
+    seccion: SeccionResumen,
+    disponibles: readonly EspacioResumen[],
+    noDisponibles: readonly EspacioNoDisponible[],
+    cruceAulaBase: Cruce | undefined,
+  ): Promise<VistaEspacios> {
+    const hayOcupados =
+      cruceAulaBase !== undefined || noDisponibles.some((i) => i.motivo.codigo === 'OCUPADO');
+    const secciones = hayOcupados
+      ? await this.estructura.listarSecciones(seccion.anioEscolarId)
+      : [];
+    const ocupante = (id: string | undefined): string => {
+      const otra = secciones.find((s) => s.id === id);
+      return otra ? `${otra.gradoNombre} ${otra.nombre}` : 'otra sección';
+    };
+
+    return {
+      aulaBase: seccion.aulaBase ?? null,
+      aulaBaseOcupada: cruceAulaBase
+        ? {
+            seccionId: cruceAulaBase.seccionId,
+            mensaje: `Ocupada por ${ocupante(cruceAulaBase.seccionId)}`,
+          }
+        : null,
+      disponibles,
+      noDisponibles: noDisponibles.map((item) => conMensajeDeOcupante(item, ocupante)),
+    };
+  }
+}
+
+/** Un espacio ocupado dice por quién; los demás motivos quedan como están. */
+function conMensajeDeOcupante(
+  item: EspacioNoDisponible,
+  ocupante: (seccionId: string | undefined) => string,
+): EspacioNoDisponible {
+  return item.motivo.codigo === 'OCUPADO'
+    ? {
+        ...item,
+        motivo: { ...item.motivo, mensaje: `Ocupado por ${ocupante(item.motivo.seccionId)}` },
+      }
+    : item;
 }
 
 /** La vista de una sección que todavía no tiene horario. */

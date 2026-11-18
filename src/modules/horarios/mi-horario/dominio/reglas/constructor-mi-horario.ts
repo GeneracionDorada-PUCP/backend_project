@@ -3,6 +3,7 @@ import { BloqueHorarioEntity } from '../../../armado-horarios/dominio/modelo/blo
 import { DIAS_LECTIVOS, DiaSemana } from '../../../armado-horarios/dominio/modelo/dia-semana.js';
 import type { Jornada } from '../../../armado-horarios/dominio/modelo/jornada.js';
 import { ConstructorMatriz } from '../../../armado-horarios/dominio/reglas/constructor-matriz.js';
+import type { AulaBase } from '../../../armado-horarios/dominio/tipos/consultas.types.js';
 import type { CeldaMatriz } from '../../../armado-horarios/dominio/tipos/matriz.types.js';
 import type {
   CeldaMiHorario,
@@ -37,6 +38,10 @@ export class ConstructorMiHorario {
       const matriz = this.constructorMatriz.construir(
         clasesDeLaSeccion.map((clase) => this.aAsignacion(clase)),
         jornada,
+        {
+          aulaBase: this.aulaBaseDe(clasesDeLaSeccion),
+          nombresEspacios: this.nombresDeEspacios(clasesDeLaSeccion),
+        },
       );
       matriz.filas.forEach((fila, indice) => this.mezclarFila(filas[indice], fila, seccionId));
     }
@@ -55,8 +60,25 @@ export class ConstructorMiHorario {
   }
 
   private aAsignacion(clase: ClaseDelDocente): AsignacionCursoEntity {
-    const bloques = clase.bloques.map((b) => new BloqueHorarioEntity(b.dia, b.franjaId));
+    const bloques = clase.bloques.map(
+      (b) => new BloqueHorarioEntity(b.dia, b.franjaId, undefined, b.espacio?.id ?? null),
+    );
     return new AsignacionCursoEntity(clase.componenteId, DOCENTE_NO_USADO, bloques);
+  }
+
+  private aulaBaseDe(clases: readonly ClaseDelDocente[]): AulaBase | null {
+    const aula = clases.find((clase) => clase.aulaBase)?.aulaBase;
+    return aula ? { ...aula, capacidad: 0 } : null;
+  }
+
+  private nombresDeEspacios(clases: readonly ClaseDelDocente[]): Map<string, string> {
+    const nombres = new Map<string, string>();
+    for (const bloque of clases.flatMap((clase) => clase.bloques)) {
+      if (bloque.espacio) {
+        nombres.set(bloque.espacio.id, bloque.espacio.nombre);
+      }
+    }
+    return nombres;
   }
 
   private celdasVacias(): Record<DiaSemana, CeldaMiHorario> {
@@ -88,8 +110,13 @@ export class ConstructorMiHorario {
     celda: Exclude<CeldaMatriz, { tipo: TipoCelda.VACIA }>,
     seccionId: string,
   ): CeldaMiHorario {
+    const base = {
+      componenteId: celda.componenteId,
+      seccionId,
+      ...(celda.espacio ? { espacio: celda.espacio } : {}),
+    };
     return celda.tipo === TipoCelda.INICIO
-      ? { tipo: TipoCelda.INICIO, componenteId: celda.componenteId, seccionId, alto: celda.alto }
-      : { tipo: TipoCelda.CONTINUACION, componenteId: celda.componenteId, seccionId };
+      ? { tipo: TipoCelda.INICIO, ...base, alto: celda.alto }
+      : { tipo: TipoCelda.CONTINUACION, ...base };
   }
 }

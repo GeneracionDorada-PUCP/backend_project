@@ -29,6 +29,8 @@ interface CambioAsignacion {
   docenteCambio: boolean;
   bloquesACrear: BloqueHorarioEntity[];
   idsBloquesABorrar: string[];
+  /** Bloques que siguen en la misma celda pero cambiaron de espacio propio. */
+  bloquesConOtroEspacio: Array<{ id: string; espacioId: string | null }>;
 }
 
 /**
@@ -154,12 +156,24 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
         enBase.map((bloque) => claveCelda(aDiaSemana(bloque.dia_semana), bloque.franja_horaria_id)),
       );
       const clavesEnDominio = new Set(asignacion.bloques.map((bloque) => bloque.clave));
+      const espacioEnBase = new Map(
+        enBase.map((bloque) => [
+          claveCelda(aDiaSemana(bloque.dia_semana), bloque.franja_horaria_id),
+          { id: bloque.id, espacioId: bloque.espacio_id ?? null },
+        ]),
+      );
 
       return {
         asignacion,
         previa,
         docenteCambio: previa !== undefined && previa.docente_id !== asignacion.docenteId,
         bloquesACrear: asignacion.bloques.filter((bloque) => !clavesEnBase.has(bloque.clave)),
+        bloquesConOtroEspacio: asignacion.bloques.flatMap((bloque) => {
+          const enBaseDeLaCelda = espacioEnBase.get(bloque.clave);
+          return enBaseDeLaCelda && enBaseDeLaCelda.espacioId !== bloque.espacioId
+            ? [{ id: enBaseDeLaCelda.id, espacioId: bloque.espacioId }]
+            : [];
+        }),
         idsBloquesABorrar: enBase
           .filter(
             (bloque) =>
@@ -259,6 +273,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
       if (cambio.idsBloquesABorrar.length > 0) {
         await tx.bloque_horario.deleteMany({ where: { id: { in: cambio.idsBloquesABorrar } } });
       }
+      await this.actualizarEspacios(tx, cambio);
       if (cambio.bloquesACrear.length > 0) {
         await this.crearBloques(tx, horarioId, asignacionId, cambio.bloquesACrear);
       }
@@ -301,6 +316,23 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
     await tx.asignacion_curso.delete({ where: { id: asignacionId } });
   }
 
+  /** Cambia el espacio propio de los bloques que siguen en su celda; la base impide un espacio repetido. */
+  private async actualizarEspacios(
+    tx: Prisma.TransactionClient,
+    cambio: CambioAsignacion,
+  ): Promise<void> {
+    try {
+      for (const bloque of cambio.bloquesConOtroEspacio) {
+        await tx.bloque_horario.update({
+          where: { id: bloque.id },
+          data: { espacio_id: bloque.espacioId },
+        });
+      }
+    } catch (error) {
+      throw conflictoDeBloques(error, cambio.asignacion.bloques);
+    }
+  }
+
   /**
    * Inserta los bloques nuevos. La base impide que dos clases ocupen la misma celda de un horario
    * (UNIQUE por horario, día y franja): si alguien llegó a ocuparla por fuera de este repositorio,
@@ -321,6 +353,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
           asignacion_curso_id: asignacionId,
           franja_horaria_id: bloque.franjaId,
           dia_semana: dia_semana[bloque.dia],
+          espacio_id: bloque.espacioId,
         })),
       });
     } catch (error) {
@@ -389,6 +422,18 @@ function filtroDeChoques(
  */
 function conflictoDeBloques(error: unknown, bloques: readonly BloqueHorarioEntity[]): unknown {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    if (JSON.stringify(error.meta?.target ?? '').includes('espacio')) {
+      return new ConflictException({
+        message: 'El espacio ya está ocupado por otra sección en alguna de las franjas',
+        codigo: 'CRUCE',
+        detalle: bloques.map((bloque) => ({
+          tipo: TipoCruce.ESPACIO,
+          dia: bloque.dia,
+          franjaId: bloque.franjaId,
+          espacioId: bloque.espacioId ?? undefined,
+        })),
+      });
+    }
     return new ConflictException({
       message: 'Alguna de las franjas ya tiene una clase en esta sección',
       codigo: 'CRUCE',

@@ -57,4 +57,14 @@ export class CreateSeccionGradoAnioDto implements DatosRegistroSeccionGradoAnio 
   @IsOptional()
   @IsUUID('4', { message: 'El docenteTutorId debe ser un UUID v4 válido' })
   docenteTutorId?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Identificador único (UUID) del espacio que es el aula base de la sección. Debe estar activo, tener capacidad suficiente para el aforo y no ser aula base de otra sección del mismo año',
+    example: '123e4567-e89b-12d3-a456-426614174000',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsUUID('4', { message: 'El espacioId debe ser un UUID v4 válido' })
+  espacioId?: string | null;
 }

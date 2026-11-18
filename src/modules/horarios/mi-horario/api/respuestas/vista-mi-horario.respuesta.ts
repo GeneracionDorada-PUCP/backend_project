@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { FranjaRespuesta } from '../../../armado-horarios/api/respuestas/franja.respuesta.js';
+import { EspacioDeClaseRespuesta } from '../../../armado-horarios/api/respuestas/celda-matriz.respuesta.js';
 import { EstadoAnioEscolar } from '../../../armado-horarios/dominio/modelo/estado-anio-escolar.js';
 import { TipoCelda } from '../../../armado-horarios/dominio/modelo/tipo-celda.js';
 import { TipoFila } from '../../../armado-horarios/dominio/modelo/tipo-fila.js';
@@ -71,6 +72,13 @@ export class CeldaMiHorarioRespuesta {
     example: 2,
   })
   alto?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Aula de la clase (solo en INICIO y CONTINUACION): su espacio propio o el aula base de la sección; ausente si no tiene',
+    type: () => EspacioDeClaseRespuesta,
+  })
+  espacio?: EspacioDeClaseRespuesta;
 }
 
 /**

@@ -1,6 +1,25 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TipoCelda } from '../../dominio/modelo/tipo-celda.js';
 
+/** Aula de una clase: su espacio propio o, si no tiene, el aula base de la sección. */
+export class EspacioDeClaseRespuesta {
+  @ApiProperty({
+    description: 'Identificador del espacio (UUID)',
+    example: '9b2f4c1d-6e7a-4f08-8a3b-5c6d7e8f9a0b',
+  })
+  id: string;
+
+  @ApiProperty({ description: 'Nombre del espacio', example: 'Laboratorio de Ciencias' })
+  nombre: string;
+
+  @ApiProperty({
+    description: 'PROPIA si la clase tiene su propio espacio; AULA_BASE si usa la de la sección',
+    enum: ['PROPIA', 'AULA_BASE'],
+    enumName: 'OrigenEspacioDeClase',
+  })
+  origen: 'PROPIA' | 'AULA_BASE';
+}
+
 /**
  * @description Celda de la matriz para un día y una franja. `VACIA` no tiene clase; `INICIO` es la
  * primera franja de una clase e indica cuántas franjas ocupa; `CONTINUACION` es una franja
@@ -31,4 +50,11 @@ export class CeldaMatrizRespuesta {
     example: 2,
   })
   alto?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Aula de la clase (solo en INICIO y CONTINUACION); ausente si no tiene espacio propio ni la sección aula base',
+    type: () => EspacioDeClaseRespuesta,
+  })
+  espacio?: EspacioDeClaseRespuesta;
 }
