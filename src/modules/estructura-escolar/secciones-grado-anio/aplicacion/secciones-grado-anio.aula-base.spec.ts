@@ -26,6 +26,8 @@ interface Opciones {
   claseEnChoque?: { dia_semana: string; seccion: string } | null;
   /** La sección tiene un horario aprobado. */
   horarioAprobado?: boolean;
+  /** Espacio propio de alguna clase de la sección cuya capacidad no alcanzaría para el aforo nuevo. */
+  espacioPropioChico?: { nombre: string; capacidad: number } | null;
 }
 
 function registro(espacioId: string | null, aforo: number) {
@@ -53,6 +55,7 @@ function crearServicio(opciones: Opciones = {}) {
     horasHeredadas = [],
     claseEnChoque = null,
     horarioAprobado = false,
+    espacioPropioChico = null,
   } = opciones;
   const guardar = ({ data }: { data: { espacio_id?: string | null; aforo?: number } }) =>
     Promise.resolve(registro(data.espacio_id ?? null, data.aforo ?? aforoActual));
@@ -81,20 +84,24 @@ function crearServicio(opciones: Opciones = {}) {
     horario: { findFirst: vi.fn().mockResolvedValue(horarioAprobado ? { id: 'h1' } : null) },
     bloque_horario: {
       findMany: vi.fn().mockResolvedValue(horasHeredadas),
-      findFirst: vi.fn().mockResolvedValue(
-        claseEnChoque
-          ? {
-              dia_semana: claseEnChoque.dia_semana,
-              asignacion_curso: {
-                horario: {
-                  seccion_grado_anio: {
-                    nombre: claseEnChoque.seccion,
-                    grado: { nombre: '2.° Secundaria' },
+      findFirst: vi.fn().mockImplementation(({ where }: { where: { espacio?: unknown } }) =>
+        Promise.resolve(
+          where.espacio !== undefined
+            ? espacioPropioChico && { espacio: espacioPropioChico }
+            : claseEnChoque
+              ? {
+                  dia_semana: claseEnChoque.dia_semana,
+                  asignacion_curso: {
+                    horario: {
+                      seccion_grado_anio: {
+                        nombre: claseEnChoque.seccion,
+                        grado: { nombre: '2.° Secundaria' },
+                      },
+                    },
                   },
-                },
-              },
-            }
-          : null,
+                }
+              : null,
+        ),
       ),
     },
     $transaction: vi
@@ -312,6 +319,35 @@ describe('SeccionesGradoAnioService: aula base y horario', () => {
     await servicio.update(SECCION_ID, { espacioId: ESPACIO_ID });
 
     expect(tx.seccion_grado_anio.update).toHaveBeenCalled();
+  });
+
+  it('subir el aforo se rechaza si una clase usa un espacio propio que no alcanzaría', async () => {
+    const { servicio, tx } = crearServicio({
+      aforoActual: 30,
+      espacioPropioChico: { nombre: 'Laboratorio', capacidad: 35 },
+    });
+
+    const error = await servicio.update(SECCION_ID, { aforo: 40 }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as Error).message).toMatch(/Laboratorio/);
+    expect(tx.seccion_grado_anio.update).not.toHaveBeenCalled();
+  });
+
+  it('subir el aforo sin espacios propios chicos se permite', async () => {
+    const { servicio, tx } = crearServicio({ aforoActual: 30 });
+
+    await servicio.update(SECCION_ID, { aforo: 40 });
+
+    expect(tx.seccion_grado_anio.update).toHaveBeenCalled();
+  });
+
+  it('bajar el aforo no revisa los espacios propios', async () => {
+    const { servicio, prisma } = crearServicio({ aforoActual: 30 });
+
+    await servicio.update(SECCION_ID, { aforo: 20 });
+
+    expect(prisma.bloque_horario.findFirst).not.toHaveBeenCalled();
   });
 
   it('sin clases heredadas no busca choques', async () => {

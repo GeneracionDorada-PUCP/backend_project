@@ -132,7 +132,19 @@ export class RepositorioEspaciosPrisma extends RepositorioEspacios {
 
   async seccionesQueExcedenCapacidad(id: string, capacidad: number): Promise<SeccionExcedida[]> {
     const secciones = await this.prisma.seccion_grado_anio.findMany({
-      where: { espacio_id: id, aforo: { gt: capacidad }, anio_escolar: ANIO_NO_CERRADO },
+      where: {
+        aforo: { gt: capacidad },
+        anio_escolar: ANIO_NO_CERRADO,
+        // Cuenta la sección que lo tiene de aula base y la que lo usa como espacio propio en alguna clase.
+        OR: [
+          { espacio_id: id },
+          {
+            horario: {
+              asignacion_curso: { some: { bloque_horario: { some: { espacio_id: id } } } },
+            },
+          },
+        ],
+      },
       select: SELECT_SECCION,
       orderBy: [{ anio_escolar: { anio: 'asc' } }, { nombre: 'asc' }],
     });
