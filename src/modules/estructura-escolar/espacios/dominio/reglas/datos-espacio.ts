@@ -21,6 +21,36 @@ function esTipoEspacio(valor: string): valor is TipoEspacio {
   return (TIPOS_ESPACIO as readonly string[]).includes(valor);
 }
 
+function validarNombre(nombre: string): string {
+  const recortado = nombre.trim();
+  if (recortado.length < NOMBRE_MINIMO || recortado.length > NOMBRE_MAXIMO) {
+    throw ErrorEspacio.datosInvalidos(
+      `El nombre debe tener entre ${NOMBRE_MINIMO} y ${NOMBRE_MAXIMO} caracteres.`,
+    );
+  }
+  return recortado;
+}
+
+function validarCapacidad(capacidad: number): number {
+  if (!Number.isInteger(capacidad) || capacidad < 1 || capacidad > CAPACIDAD_MAXIMA) {
+    throw ErrorEspacio.datosInvalidos(
+      `La capacidad debe ser un número entero de 1 a ${CAPACIDAD_MAXIMA}.`,
+    );
+  }
+  return capacidad;
+}
+
+/** Recorta la descripción; en blanco es `null`. */
+function normalizarDescripcion(descripcion: string | null | undefined): string | null {
+  const recortada = descripcion?.trim() ?? '';
+  if (recortada.length > DESCRIPCION_MAXIMA) {
+    throw ErrorEspacio.datosInvalidos(
+      `La descripción no puede pasar de ${DESCRIPCION_MAXIMA} caracteres.`,
+    );
+  }
+  return recortada === '' ? null : recortada;
+}
+
 /**
  * Valida los datos de un espacio y los deja normalizados: nombre y descripción recortados y una
  * descripción en blanco como `null`.
@@ -29,35 +59,15 @@ function esTipoEspacio(valor: string): valor is TipoEspacio {
  * cumplen las reglas.
  */
 export function normalizarDatosEspacio(entrada: EntradaEspacio): DatosEspacio {
-  const nombre = entrada.nombre.trim();
-  if (nombre.length < NOMBRE_MINIMO || nombre.length > NOMBRE_MAXIMO) {
-    throw ErrorEspacio.datosInvalidos(
-      `El nombre debe tener entre ${NOMBRE_MINIMO} y ${NOMBRE_MAXIMO} caracteres.`,
-    );
-  }
+  const nombre = validarNombre(entrada.nombre);
   if (!esTipoEspacio(entrada.tipo)) {
     throw ErrorEspacio.datosInvalidos('El tipo de espacio no es válido.');
-  }
-  if (
-    !Number.isInteger(entrada.capacidad) ||
-    entrada.capacidad < 1 ||
-    entrada.capacidad > CAPACIDAD_MAXIMA
-  ) {
-    throw ErrorEspacio.datosInvalidos(
-      `La capacidad debe ser un número entero de 1 a ${CAPACIDAD_MAXIMA}.`,
-    );
-  }
-  const descripcion = entrada.descripcion?.trim() ?? '';
-  if (descripcion.length > DESCRIPCION_MAXIMA) {
-    throw ErrorEspacio.datosInvalidos(
-      `La descripción no puede pasar de ${DESCRIPCION_MAXIMA} caracteres.`,
-    );
   }
   return {
     nombre,
     tipo: entrada.tipo,
-    descripcion: descripcion === '' ? null : descripcion,
-    capacidad: entrada.capacidad,
+    descripcion: normalizarDescripcion(entrada.descripcion),
+    capacidad: validarCapacidad(entrada.capacidad),
   };
 }
 

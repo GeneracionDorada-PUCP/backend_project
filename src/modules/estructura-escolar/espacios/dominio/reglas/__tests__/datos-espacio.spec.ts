@@ -65,9 +65,9 @@ describe('normalizarDatosEspacio', () => {
   });
 
   it('rechaza una descripción de más de 500 caracteres', () => {
-    expect(
-      codigoDe(() => normalizarDatosEspacio({ ...BASE, descripcion: 'x'.repeat(501) })),
-    ).toBe(CodigoErrorEspacio.ESPACIO_DATOS_INVALIDOS);
+    expect(codigoDe(() => normalizarDatosEspacio({ ...BASE, descripcion: 'x'.repeat(501) }))).toBe(
+      CodigoErrorEspacio.ESPACIO_DATOS_INVALIDOS,
+    );
   });
 });
 
