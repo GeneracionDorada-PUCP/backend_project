@@ -8,6 +8,8 @@ import { ConsultaOcupacionEspacio } from '../dominio/puertos/consulta-ocupacion-
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
 import { ConstructorMatriz } from '../dominio/reglas/constructor-matriz.js';
 import { DetectorCruces } from '../dominio/reglas/detector-cruces.js';
+import type { SeccionResumen } from '../dominio/tipos/consultas.types.js';
+import type { OcupacionEspacio } from '../dominio/tipos/horario.types.js';
 import { AdvertenciasHorarioService } from './advertencias-horario.service.js';
 import { ContextoHorarioService, type ContextoHorario } from './contexto-horario.service.js';
 import type {
@@ -225,7 +227,35 @@ export class ConsultaHorarioService {
       disponibles.push(espacio);
     }
 
-    return { aulaBase: seccion.aulaBase ?? null, disponibles, noDisponibles };
+    const aulaBaseOcupada = this.crucesDelAulaBase(
+      aulaBaseId,
+      dia,
+      franjaIds,
+      ocupacion,
+      secciones,
+    );
+    return { aulaBase: seccion.aulaBase ?? null, aulaBaseOcupada, disponibles, noDisponibles };
+  }
+
+  /** Si otra sección ya usa el aula base en esas franjas, quién es: la opción por defecto no sirve ahí. */
+  private crucesDelAulaBase(
+    aulaBaseId: string | null,
+    dia: DiaSemana,
+    franjaIds: readonly string[],
+    ocupacion: readonly OcupacionEspacio[],
+    secciones: readonly SeccionResumen[],
+  ): VistaEspacios['aulaBaseOcupada'] {
+    const cruce = this.detector.detectarDeEspacio(aulaBaseId, dia, franjaIds, ocupacion)[0];
+    if (!cruce) {
+      return null;
+    }
+    const ocupante = secciones.find((s) => s.id === cruce.seccionId);
+    return {
+      seccionId: cruce.seccionId,
+      mensaje: ocupante
+        ? `Ocupada por ${ocupante.gradoNombre} ${ocupante.nombre}`
+        : 'Ocupada por otra sección',
+    };
   }
 }
 

@@ -55,6 +55,14 @@ export class VistaEspaciosRespuesta {
   })
   aulaBase: AulaBaseRespuesta | null;
 
+  @ApiProperty({
+    nullable: true,
+    description:
+      'Si otra sección ya usa el aula base en esas franjas, quién es; guardar la clase con el aula base chocaría',
+    example: { seccionId: 'f357c6a2-d7df-439b-b38a-ffe594f5d4ad', mensaje: 'Ocupada por 2.º B' },
+  })
+  aulaBaseOcupada: { seccionId?: string; mensaje: string } | null;
+
   @ApiProperty({ type: [EspacioDisponibleRespuesta] })
   disponibles: EspacioDisponibleRespuesta[];
 

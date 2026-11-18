@@ -82,6 +82,26 @@ describe('ConsultaHorarioService.espaciosDisponibles', () => {
     expect(vista.noDisponibles.map((n) => n.espacio.id)).not.toContain('lab');
   });
 
+  it('avisa cuando el aula base de la sección la ocupa otra sección en esas franjas', async () => {
+    const e = escenarioConAulaBase();
+    e.ocupacionEspacio.ocupaciones = [
+      { espacioId: 'base', seccionId: 's2', dia: LUNES, franjaId: 'f1' },
+    ];
+
+    const vista = await e.consulta.espaciosDisponibles('s1', LUNES, ['f1']);
+
+    expect(vista.aulaBaseOcupada).toMatchObject({ seccionId: 's2' });
+    expect(vista.aulaBaseOcupada?.mensaje).toContain('1° Secundaria B');
+  });
+
+  it('con el aula base libre no avisa nada', async () => {
+    const e = escenarioConAulaBase();
+
+    const vista = await e.consulta.espaciosDisponibles('s1', LUNES, ['f1']);
+
+    expect(vista.aulaBaseOcupada).toBeNull();
+  });
+
   it('una sección sin aula base devuelve aulaBase null', async () => {
     const e = escenarioConAulaBase(null);
 

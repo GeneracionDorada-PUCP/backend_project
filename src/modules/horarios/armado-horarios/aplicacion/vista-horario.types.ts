@@ -73,6 +73,8 @@ export interface EspacioNoDisponible {
  */
 export interface VistaEspacios {
   aulaBase: AulaBase | null;
+  /** Otra sección que ya usa el aula base en esas franjas; null si está libre o no hay aula base. */
+  aulaBaseOcupada: { seccionId?: string; mensaje: string } | null;
   disponibles: readonly EspacioResumen[];
   noDisponibles: readonly EspacioNoDisponible[];
 }
