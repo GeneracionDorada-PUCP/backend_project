@@ -543,12 +543,17 @@ export class SeccionesGradoAnioService {
 
   private async exigirSinHorarioAprobado(seccionId: string): Promise<void> {
     const aprobado = await this.prisma.horario.findFirst({
-      where: { seccion_grado_anio_id: seccionId, estado: 'PUBLICADO' },
+      where: {
+        seccion_grado_anio_id: seccionId,
+        estado: 'PUBLICADO',
+        // Solo estorba si alguna clase usa el aula base por no tener espacio propio.
+        asignacion_curso: { some: { bloque_horario: { some: { espacio_id: null } } } },
+      },
       select: { id: true },
     });
     if (aprobado) {
       throw new ConflictException(
-        'No se puede quitar el aula base: la sección tiene un horario aprobado y sus clases quedarían sin aula',
+        'No se puede quitar el aula base: el horario aprobado tiene clases sin espacio propio que quedarían sin aula',
       );
     }
   }

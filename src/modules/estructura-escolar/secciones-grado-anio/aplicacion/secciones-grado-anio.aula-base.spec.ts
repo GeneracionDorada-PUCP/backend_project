@@ -267,6 +267,22 @@ describe('SeccionesGradoAnioService: aula base y horario', () => {
     expect(tx.seccion_grado_anio.update).not.toHaveBeenCalled();
   });
 
+  it('solo cuenta el horario aprobado si alguna de sus clases quedaría sin aula', async () => {
+    const { servicio, prisma } = crearServicio({ espacioActual: ESPACIO_ID });
+
+    await servicio.update(SECCION_ID, { espacioId: null });
+
+    expect(prisma.horario.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          seccion_grado_anio_id: SECCION_ID,
+          estado: 'PUBLICADO',
+          asignacion_curso: { some: { bloque_horario: { some: { espacio_id: null } } } },
+        }) as unknown,
+      }),
+    );
+  });
+
   it('permite quitar el aula base si el horario no está aprobado', async () => {
     const { servicio, tx } = crearServicio({ espacioActual: ESPACIO_ID });
 
