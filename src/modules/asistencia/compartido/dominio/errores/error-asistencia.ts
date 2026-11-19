@@ -27,6 +27,13 @@ export class ErrorAsistencia extends Error {
     );
   }
 
+  static tutorInactivo(): ErrorAsistencia {
+    return new ErrorAsistencia(
+      CodigoErrorAsistencia.TUTOR_INACTIVO,
+      'Su perfil de docente está inactivo: no puede registrar ni consultar la asistencia hasta que la administración lo active.',
+    );
+  }
+
   static sinClasesHoy(): ErrorAsistencia {
     return new ErrorAsistencia(
       CodigoErrorAsistencia.SIN_CLASES_HOY,

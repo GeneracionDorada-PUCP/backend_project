@@ -34,10 +34,13 @@ const rangosValidos = [
 ];
 
 /** Configuración cuantitativa tal como la devuelve Prisma, con los niveles incluidos. */
-function configuracionGuardada(tipo: tipo_registro = tipo_registro.CUANTITATIVO) {
+function configuracionGuardada(
+  tipo: tipo_registro = tipo_registro.CUANTITATIVO,
+  anioId: string = ANIO_ID,
+) {
   return {
     id: CONFIG_ID,
-    anio_escolar_id: ANIO_ID,
+    anio_escolar_id: anioId,
     tipo_registro: tipo,
     id_step: 1,
     valor_minimo: tipo === tipo_registro.CUANTITATIVO ? 0 : null,
@@ -55,17 +58,21 @@ function configuracionGuardada(tipo: tipo_registro = tipo_registro.CUANTITATIVO)
 }
 
 interface Escenario {
+  anioId?: string;
+  anio?: number;
   anioActivo?: string;
   configuracion?: ReturnType<typeof configuracionGuardada> | null;
   evidenciasCalificadas?: number;
   notasPeriodo?: number;
+  notasAnuales?: number;
   periodosCerrados?: number;
   anioExiste?: boolean;
 }
 
 function crearServicio(escenario: Escenario = {}) {
+  const anioId = escenario.anioId ?? ANIO_ID;
   const tx = {
-    anio_escolar: { findUniqueOrThrow: vi.fn().mockResolvedValue({ anio: 2027 }) },
+    anio_escolar: { findUniqueOrThrow: vi.fn().mockResolvedValue({ anio: escenario.anio ?? 2027 }) },
     configuracion_evaluacion: { upsert: vi.fn().mockResolvedValue({ id: CONFIG_ID }) },
     equivalencia_nivel_logro: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -91,7 +98,7 @@ function crearServicio(escenario: Escenario = {}) {
         .mockResolvedValue(
           escenario.anioExiste === false
             ? null
-            : { id: ANIO_ID, anio: 2027, activo: escenario.anioActivo ?? 'POR_ABRIR' },
+            : { id: anioId, anio: escenario.anio ?? 2027, activo: escenario.anioActivo ?? 'POR_ABRIR' },
         ),
     },
     configuracion_evaluacion: {
@@ -100,7 +107,7 @@ function crearServicio(escenario: Escenario = {}) {
     nivel_logro: { findMany: vi.fn().mockResolvedValue(nivelesBd) },
     evidencia: { count: vi.fn().mockResolvedValue(escenario.evidenciasCalificadas ?? 0) },
     nota_competencia_periodo: { count: vi.fn().mockResolvedValue(escenario.notasPeriodo ?? 0) },
-    nota_competencia_anual: { count: vi.fn().mockResolvedValue(0) },
+    nota_competencia_anual: { count: vi.fn().mockResolvedValue(escenario.notasAnuales ?? 0) },
     resultado_promocion: { count: vi.fn().mockResolvedValue(0) },
     periodo_academico: { count: vi.fn().mockResolvedValue(escenario.periodosCerrados ?? 0) },
     $transaction: vi.fn(async (callback: (cliente: typeof tx) => Promise<unknown>) => callback(tx)),
@@ -252,6 +259,68 @@ describe('ConfiguracionEvaluacionService.guardar', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('impide cambiar el regimen si existen notas de periodo persistidas', async () => {
+    const { servicio, prisma } = crearServicio({
+      configuracion: configuracionGuardada(tipo_registro.CUALITATIVO),
+      notasPeriodo: 1,
+    });
+
+    await expect(
+      servicio.guardar(ANIO_ID, {
+        tipoRegistro: tipo_registro.CUANTITATIVO,
+        equivalencias: rangosValidos,
+      }),
+    ).rejects.toThrow(/Ya existen notas de competencias registradas/);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('impide cambiar el regimen si existen notas anuales persistidas', async () => {
+    const { servicio, prisma } = crearServicio({
+      configuracion: configuracionGuardada(tipo_registro.CUALITATIVO),
+      notasAnuales: 1,
+    });
+
+    await expect(
+      servicio.guardar(ANIO_ID, {
+        tipoRegistro: tipo_registro.CUANTITATIVO,
+        equivalencias: rangosValidos,
+      }),
+    ).rejects.toThrow(/Ya existen notas de competencias registradas/);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('mantiene aislada la configuracion entre dos anios escolares', async () => {
+    const anio2026Id = '66666666-6666-4666-8666-666666666666';
+    const anio2027Id = '77777777-7777-4777-8777-777777777777';
+    const anio2026 = crearServicio({
+      anioId: anio2026Id,
+      anio: 2026,
+      configuracion: configuracionGuardada(tipo_registro.CUANTITATIVO, anio2026Id),
+    });
+    const anio2027 = crearServicio({
+      anioId: anio2027Id,
+      anio: 2027,
+      configuracion: configuracionGuardada(tipo_registro.CUALITATIVO, anio2027Id),
+    });
+
+    await anio2027.servicio.guardar(anio2027Id, {
+      tipoRegistro: tipo_registro.CUALITATIVO,
+      idStep: 1,
+    });
+
+    const configuracion2026 = await anio2026.servicio.obtenerPorAnioEscolar(anio2026Id);
+    const configuracion2027 = await anio2027.servicio.obtenerPorAnioEscolar(anio2027Id);
+
+    expect(configuracion2026.tipoRegistro).toBe(tipo_registro.CUANTITATIVO);
+    expect(configuracion2026.equivalencias).toHaveLength(4);
+    expect(configuracion2027.tipoRegistro).toBe(tipo_registro.CUALITATIVO);
+    expect(configuracion2027.equivalencias).toEqual([]);
+    expect(anio2027.tx.configuracion_evaluacion.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { anio_escolar_id: anio2027Id } }),
+    );
+    expect(anio2026.tx.configuracion_evaluacion.upsert).not.toHaveBeenCalled();
+  });
+
   it('impide cambiar la tabla si ya se cerraron actas', async () => {
     const { servicio } = crearServicio({
       anioActivo: 'ACTIVO',
@@ -312,20 +381,9 @@ describe('ConfiguracionEvaluacionService.guardar', () => {
       idStep: 4,
     });
 
-    expect(tx.componente_curricular.findMany).toHaveBeenCalled();
-    expect(tx.grado.findMany).toHaveBeenCalledWith({
-      where: { vigente: true, fecha_eliminacion: null },
-      select: { id: true },
-    });
-    expect(tx.componente_grado.createMany).toHaveBeenCalledWith({
-      data: [
-        { componente_curricular_id: 'c1', grado_id: 'g1' },
-        { componente_curricular_id: 'c1', grado_id: 'g2' },
-        { componente_curricular_id: 'c2', grado_id: 'g1' },
-        { componente_curricular_id: 'c2', grado_id: 'g2' },
-      ],
-      skipDuplicates: true,
-    });
+    expect(tx.componente_curricular.findMany).not.toHaveBeenCalled();
+    expect(tx.grado.findMany).not.toHaveBeenCalled();
+    expect(tx.componente_grado.createMany).not.toHaveBeenCalled();
   });
 
   it('no vincula componentes cuando idStep es 1 o 2', async () => {

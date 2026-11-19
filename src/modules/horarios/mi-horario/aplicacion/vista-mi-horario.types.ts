@@ -20,5 +20,7 @@ export interface VistaMiHorario {
   fechaUltimaAprobacion: Date | null;
   /** Verdadero si la aprobación más reciente es de hace pocos días: la pantalla lo avisa. */
   cambioReciente: boolean;
+  /** El perfil de docente está activo; si no, ve su horario igual y la pantalla avisa que está inactivo. */
+  docenteActivo: boolean;
   mensaje: string | null;
 }

@@ -1,14 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
-  ParseUUIDPipe,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Body, Patch, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiForbiddenResponse,
@@ -18,13 +8,24 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { EstudiantesService } from '../aplicacion/estudiantes.service.js';
-import { CreateEstudianteDto } from './dto/create-estudiante.dto.js';
 import { UpdateEstudianteDto } from './dto/update-estudiante.dto.js';
 import { EstudianteEntity } from '../dominio/estudiante.entity.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
+
+/** El estado del estudiante solo viaja al Director y al Administrador, que son quienes lo administran. */
+function estadoSoloParaAdministracion(
+  estudiante: EstudianteEntity,
+  rolesSesion: string[] | undefined,
+): EstudianteEntity {
+  if (!rolesSesion?.some((rol) => rol === Rol.ADMINISTRADOR || rol === Rol.DIRECTOR)) {
+    delete estudiante.estado;
+  }
+  return estudiante;
+}
 
 /**
  * @description Controlador HTTP para la gestión del recurso estudiantes.
@@ -38,28 +39,6 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 @Controller('/estudiantes')
 export class EstudiantesController {
   constructor(private readonly estudiantesService: EstudiantesService) {}
-
-  /**
-   * Registra un nuevo estudiante en el sistema.
-   * Restringido a roles con facultades de matrícula y registro (Director, Administrador).
-   */
-  @Post()
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
-  @ApiOperation({
-    summary: 'Registrar un nuevo estudiante de forma integral',
-    description:
-      'Crea el registro de persona, estudiante y opcionalmente asocia el apoderado en una transacción atómica.',
-  })
-  @ApiResponse({
-    status: 201,
-    description: 'Estudiante creado exitosamente',
-    type: EstudianteEntity,
-  })
-  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  create(@Body() createEstudianteDto: CreateEstudianteDto): Promise<EstudianteEntity> {
-    return this.estudiantesService.create(createEstudianteDto);
-  }
 
   /**
    * Obtiene la lista completa de estudiantes activos.
@@ -76,8 +55,9 @@ export class EstudiantesController {
     type: [EstudianteEntity],
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  findAll(): Promise<EstudianteEntity[]> {
-    return this.estudiantesService.findAll();
+  async findAll(@CurrentUser('roles') rolesSesion?: string[]): Promise<EstudianteEntity[]> {
+    const estudiantes = await this.estudiantesService.findAll();
+    return estudiantes.map((estudiante) => estadoSoloParaAdministracion(estudiante, rolesSesion));
   }
 
   /**
@@ -94,8 +74,11 @@ export class EstudiantesController {
     type: EstudianteEntity,
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<EstudianteEntity> {
-    return this.estudiantesService.findOne(id);
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('roles') rolesSesion?: string[],
+  ): Promise<EstudianteEntity> {
+    return estadoSoloParaAdministracion(await this.estudiantesService.findOne(id), rolesSesion);
   }
 
   /**
@@ -119,24 +102,5 @@ export class EstudiantesController {
     @Body() updateEstudianteDto: UpdateEstudianteDto,
   ): Promise<EstudianteEntity> {
     return this.estudiantesService.update(id, updateEstudianteDto);
-  }
-
-  /**
-   * Elimina lógicamente un estudiante del sistema.
-   * Restringido a roles administrativos (Director, Administrador).
-   */
-  @Delete(':id')
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
-  @ApiOperation({
-    summary: 'Eliminar lógicamente un estudiante',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Estudiante eliminado lógicamente',
-  })
-  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  remove(@Param('id', ParseUUIDPipe) id: string): Promise<{ message: string }> {
-    return this.estudiantesService.remove(id);
   }
 }

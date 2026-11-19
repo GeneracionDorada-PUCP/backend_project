@@ -55,4 +55,20 @@ export class FinalizacionAsignacionPeriodoController {
   ): Promise<EstadoAsignacionPeriodoRespuesta> {
     return this.service.finalizar(asignacionCursoId, periodoAcademicoId, usuario.id);
   }
+
+  @Post(':asignacionCursoId/periodos/:periodoAcademicoId/competencias/:competenciaId/no-trabajada')
+  @ApiOperation({ summary: 'Marcar una competencia como no trabajada en el periodo' })
+  marcarNoTrabajada(
+    @Param('asignacionCursoId', ParseUUIDPipe) asignacionCursoId: string,
+    @Param('periodoAcademicoId', ParseUUIDPipe) periodoAcademicoId: string,
+    @Param('competenciaId', ParseUUIDPipe) competenciaId: string,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ) {
+    return this.service.marcarNoTrabajada(
+      asignacionCursoId,
+      periodoAcademicoId,
+      competenciaId,
+      usuario.id,
+    );
+  }
 }

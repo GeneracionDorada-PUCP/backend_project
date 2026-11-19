@@ -19,12 +19,11 @@ import type { ClaseDelDocente } from '../dominio/tipos/mi-horario.types.js';
 export class ConsultaMiHorarioPrisma implements ConsultaMiHorario {
   constructor(private readonly prisma: PrismaService) {}
 
-  async docenteDeLaCuenta(cuentaId: string): Promise<string | null> {
-    const docente = await this.prisma.docente.findFirst({
+  async docenteDeLaCuenta(cuentaId: string): Promise<{ id: string; activo: boolean } | null> {
+    return this.prisma.docente.findFirst({
       where: { persona: { cuenta_usuario: { id: cuentaId } } },
-      select: { id: true },
+      select: { id: true, activo: true },
     });
-    return docente?.id ?? null;
   }
 
   async aniosConClasesAprobadas(docenteId: string): Promise<AnioConClases[]> {
@@ -59,22 +58,28 @@ export class ConsultaMiHorarioPrisma implements ConsultaMiHorario {
           seccion_grado_anio: { anio_escolar_id: anioEscolarId },
         },
       },
-      select: {
-        componente_curricular_id: true,
-        docente_componente: { select: { componente_curricular: { select: { nombre: true } } } },
-        horario: {
-          select: {
-            fecha_publicacion: true,
-            seccion_grado_anio: {
-              select: { id: true, nombre: true, grado: { select: { nombre: true } } },
-            },
-          },
-        },
-        bloque_horario: { select: { dia_semana: true, franja_horaria_id: true } },
-      },
+      select: SELECCION_ASIGNACION,
     });
   }
 }
+
+const ESPACIO = { select: { id: true, nombre: true } } as const;
+
+const SELECCION_ASIGNACION = {
+  componente_curricular_id: true,
+  docente_componente: { select: { componente_curricular: { select: { nombre: true } } } },
+  horario: {
+    select: {
+      fecha_publicacion: true,
+      seccion_grado_anio: {
+        select: { id: true, nombre: true, grado: { select: { nombre: true } }, espacio: ESPACIO },
+      },
+    },
+  },
+  bloque_horario: {
+    select: { dia_semana: true, franja_horaria_id: true, espacio: ESPACIO },
+  },
+} as const;
 
 /** Fila de `asignacion_curso` con lo que se lee de ella. */
 interface FilaAsignacion {
@@ -82,22 +87,24 @@ interface FilaAsignacion {
   docente_componente: { componente_curricular: { nombre: string } };
   horario: {
     fecha_publicacion: Date | null;
-    seccion_grado_anio: { id: string; nombre: string; grado: { nombre: string } };
+    seccion_grado_anio: {
+      id: string;
+      nombre: string;
+      grado: { nombre: string };
+      espacio?: { id: string; nombre: string } | null;
+    };
   };
-  bloque_horario: Array<{ dia_semana: string; franja_horaria_id: string }>;
+  bloque_horario: Array<{
+    dia_semana: string;
+    franja_horaria_id: string;
+    espacio?: { id: string; nombre: string } | null;
+  }>;
 }
 
 /** Pasa las filas leídas al dominio: ignora las asignaciones sin bloques y no repite cursos ni secciones. */
 function aClasesAprobadas(asignaciones: readonly FilaAsignacion[]): ClasesAprobadas {
   const conClases = asignaciones.filter((a) => a.bloque_horario.length > 0);
-  const clases: ClaseDelDocente[] = conClases.map((a) => ({
-    seccionId: a.horario.seccion_grado_anio.id,
-    componenteId: a.componente_curricular_id,
-    bloques: a.bloque_horario.map((b) => ({
-      dia: b.dia_semana as DiaSemana,
-      franjaId: b.franja_horaria_id,
-    })),
-  }));
+  const clases = conClases.map(aClaseDelDocente);
 
   return {
     clases,
@@ -117,6 +124,19 @@ function aClasesAprobadas(asignaciones: readonly FilaAsignacion[]): ClasesAproba
       (seccion: SeccionDelDocente) => seccion.id,
     ),
     fechaUltimaAprobacion: fechaMasReciente(conClases.map((a) => a.horario.fecha_publicacion)),
+  };
+}
+
+function aClaseDelDocente(a: FilaAsignacion): ClaseDelDocente {
+  return {
+    seccionId: a.horario.seccion_grado_anio.id,
+    componenteId: a.componente_curricular_id,
+    aulaBase: a.horario.seccion_grado_anio.espacio ?? null,
+    bloques: a.bloque_horario.map((b) => ({
+      dia: b.dia_semana as DiaSemana,
+      franjaId: b.franja_horaria_id,
+      espacio: b.espacio ?? null,
+    })),
   };
 }
 

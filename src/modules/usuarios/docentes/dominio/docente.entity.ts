@@ -1,6 +1,8 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { estado_cuenta } from '@prisma/client';
 import { PersonaDocenteEntity } from './persona-docente.entity.js';
 import { ComponenteCurricularDocenteEntity } from './componente-curricular-docente.entity.js';
+import { EstadoPersona, estadoDeDocente } from '../../dominio/estado-persona.js';
 
 export interface PrismaDocenteInput {
   id: string;
@@ -18,6 +20,10 @@ export interface PrismaDocenteInput {
     direccion?: string | null;
     telefono?: string | null;
     correo?: string | null;
+    cuenta_usuario?: {
+      estado: estado_cuenta;
+      cuenta_rol: Array<{ rol: { nombre: string } }>;
+    } | null;
   };
   docente_componente?: Array<{
     componente_curricular: {
@@ -26,6 +32,24 @@ export interface PrismaDocenteInput {
       codigo: string;
     };
   }>;
+}
+
+/**
+ * Obtiene los nombres de rol y el estado que se muestra cuando la consulta cargó la cuenta.
+ * `undefined` (relación no incluida) no aporta nada; `null` (sin cuenta) aporta `roles: []` y el estado
+ * del propio perfil.
+ */
+function datosDeCuenta(
+  cuenta: NonNullable<PrismaDocenteInput['persona']['cuenta_usuario']> | null | undefined,
+  activo: boolean,
+): { roles?: string[]; estado?: EstadoPersona | null } {
+  if (cuenta === undefined) {
+    return {};
+  }
+  return {
+    roles: (cuenta?.cuenta_rol ?? []).map((cr) => cr.rol.nombre),
+    estado: estadoDeDocente(activo, cuenta?.estado),
+  };
 }
 
 /**
@@ -55,6 +79,22 @@ export class DocenteEntity {
     type: [ComponenteCurricularDocenteEntity],
   })
   componentesCurriculares: ComponenteCurricularDocenteEntity[];
+
+  @ApiPropertyOptional({
+    description:
+      'Nombres de los roles de la cuenta del docente (vacío si no tiene cuenta); solo viene cuando la consulta carga la cuenta y quien consulta es Administrador',
+    type: [String],
+  })
+  roles?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Estado que se muestra del docente: Bloqueado si su cuenta lo está; si no, Inactivo si su perfil lo está; si no, Pendiente o Activo según su cuenta. Solo viene cuando la consulta carga la cuenta y quien consulta es Director o Administrador',
+    enum: EstadoPersona,
+    enumName: 'EstadoPersona',
+    nullable: true,
+  })
+  estado?: EstadoPersona | null;
 
   constructor(partial?: Partial<DocenteEntity>) {
     if (partial) {
@@ -94,6 +134,7 @@ export class DocenteEntity {
         correo: record.persona.correo ?? null,
       },
       componentesCurriculares: componentes,
+      ...datosDeCuenta(record.persona.cuenta_usuario, record.activo),
     });
   }
 }

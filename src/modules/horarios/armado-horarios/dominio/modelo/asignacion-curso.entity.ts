@@ -50,6 +50,14 @@ export class AsignacionCursoEntity {
     this.bloquesActuales.push(...nuevos);
   }
 
+  /** Cambia el bloque de esa celda por otro de la misma celda (por ejemplo, con otro espacio). */
+  reemplazarBloque(nuevo: BloqueHorarioEntity): void {
+    const indice = this.bloquesActuales.findIndex((bloque) => bloque.clave === nuevo.clave);
+    if (indice !== -1) {
+      this.bloquesActuales[indice] = nuevo;
+    }
+  }
+
   /**
    * Quita el bloque de la celda indicada. Devuelve true si existía.
    */

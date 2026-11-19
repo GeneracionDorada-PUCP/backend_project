@@ -35,8 +35,11 @@ export interface ClasesAprobadas {
  * nunca devuelve clases de horarios en borrador ni de otro docente.
  */
 export abstract class ConsultaMiHorario {
-  /** Identificador del docente de la cuenta, o null si la cuenta no tiene registro de docente. */
-  abstract docenteDeLaCuenta(cuentaId: string): Promise<string | null>;
+  /**
+   * Identificador del docente de la cuenta y si su perfil está activo, o null si la cuenta no tiene registro de
+   * docente. Un docente inactivo (por ejemplo, de licencia) sigue viendo su horario.
+   */
+  abstract docenteDeLaCuenta(cuentaId: string): Promise<{ id: string; activo: boolean } | null>;
 
   /** Años en los que el docente tiene clases en horarios aprobados. */
   abstract aniosConClasesAprobadas(docenteId: string): Promise<AnioConClases[]>;

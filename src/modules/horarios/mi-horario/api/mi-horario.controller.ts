@@ -14,7 +14,7 @@ import { CurrentUser } from '../../../../common/decorators/current-user.decorato
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
-import { ErrorApiRespuesta } from '../../armado-horarios/api/respuestas/error-api.respuesta.js';
+import { ErrorApiRespuesta } from '../../../../common/filtros/error-api.respuesta.js';
 import { MiHorarioService } from '../aplicacion/mi-horario.service.js';
 import type { VistaMiHorario } from '../aplicacion/vista-mi-horario.types.js';
 import { FiltroMiHorarioDto } from './dto/filtro-mi-horario.dto.js';

@@ -78,12 +78,16 @@ model bloque_horario {
   asignacion_curso_id String           @db.Uuid
   dia_semana          dia_semana
   horario_id          String           @db.Uuid
+  espacio_id          String?          @db.Uuid
   asignacion_curso    asignacion_curso @relation(fields: [asignacion_curso_id, horario_id], references: [id, horario_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_bloque_horario_asignacion_curso")
+  espacio             espacio?         @relation(fields: [espacio_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_bloque_horario_espacio")
   franja_horaria      franja_horaria   @relation(fields: [franja_horaria_id], references: [id], onUpdate: NoAction, map: "fk_bloque_horario_franja_horaria")
 
   @@unique([asignacion_curso_id, dia_semana, franja_horaria_id], map: "uq_bloque_horario_asignacion_dia_franja")
   @@unique([horario_id, dia_semana, franja_horaria_id], map: "uq_bloque_horario_horario_dia_franja")
+  @@unique([espacio_id, dia_semana, franja_horaria_id], map: "uq_bloque_horario_espacio_dia_franja")
   @@index([asignacion_curso_id], map: "ix_bloque_horario_asignacion_curso_id")
+  @@index([espacio_id], map: "ix_bloque_horario_espacio_id")
   @@index([franja_horaria_id], map: "ix_bloque_horario_franja_horaria_id")
 }
 
@@ -200,6 +204,7 @@ model cuenta_usuario {
   exoneraciones_solicitadas              exoneracion[]               @relation("exoneracionSolicitadaPor")
   horario                                horario[]
   log_auditoria                          log_auditoria[]
+  nota_competencia_anual                 nota_competencia_anual[]
   token_restablecimiento                 token_restablecimiento[]
 }
 
@@ -226,6 +231,7 @@ model docente {
   observaciones      String?
   fecha_creacion     DateTime             @default(now()) @db.Timestamptz(6)
   fecha_modificacion DateTime             @default(now()) @db.Timestamptz(6)
+  fecha_eliminacion  DateTime?            @db.Timestamptz(6)
   persona            persona              @relation(fields: [persona_id], references: [id], onUpdate: NoAction, map: "fk_docente_persona")
   docente_componente docente_componente[]
   justificacion      justificacion[]
@@ -273,6 +279,21 @@ model equivalencia_nivel_logro {
 
   @@index([configuracion_evaluacion_id], map: "ix_equivalencia_nivel_logro_configuracion_evaluacion_id")
   @@index([nivel_logro_id], map: "ix_equivalencia_nivel_logro_nivel_logro_id")
+}
+
+/// Aula o sala física del colegio (aula, laboratorio, sala de música…). Una sección tiene un aula base y cada clase
+/// del horario puede usar otro espacio. This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model espacio {
+  id                 String               @id(map: "pk_espacio") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre             String               @unique(map: "uq_espacio_nombre") @db.VarChar(100)
+  tipo               tipo_espacio
+  descripcion        String?
+  capacidad          Int
+  activo             Boolean              @default(true)
+  fecha_creacion     DateTime             @default(now()) @db.Timestamptz(6)
+  fecha_modificacion DateTime             @default(now()) @db.Timestamptz(6)
+  bloque_horario     bloque_horario[]
+  seccion_grado_anio seccion_grado_anio[]
 }
 
 model estudiante {
@@ -478,18 +499,21 @@ model nivel_logro {
 }
 
 model nota_competencia_anual {
-  id                  String      @id(map: "pk_nota_competencia_anual") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  matricula_id        String      @db.Uuid
-  nivel_logro_id      String      @db.Uuid
-  competencia_id      String      @db.Uuid
-  valor_ordinal_final Decimal     @db.Decimal(4, 2)
-  competencia         competencia @relation(fields: [competencia_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_competencia")
-  matricula           matricula   @relation(fields: [matricula_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_matricula")
-  nivel_logro         nivel_logro @relation(fields: [nivel_logro_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_nivel_logro")
+  id                  String          @id(map: "pk_nota_competencia_anual") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricula_id        String          @db.Uuid
+  nivel_logro_id      String          @db.Uuid
+  competencia_id      String          @db.Uuid
+  valor_ordinal_final Decimal         @db.Decimal(4, 2)
+  registrado_por_id   String?         @db.Uuid
+  competencia         competencia     @relation(fields: [competencia_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_competencia")
+  matricula           matricula       @relation(fields: [matricula_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_matricula")
+  nivel_logro         nivel_logro     @relation(fields: [nivel_logro_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_nivel_logro")
+  cuenta_usuario      cuenta_usuario? @relation(fields: [registrado_por_id], references: [id], onUpdate: NoAction, map: "fk_nota_competencia_anual_registrado_por")
 
   @@unique([matricula_id, competencia_id], map: "uq_nota_competencia_anual_matricula_id_competencia_id")
   @@index([competencia_id], map: "ix_nota_competencia_anual_competencia_id")
   @@index([nivel_logro_id], map: "ix_nota_competencia_anual_nivel_logro_id")
+  @@index([registrado_por_id], map: "ix_nota_competencia_anual_registrado_por_id")
 }
 
 model nota_competencia_periodo {
@@ -613,13 +637,13 @@ model persona {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model politica_promocion {
-  id                    String          @id(map: "pk_politica_promocion") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  nombre                String          @db.VarChar(100)
-  version               String          @db.VarChar(20)
-  fecha_vigencia_inicio DateTime        @db.Date
-  fecha_vigencia_fin    DateTime?       @db.Date
-  fuente_normativa      String?         @db.VarChar(200)
-  estado                estado_politica @default(VIGENTE)
+  id                    String                @id(map: "pk_politica_promocion") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre                String                @db.VarChar(100)
+  version               String                @db.VarChar(20)
+  fecha_vigencia_inicio DateTime              @db.Date
+  fecha_vigencia_fin    DateTime?             @db.Date
+  fuente_normativa      String?               @db.VarChar(200)
+  estado                estado_politica       @default(VIGENTE)
   anio_escolar          anio_escolar[]
   resultado_promocion   resultado_promocion[]
 }
@@ -664,15 +688,19 @@ model seccion_grado_anio {
   grado_id         String          @db.Uuid
   nombre           String          @db.VarChar(100)
   aforo            Int
+  espacio_id       String?         @db.Uuid
   cobro_seccion    cobro_seccion[]
   horario          horario?
   matricula        matricula[]
+  espacio          espacio?        @relation(fields: [espacio_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_seccion_grado_anio_espacio")
   anio_escolar     anio_escolar    @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_seccion_grado_anio_anio_escolar")
   grado            grado           @relation(fields: [grado_id], references: [id], onUpdate: NoAction, map: "fk_seccion_grado_anio_grado")
   docente          docente?        @relation(fields: [tutor_docente_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_seccion_grado_anio_tutor_docente")
 
   @@unique([anio_escolar_id, grado_id, nombre], map: "uq_seccion_grado_anio_anio_escolar_id_grado_id_nombre")
   @@unique([anio_escolar_id, tutor_docente_id], map: "uq_seccion_grado_anio_anio_escolar_id_tutor_docente_id")
+  @@unique([anio_escolar_id, espacio_id], map: "uq_seccion_grado_anio_anio_escolar_id_espacio_id")
+  @@index([espacio_id], map: "ix_seccion_grado_anio_espacio_id")
   @@index([grado_id], map: "ix_seccion_grado_anio_grado_id")
   @@index([tutor_docente_id], map: "ix_seccion_grado_anio_tutor_docente_id")
 }
@@ -798,14 +826,14 @@ model receso {
 }
 
 model resultado_promocion {
-  id            String                   @id(map: "pk_resultado_promocion") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  matricula_id  String                   @unique(map: "uq_resultado_promocion_matricula_id") @db.Uuid
-  politica_promocion_id   String?        @db.Uuid
-  resultado     tipo_resultado_promocion
-  detalle       Json?
-  fecha_calculo DateTime                 @default(now()) @db.Timestamptz(6)
-  matricula     matricula                @relation(fields: [matricula_id], references: [id], onUpdate: NoAction, map: "fk_resultado_promocion_matricula")
-  politica_promocion    politica_promocion?     @relation(fields: [politica_promocion_id], references: [id], onUpdate: NoAction, map: "fk_resultado_promocion_politica_promocion")
+  id                    String                   @id(map: "pk_resultado_promocion") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricula_id          String                   @unique(map: "uq_resultado_promocion_matricula_id") @db.Uuid
+  resultado             tipo_resultado_promocion
+  fecha_calculo         DateTime                 @default(now()) @db.Timestamptz(6)
+  politica_promocion_id String?                  @db.Uuid
+  detalle               Json?
+  matricula             matricula                @relation(fields: [matricula_id], references: [id], onUpdate: NoAction, map: "fk_resultado_promocion_matricula")
+  politica_promocion    politica_promocion?      @relation(fields: [politica_promocion_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_resultado_promocion_politica_promocion")
 
   @@index([politica_promocion_id], map: "ix_resultado_promocion_politica_promocion_id")
 }
@@ -826,7 +854,6 @@ enum estado_cuenta {
   PENDIENTE
   ACTIVA
   BLOQUEADA
-  INACTIVA
 }
 
 enum estado_entregable {
@@ -847,6 +874,7 @@ enum estado_resultado_competencia {
   PENDIENTE
   EXONERADO_SIN_NOTA
   NO_VERIFICABLE
+  NO_TRABAJADA
 }
 
 enum estado_exoneracion {
@@ -972,4 +1000,15 @@ enum dia_semana {
   MIERCOLES
   JUEVES
   VIERNES
+}
+
+enum tipo_espacio {
+  AULA
+  LABORATORIO
+  SALA_DE_COMPUTO
+  SALA_DE_MUSICA
+  TALLER
+  AUDITORIO
+  CANCHA
+  OTRO
 }

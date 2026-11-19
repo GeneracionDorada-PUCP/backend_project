@@ -30,19 +30,20 @@ export class MiHorarioService {
     anioEscolarId?: string,
     ahora: Date = new Date(),
   ): Promise<VistaMiHorario> {
-    const docenteId = await this.consulta.docenteDeLaCuenta(cuentaId);
-    if (docenteId === null) {
+    const docente = await this.consulta.docenteDeLaCuenta(cuentaId);
+    if (docente === null) {
       throw new NotFoundException('No se encontró un registro de docente para su cuenta');
     }
+    const docenteId = docente.id;
 
     const anios = await this.consulta.aniosConClasesAprobadas(docenteId);
     const elegido = anioEscolarId ?? elegirAnioPorDefecto(anios)?.id ?? null;
     const anio = anios.find((a) => a.id === elegido) ?? null;
     if (elegido === null || anio === null) {
-      return vistaVacia(elegido, anios, MENSAJE_SIN_CLASES);
+      return vistaVacia(elegido, anios, MENSAJE_SIN_CLASES, docente.activo);
     }
 
-    return this.armarVista(docenteId, anio, anios, ahora);
+    return this.armarVista(docenteId, anio, anios, ahora, docente.activo);
   }
 
   /** Lee las clases aprobadas del año y la jornada y arma la semana; sin jornada no hay matriz. */
@@ -51,6 +52,7 @@ export class MiHorarioService {
     anio: AnioConClases,
     anios: AnioConClases[],
     ahora: Date,
+    docenteActivo: boolean,
   ): Promise<VistaMiHorario> {
     const [aprobadas, jornada] = await Promise.all([
       this.consulta.clasesAprobadas(docenteId, anio.id),
@@ -66,6 +68,7 @@ export class MiHorarioService {
       secciones: aprobadas.secciones,
       fechaUltimaAprobacion: aprobadas.fechaUltimaAprobacion,
       cambioReciente: esReciente(aprobadas.fechaUltimaAprobacion, ahora),
+      docenteActivo,
       mensaje: jornada ? null : MENSAJE_SIN_JORNADA,
     };
   }
@@ -93,6 +96,7 @@ function vistaVacia(
   anioEscolarId: string | null,
   anios: AnioConClases[],
   mensaje: string,
+  docenteActivo: boolean,
 ): VistaMiHorario {
   return {
     anioEscolarId,
@@ -103,6 +107,7 @@ function vistaVacia(
     secciones: [],
     fechaUltimaAprobacion: null,
     cambioReciente: false,
+    docenteActivo,
     mensaje,
   };
 }

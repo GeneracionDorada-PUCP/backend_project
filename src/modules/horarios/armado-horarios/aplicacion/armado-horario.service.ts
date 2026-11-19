@@ -7,11 +7,14 @@ import {
 import { DiaSemana } from '../dominio/modelo/dia-semana.js';
 import { HorarioEntity } from '../dominio/modelo/horario.entity.js';
 import { ConsultaDocentes } from '../dominio/puertos/consulta-docentes.js';
+import { ConsultaEspacios } from '../dominio/puertos/consulta-espacios.js';
 import { ConsultaEstructura } from '../dominio/puertos/consulta-estructura.js';
 import { ConsultaJornada } from '../dominio/puertos/consulta-jornada.js';
 import { ConsultaOcupacionDocente } from '../dominio/puertos/consulta-ocupacion-docente.js';
+import { ConsultaOcupacionEspacio } from '../dominio/puertos/consulta-ocupacion-espacio.js';
 import { RepositorioHorario } from '../dominio/puertos/repositorio-horario.js';
-import type { ClaseSolicitada } from '../dominio/tipos/horario.types.js';
+import type { SeccionResumen } from '../dominio/tipos/consultas.types.js';
+import type { ClaseSolicitada, OcupacionEspacio } from '../dominio/tipos/horario.types.js';
 import {
   ContextoHorarioService,
   MENSAJE_SIN_JORNADA,
@@ -33,6 +36,8 @@ export class ArmadoHorarioService {
     private readonly estructura: ConsultaEstructura,
     private readonly docentes: ConsultaDocentes,
     private readonly ocupacion: ConsultaOcupacionDocente,
+    private readonly espacios: ConsultaEspacios,
+    private readonly ocupacionEspacio: ConsultaOcupacionEspacio,
   ) {}
 
   /**
@@ -64,9 +69,12 @@ export class ArmadoHorarioService {
     const { seccion, horario, jornada, cursos } = contexto;
 
     const curso = this.contexto.exigirCursoDelGrado(cursos, clase.componenteId);
-    const [, ocupacionDocente] = await Promise.all([
+    const aulaBaseId = seccion.aulaBase?.id ?? null;
+    const [, ocupacionDocente, ocupacionEspacio] = await Promise.all([
       this.exigirDocenteHabilitado(clase.docenteId, clase.componenteId),
       this.ocupacion.deDocentes([clase.docenteId], seccion.anioEscolarId, seccionId),
+      this.ocupacionDelEspacio(seccion, clase.espacioId ?? aulaBaseId),
+      this.exigirEspacioUsable(seccion, clase.espacioId),
     ]);
 
     try {
@@ -74,7 +82,38 @@ export class ArmadoHorarioService {
         jornada,
         ocupacionDocente,
         horasSemanales: curso.horasSemanales,
+        ocupacionEspacio,
+        aulaBaseId,
       });
+    } catch (error) {
+      throw traducirErrorHorario(error);
+    }
+
+    await this.horarios.guardar(horario);
+    return contexto;
+  }
+
+  /**
+   * Cambia el espacio propio de las franjas de una clase; con `null` la clase vuelve a usar el aula
+   * base de la sección. Solo se edita un horario en borrador.
+   */
+  async cambiarEspacioClase(
+    seccionId: string,
+    dia: DiaSemana,
+    franjaIds: readonly string[],
+    espacioId: string | null,
+  ): Promise<ContextoEscritura> {
+    const contexto = await this.contexto.cargarParaEscritura(seccionId);
+    const { seccion, horario } = contexto;
+    const aulaBaseId = seccion.aulaBase?.id ?? null;
+
+    const [, ocupacionEspacio] = await Promise.all([
+      this.exigirEspacioUsable(seccion, espacioId),
+      this.ocupacionDelEspacio(seccion, espacioId ?? aulaBaseId),
+    ]);
+
+    try {
+      horario.cambiarEspacio(dia, franjaIds, espacioId, ocupacionEspacio, aulaBaseId);
     } catch (error) {
       throw traducirErrorHorario(error);
     }
@@ -128,6 +167,46 @@ export class ArmadoHorarioService {
 
     await this.horarios.guardar(horario);
     return contexto;
+  }
+
+  /** Lo que otras secciones ocupan de los espacios; sin espacio efectivo no hay nada que consultar. */
+  private async ocupacionDelEspacio(
+    seccion: SeccionResumen,
+    espacioEfectivoId: string | null,
+  ): Promise<OcupacionEspacio[]> {
+    if (espacioEfectivoId === null) {
+      return [];
+    }
+    return this.ocupacionEspacio.delAnio(seccion.anioEscolarId, seccion.id);
+  }
+
+  /** El espacio propio de una clase debe existir, estar activo y alcanzar para el aforo de la sección. */
+  private async exigirEspacioUsable(
+    seccion: SeccionResumen,
+    espacioId: string | null | undefined,
+  ): Promise<void> {
+    if (!espacioId) {
+      return;
+    }
+    const espacio = await this.espacios.obtener(espacioId);
+    if (!espacio) {
+      throw new BadRequestException({
+        message: 'El espacio no existe',
+        codigo: 'ESPACIO_NO_ENCONTRADO',
+      });
+    }
+    if (!espacio.activo) {
+      throw new BadRequestException({
+        message: `El espacio '${espacio.nombre}' está inactivo; elija otro`,
+        codigo: 'ESPACIO_INACTIVO',
+      });
+    }
+    if (espacio.capacidad < seccion.aforo) {
+      throw new BadRequestException({
+        message: `El espacio '${espacio.nombre}' tiene capacidad para ${espacio.capacidad} y la sección tiene un aforo de ${seccion.aforo}`,
+        codigo: 'ESPACIO_CAPACIDAD_INSUFICIENTE',
+      });
+    }
   }
 
   private async exigirDocenteHabilitado(docenteId: string, componenteId: string): Promise<void> {

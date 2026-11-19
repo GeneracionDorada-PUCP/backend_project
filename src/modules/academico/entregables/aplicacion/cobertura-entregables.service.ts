@@ -51,7 +51,7 @@ export class CoberturaEntregablesService {
    */
   async consultarCobertura(
     parametros: ParametrosConsultaCobertura,
-    cliente?: Prisma.TransactionClient,
+    cliente?: ClientePrisma,
   ): Promise<CoberturaEntregablesRespuesta> {
     const tx = cliente ?? this.prisma;
     const { asignacionCursoId, periodoAcademicoId } = parametros;

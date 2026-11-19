@@ -96,7 +96,7 @@ function crear(nodos: unknown[] = [unidad, hojaHeredada, borrador], docenteId = 
 }
 
 describe('AvanceCalificacionesService', () => {
-  it('lista solo hojas publicadas, con unidad, competencia heredada y avance', async () => {
+  it('lista solo hojas publicadas, con unidad, avance y competencia heredada', async () => {
     const { service } = crear();
 
     const hojas = await service.listarHojas('cuenta', 'asignacion', 'periodo');

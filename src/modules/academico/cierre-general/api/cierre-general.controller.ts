@@ -1,9 +1,20 @@
-import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
+import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 import {
   CierreGeneralService,
   type VerificacionCierreGeneral,
@@ -28,8 +39,10 @@ export class CierreGeneralController {
   @ApiParam({ name: 'periodoAcademicoId', description: 'ID del periodo académico' })
   verificar(
     @Param('periodoAcademicoId', ParseUUIDPipe) periodoAcademicoId: string,
+    @Query('seccionGradoAnioId', new ParseUUIDPipe({ optional: true }))
+    seccionGradoAnioId?: string,
   ): Promise<VerificacionCierreGeneral> {
-    return this.service.verificar(periodoAcademicoId);
+    return this.service.verificar(periodoAcademicoId, seccionGradoAnioId);
   }
 
   @Post(':periodoAcademicoId/cerrar')
@@ -38,7 +51,8 @@ export class CierreGeneralController {
   @ApiParam({ name: 'periodoAcademicoId', description: 'ID del periodo académico' })
   cerrar(
     @Param('periodoAcademicoId', ParseUUIDPipe) periodoAcademicoId: string,
+    @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<VerificacionCierreGeneral> {
-    return this.service.cerrar(periodoAcademicoId);
+    return this.service.cerrar(periodoAcademicoId, usuario.id);
   }
 }

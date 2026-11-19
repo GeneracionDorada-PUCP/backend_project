@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LoggerService } from '../../../../../common/logger/logger.service.js';
-import type { PrismaService } from '../../../../../prisma/prisma.service.js';
 import type { DocenteEntity } from '../../dominio/docente.entity.js';
-import { DocentesService } from '../docentes.service.js';
+import { RepositorioDocentesPrisma } from '../../infraestructura/repositorio-docentes.prisma.js';
+import { crearServiciosDocentes } from './servicios-docentes.js';
 
 /** Inclusión esperada: solo las matrículas confirmadas cuentan como estudiantes del curso */
 const SOLO_CONFIRMADAS = { where: { estado: 'CONFIRMADA' }, select: { id: true } };
@@ -17,10 +17,10 @@ function crearServicio() {
       findUnique: vi.fn().mockResolvedValue({ persona: { docente: { id: 'docente-1' } } }),
     },
   };
-  const servicio = new DocentesService(
-    prisma as unknown as PrismaService,
-    { warn: vi.fn(), log: vi.fn() } as unknown as LoggerService,
-  );
+  const servicio = crearServiciosDocentes(prisma, {
+    warn: vi.fn(),
+    log: vi.fn(),
+  } as unknown as LoggerService).asignaciones;
   return { servicio, prisma };
 }
 
@@ -34,10 +34,17 @@ function matriculaIncluida(argumentos: unknown): unknown {
   ).include.horario.include.seccion_grado_anio.include.matricula;
 }
 
-describe('DocentesService: estudiantes de cada curso del docente', () => {
+describe('AsignacionesDocenteService: estudiantes de cada curso del docente', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('el listado de asignaciones cuenta solo las matrículas confirmadas', async () => {
     const { servicio, prisma } = crearServicio();
-    vi.spyOn(servicio, 'findOne').mockResolvedValue({} as DocenteEntity);
+    vi.spyOn(RepositorioDocentesPrisma.prototype, 'obtener').mockResolvedValue({
+      docente: {} as DocenteEntity,
+      dadoDeBaja: false,
+    });
 
     await servicio.findAsignaciones('docente-1', {});
 

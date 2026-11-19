@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -67,7 +68,7 @@ export interface DetalleCalificacionesRespuesta {
     titulo: string;
     fechaLimite: Date | null;
     peso: number;
-    /** Competencia propia o heredada del entregable padre. */
+    /** Competencia asociada directamente al entregable; la herencia solo se usa en el calculo. */
     competencia: string | null;
     /** Título del entregable padre que contiene a la hoja, si existe. */
     unidad: string | null;
@@ -354,7 +355,10 @@ export class CalificacionesService {
         titulo: entregable.titulo,
         fechaLimite: entregable.fecha_limite,
         peso: Number(entregable.peso_componente),
-        competencia: linaje.competencia?.nombre ?? null,
+        // La competencia del padre es contexto de consolidación, no una asociación propia de la hoja.
+        // La competencia heredada se usa internamente para cobertura y consolidacion, pero no
+        // debe presentarse como asociacion directa de la hoja.
+        competencia: entregable.competencia?.nombre ?? null,
         unidad: linaje.ancestros[0]?.titulo ?? null,
         estado: entregable.estado,
       },
@@ -508,6 +512,15 @@ export class CalificacionesService {
         detalle.asignacionCursoId,
         detalle.periodoAcademicoId,
       );
+      const periodo = await tx.periodo_academico.findUnique({
+        where: { id: detalle.periodoAcademicoId },
+        select: { estado: true },
+      });
+      if (periodo?.estado !== estado_periodo.ABIERTO) {
+        throw new ConflictException(
+          'El periodo académico está cerrado y no admite cambios de evidencias',
+        );
+      }
       for (const matriculaId of eliminaciones) {
         await tx.evidencia.deleteMany({
           where: { matricula_id: matriculaId, entregable_id: entregableId },

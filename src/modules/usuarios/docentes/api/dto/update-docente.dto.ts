@@ -1,13 +1,13 @@
 import { ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { ArrayUnique, IsArray, IsOptional, IsUUID } from 'class-validator';
 import { DatosActualizacionDocente } from '../../dominio/docente.types.js';
-import { CreateDocenteDto } from './create-docente.dto.js';
+import { BaseDocenteDto } from './base-docente.dto.js';
 
 /**
  * @description DTO para la actualización parcial de un docente
  */
 export class UpdateDocenteDto
-  extends PartialType(CreateDocenteDto)
+  extends PartialType(BaseDocenteDto)
   implements DatosActualizacionDocente
 {
   @ApiPropertyOptional({

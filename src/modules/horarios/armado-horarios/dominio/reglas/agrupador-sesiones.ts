@@ -6,6 +6,7 @@ import type { Jornada } from '../modelo/jornada.js';
 interface FranjaConOrden {
   franjaId: string;
   orden: number;
+  espacioId: string | null;
 }
 
 /**
@@ -20,11 +21,13 @@ export class AgrupadorSesiones {
       for (const dia of DIAS_LECTIVOS) {
         const franjas = this.franjasDelDia(asignacion, dia, jornada);
         for (const grupo of this.cortarEnRachas(franjas)) {
+          const espacioId = grupo[0].espacioId;
           sesiones.push({
             componenteId: asignacion.componenteId,
             docenteId: asignacion.docenteId,
             dia,
             franjaIds: grupo.map((franja) => franja.franjaId),
+            ...(espacioId ? { espacioId } : {}),
             ordenInicio: grupo[0].orden,
           });
         }
@@ -37,12 +40,7 @@ export class AgrupadorSesiones {
           DIAS_LECTIVOS.indexOf(a.dia) - DIAS_LECTIVOS.indexOf(b.dia) ||
           a.ordenInicio - b.ordenInicio,
       )
-      .map(({ componenteId, docenteId, dia, franjaIds }) => ({
-        componenteId,
-        docenteId,
-        dia,
-        franjaIds,
-      }));
+      .map(({ ordenInicio: _ordenInicio, ...sesion }) => sesion);
   }
 
   private franjasDelDia(
@@ -54,7 +52,7 @@ export class AgrupadorSesiones {
     for (const bloque of asignacion.bloques) {
       const orden = jornada.ordenDe(bloque.franjaId);
       if (bloque.dia === dia && orden !== undefined) {
-        franjas.push({ franjaId: bloque.franjaId, orden });
+        franjas.push({ franjaId: bloque.franjaId, orden, espacioId: bloque.espacioId });
       }
     }
     return franjas.sort((a, b) => a.orden - b.orden);
@@ -65,7 +63,12 @@ export class AgrupadorSesiones {
     for (const franja of franjas) {
       const ultima = rachas[rachas.length - 1];
       const anterior = ultima?.[ultima.length - 1];
-      if (anterior && franja.orden === anterior.orden + 1) {
+      // Una sesión es una clase en un solo lugar: si cambia el espacio, empieza otra
+      if (
+        anterior &&
+        franja.orden === anterior.orden + 1 &&
+        franja.espacioId === anterior.espacioId
+      ) {
         ultima.push(franja);
       } else {
         rachas.push([franja]);
