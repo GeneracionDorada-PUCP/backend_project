@@ -61,3 +61,5 @@ export interface ArchivoSubido {
   size: number;
   buffer: Buffer;
 }
+
+export { EtapaContinuidad } from './etapa-continuidad.js';

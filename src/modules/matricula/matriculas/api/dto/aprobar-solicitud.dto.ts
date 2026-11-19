@@ -1,10 +1,11 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsNumber, Max, Min } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
 
 export class AprobarSolicitudDto {
-  @ApiProperty({ description: 'Sección del grado destino con vacantes (UUID)' })
-  @IsNotEmpty({ message: 'Seleccione una sección válida' }) // <-- Usa @IsNotEmpty en lugar de @IsUUID
-  seccionGradoAnioId: string;
+  @ApiPropertyOptional({ description: 'Sección del grado destino con vacantes (UUID). Si se omite, se asigna automáticamente la sección con mayor disponibilidad.' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Seleccione una sección válida' })
+  seccionGradoAnioId?: string;
 
   @ApiProperty({ description: 'Porcentaje de descuento entre 0 y 100', example: 20 })
   @IsNumber(

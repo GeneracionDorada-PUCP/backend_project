@@ -64,6 +64,8 @@ import { FilterSeccionVacantesDto } from './dto/filter-seccion-vacantes.dto.js';
 import { IniciarContinuidadDto } from './dto/iniciar-continuidad.dto.js';
 import { RegistrarRetiroDto } from './dto/registrar-retiro.dto.js';
 import { UpdateDescuentoMatriculaDto } from './dto/update-descuento-matricula.dto.js';
+import { DescuentosMasivosDto, ItemDescuentoMasivoDto } from './dto/descuentos-masivos.dto.js';
+import { AprobarDescuentosDto } from './dto/aprobar-descuentos.dto.js';
 
 /**
  * @description Controlador del encargado de matrícula (módulo Administración): panel del
@@ -259,6 +261,36 @@ export class MatriculasController {
     return this.retirosService.revertir(id);
   }
 
+  @Patch('descuentos-masivos')
+  @Auditar('ACTUALIZAR_DESCUENTOS_MASIVOS', 'matricula')
+  @ApiOperation({
+    summary: 'Actualización masiva de porcentajes de descuento en etapa PENDIENTE_VALIDACION_DESCUENTO',
+    description:
+      'Actualiza el porcentaje_descuento de las matrículas seleccionadas en un año POR_ABRIR.',
+  })
+  @ApiResponse({ status: 200, description: 'Descuentos actualizados correctamente' })
+  actualizarDescuentosMasivos(
+    @Body() dto: DescuentosMasivosDto | ItemDescuentoMasivoDto[],
+  ) {
+    const items = Array.isArray(dto) ? dto : dto.items;
+    return this.matriculasService.actualizarDescuentosMasivos(items);
+  }
+
+  @Post('aprobar-descuentos')
+  @HttpCode(HttpStatus.OK)
+  @Auditar('APROBAR_DESCUENTOS_MATRICULA', 'matricula')
+  @ApiOperation({
+    summary: 'Aprobar descuentos y generar órdenes de pago (avanza a PENDIENTE_PAGO)',
+    description:
+      'Genera los registros en obligacion_pago aplicando el descuento final para las matrículas ' +
+      'en etapa PENDIENTE_VALIDACION_DESCUENTO.',
+  })
+  @ApiResponse({ status: 200, description: 'Órdenes de pago generadas correctamente' })
+  aprobarDescuentos(@Body() dto?: AprobarDescuentosDto) {
+    const ids = dto?.matricula_ids ?? dto?.matriculaIds;
+    return this.matriculasService.aprobarDescuentos(ids);
+  }
+
   @Get()
   @ApiOperation({ summary: 'Listar matrículas' })
   @ApiResponse({ status: 200, type: [MatriculaEntity] })
@@ -286,6 +318,32 @@ export class MatriculasController {
     @Body() dto: UpdateDescuentoMatriculaDto,
   ): Promise<ResultadoMatriculaEntity> {
     return this.matriculasService.actualizarDescuento(id, dto.porcentajeDescuento);
+  }
+
+  @Patch(':id/confirmar-ficha')
+  @Roles(Rol.APODERADO, Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @Auditar('CONFIRMAR_FICHA_APODERADO', 'matricula')
+  @ApiOperation({
+    summary: 'Confirmar ficha complementaria por el apoderado (avanza a PENDIENTE_VALIDACION_DESCUENTO)',
+    description:
+      'Actualiza fecha_conformidad = new Date(), avanzando directamente a la etapa 3 sin revisión del admin.',
+  })
+  @ApiResponse({ status: 200, type: MatriculaEntity })
+  confirmarFicha(@Param('id', ParseUUIDPipe) id: string): Promise<MatriculaEntity> {
+    return this.matriculasService.confirmarFicha(id);
+  }
+
+  @Patch(':id/aprobar-ficha')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
+  @Auditar('APROBAR_FICHA_ADMIN', 'matricula')
+  @ApiOperation({
+    summary: 'Aprobar ficha complementaria modificada por el apoderado (avanza a PENDIENTE_VALIDACION_DESCUENTO)',
+    description:
+      'El admin valida los cambios de la ficha y asigna fecha_conformidad = new Date().',
+  })
+  @ApiResponse({ status: 200, type: MatriculaEntity })
+  aprobarFicha(@Param('id', ParseUUIDPipe) id: string): Promise<MatriculaEntity> {
+    return this.matriculasService.aprobarFicha(id);
   }
 
   @Post(':id/documentos')

@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, tipo_resultado_promocion } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { MatriculaPromocionService } from './matricula-promocion.service.js';
 import {
   determinarPromocion,
   type AreaAnual,
@@ -23,10 +24,20 @@ export interface SituacionAcademicaRespuesta {
 
 @Injectable()
 export class PromocionService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(PromocionService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly matriculaPromocion: MatriculaPromocionService,
+  ) {}
 
   async calcular(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
     const matricula = await this.obtenerMatricula(matriculaId);
+    if (matricula.estado === 'RETIRADO' || matricula.estado === 'ANULADA') {
+      throw new UnprocessableEntityException(
+        `No se puede calcular la promoción de una matrícula con estado ${matricula.estado}`,
+      );
+    }
     const gradoNumero = Number.parseInt(matricula.seccion_grado_anio?.grado.nombre ?? '', 10);
     const esperadas = await this.prisma.componente_grado_competencia.findMany({
       where: {
@@ -79,6 +90,9 @@ export class PromocionService {
         detalle: evaluacion.detalle as unknown as Prisma.InputJsonValue,
         fecha_calculo: new Date(),
       },
+    });
+    await this.matriculaPromocion.dispararMatriculaSiguienteAnio(matriculaId).catch((err) => {
+      this.logger.warn(`Error al disparar matrícula siguiente: ${err}`);
     });
     return this.respuesta(matricula, evaluacion.situacion, evaluacion.detalle, guardado.fecha_calculo);
   }
