@@ -31,8 +31,9 @@ export interface DatosEtapa {
  *  4. Sin cambios en la ficha → PENDIENTE_CONFIRMACION_FICHA
  */
 export function calcularEtapaContinuidad(datos: DatosEtapa): EtapaContinuidad | null {
-  if (datos.estado !== 'PENDIENTE') return null;
-
+  if (datos.estado !== 'PENDIENTE') {
+    return null;
+  }
   const tieneObligaciones = datos.cantidadObligaciones > 0;
 
   if (tieneObligaciones) {

@@ -26,22 +26,27 @@ export class MatriculaPromocionService {
         resultado_promocion: { select: { resultado: true } },
       },
     });
-
-    if (!matricula) return;
+if (!matricula) {
+      return;
+    }
     if (
       matricula.estado === estado_matricula.RETIRADO ||
       matricula.estado === estado_matricula.ANULADA
-    )
+    ) {
       return;
-    if (matricula.anio_escolar.activo !== estado_anio_escolar.ACTIVO) return;
+    }
+    if (matricula.anio_escolar.activo !== estado_anio_escolar.ACTIVO) {
+      return;
+    }
 
     const resultado = matricula.resultado_promocion?.resultado;
     if (
       !resultado ||
       (resultado !== tipo_resultado_promocion.PROMOVIDO &&
         resultado !== tipo_resultado_promocion.NO_PROMOVIDO)
-    )
+    ) {
       return;
+    }
 
     // Buscar el año POR_ABRIR de la misma institución
     const anioPorAbrir = await this.prisma.anio_escolar.findFirst({
@@ -53,11 +58,12 @@ export class MatriculaPromocionService {
       orderBy: { anio: 'asc' },
     });
 
-    if (!anioPorAbrir) return;
+    if (!anioPorAbrir) {
+      return;
+    }
 
     // Determinar el grado destino
     let gradoDestinoId: string | null = null;
-
     if (resultado === tipo_resultado_promocion.NO_PROMOVIDO) {
       // Mismo grado
       gradoDestinoId = matricula.seccion_grado_anio?.grado_id ?? null;
@@ -83,7 +89,9 @@ export class MatriculaPromocionService {
       }
     }
 
-    if (!gradoDestinoId) return;
+    if (!gradoDestinoId) {
+      return;
+    }
 
     // Obtener todas las secciones del grado destino en el año POR_ABRIR con su conteo de ocupadas
     const seccionesDestino = await this.prisma.seccion_grado_anio.findMany({

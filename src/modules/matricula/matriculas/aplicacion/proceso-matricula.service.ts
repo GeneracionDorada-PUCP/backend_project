@@ -148,7 +148,9 @@ export class ProcesoMatriculaService {
         });
         const vistos = new Set<string>();
         for (const ret of retiradasPrevias) {
-          if (vistos.has(ret.estudiante_id)) continue;
+          if (vistos.has(ret.estudiante_id)) {
+          continue;
+        }
           vistos.add(ret.estudiante_id);
           filas.push(
             this.aFila(
