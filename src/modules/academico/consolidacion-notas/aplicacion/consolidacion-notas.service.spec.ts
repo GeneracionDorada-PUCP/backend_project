@@ -119,6 +119,7 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
       findMany: vi.fn().mockResolvedValue([]),
     },
     log_auditoria: {
+      findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({ id: 'audit-1' }),
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -176,6 +177,30 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
 }
 
 describe('ConsolidacionNotasService', () => {
+  it('confirma únicamente la asignación y el periodo guardados', async () => {
+    const { servicio, base } = crearServicio();
+    await servicio.guardar(ASIGNACION, PERIODO, CUENTA);
+    expect(base.log_auditoria.create).toHaveBeenCalledWith({
+      data: {
+        cuenta_usuario_id: CUENTA,
+        accion: 'CONFIRMAR_CONSOLIDACION_CURSO',
+        entidad_afectada: 'asignacion_curso',
+        entidad_id: ASIGNACION,
+        datos_despues: { periodoAcademicoId: PERIODO },
+        resultado: 'EXITO',
+      },
+    });
+  });
+
+  it('recupera la confirmación propia al recargar sin heredar la de otro curso', async () => {
+    const { servicio, base } = crearServicio();
+    vi.spyOn(servicio as any, 'leerPersistidos').mockResolvedValue({ completo: true });
+    base.log_auditoria.findFirst.mockImplementation(async ({ where }: any) =>
+      where.entidad_id === ASIGNACION ? { id: 'confirmacion' } : null,
+    );
+    expect((await servicio.consultar(ASIGNACION, PERIODO, CUENTA)).consolidacionConfirmada).toBe(true);
+    expect((await servicio.consultar('otro-curso', PERIODO, CUENTA)).consolidacionConfirmada).toBe(false);
+  });
   it('hereda la competencia del padre y no cuenta el padre como evidencia adicional', async () => {
     const { servicio } = crearServicio();
     const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
@@ -232,7 +257,7 @@ describe('ConsolidacionNotasService', () => {
     expect(base.entregable.findMany).toHaveBeenCalled();
   });
 
-  it('mantiene pendiente una competencia exigible sin hojas evaluables', async () => {
+  it('marca como no trabajada una competencia exigible sin hojas evaluables', async () => {
     const { servicio, base, competencias } = crearServicio();
     base.entregable.findMany.mockResolvedValue([]);
     competencias.consultar.mockResolvedValue({
@@ -242,10 +267,10 @@ describe('ConsolidacionNotasService', () => {
     });
     const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
     expect(respuesta.resultados[0]).toMatchObject({
-      estado: 'PENDIENTE',
-      faltantes: ['SIN_HOJAS_EVALUABLES'],
+      estado: 'NO_TRABAJADA',
+      faltantes: [],
     });
-    expect(respuesta.completo).toBe(false);
+    expect(respuesta.completo).toBe(true);
   });
 
   it('excluye una evidencia con exoneración autorizada y guarda SIN_NOTA si todas aplican', async () => {

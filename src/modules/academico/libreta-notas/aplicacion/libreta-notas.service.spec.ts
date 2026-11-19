@@ -150,6 +150,20 @@ function crear(encontrada: unknown = matricula) {
 }
 
 describe('LibretaNotasService', () => {
+  it('permite a un tutor consultar su curso fuera de su tutoría sin mostrar otros cursos', async () => {
+    const { service, seccionTutor } = crear();
+    seccionTutor.buscarSeccionDelTutor.mockResolvedValue(null);
+    const libreta = await service.consultar(usuario('Tutor', 'Docente'), 'matricula', 'propio');
+    expect(libreta.cursos.map(c => c.asignacionCursoId)).toEqual(['propio']);
+    expect(libreta.cursos[0].detalleDisponible).toBe(true);
+    expect(libreta.competencias[0].bimestres[0].nivelLogro).toBe('A');
+  });
+
+  it('rechaza un curso ajeno aunque el usuario también sea tutor', async () => {
+    const { service } = crear();
+    await expect(service.consultar(usuario('Tutor', 'Docente'), 'matricula', 'ajeno'))
+      .rejects.toBeInstanceOf(NotFoundException);
+  });
   it('para Tutor limita las matrículas a la única sección resuelta por asistencia', async () => {
     const { service, prisma, seccionTutor } = crear();
     seccionTutor.buscarSeccionDelTutor.mockResolvedValue({

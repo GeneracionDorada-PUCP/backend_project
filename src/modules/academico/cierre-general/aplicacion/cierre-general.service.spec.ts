@@ -70,17 +70,18 @@ function crear(opciones: Opciones = {}) {
       }),
     ),
   };
+  const persistidos = vi.fn().mockResolvedValue({ completo: true, resultados: [] });
   const service = new CierreGeneralService(
     prisma as unknown as PrismaService,
     competencias as never,
-    { consultarResultadosOficiales: vi.fn().mockResolvedValue({ resultados: [] }) } as never,
+    { consultarResultadosOficiales: vi.fn().mockResolvedValue({ resultados: [] }), consultarPersistidos: persistidos } as never,
     { consultarCobertura: vi.fn().mockResolvedValue({ competenciasFaltantes: [] }) } as never,
     {
       validarParaCierre: vi.fn().mockResolvedValue([]),
       consolidarAutomaticamente: vi.fn().mockResolvedValue({ estado: 'CONSOLIDADA' }),
     } as never,
   );
-  return { service, tx, prisma };
+  return { service, tx, prisma, persistidos };
 }
 
 async function capturar(promesa: Promise<unknown>) {
@@ -94,6 +95,13 @@ async function capturar(promesa: Promise<unknown>) {
 }
 
 describe('CierreGeneralService', () => {
+  it('bloquea el cierre con contenidos finalizados pero sin notas oficiales', async () => {
+    const { service, tx, persistidos } = crear();
+    persistidos.mockResolvedValue({ completo: false, resultados: [] });
+    const error = await capturar(service.cerrar(PERIODO, 'director'));
+    expect(error.codigo).toBe(CODIGO_CIERRE_BLOQUEADO);
+    expect(tx.periodo_academico.update).not.toHaveBeenCalled();
+  });
   it('no permite el cierre si un curso evaluable está EN_PROCESO y muestra cuál falta', async () => {
     const { service, tx } = crear({ finalizadas: ['a1'] });
 

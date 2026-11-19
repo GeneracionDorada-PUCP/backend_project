@@ -99,7 +99,10 @@ export class LibretaNotasService {
     asignacionCursoId?: string,
     seccionGradoAnioId?: string,
   ): Promise<EstudianteLibreta[]> {
-    const { filtro } = await this.accesoDe(usuario);
+    const { filtro, asignacionesPropias } = await this.accesoDe(usuario, Boolean(asignacionCursoId));
+    if (asignacionCursoId && asignacionesPropias !== null && !asignacionesPropias.has(asignacionCursoId)) {
+      throw new NotFoundException('Asignación de curso no accesible');
+    }
     let seccionId: string | undefined;
     if (asignacionCursoId) {
       const asignacion = await this.prisma.asignacion_curso.findUnique({
@@ -111,7 +114,7 @@ export class LibretaNotasService {
       }
       seccionId = asignacion.horario.seccion_grado_anio_id;
     }
-    const seccionFiltrada = seccionGradoAnioId ?? seccionId;
+    const seccionFiltrada = seccionId ?? seccionGradoAnioId;
     const matriculas = await this.prisma.matricula.findMany({
       where: {
         anio_escolar_id: anioEscolarId,
@@ -187,8 +190,12 @@ export class LibretaNotasService {
   async consultar(
     usuario: UsuarioAutenticado,
     matriculaId: string,
+    asignacionCursoId?: string,
   ): Promise<LibretaNotasRespuesta> {
-    const acceso = await this.accesoDe(usuario);
+    const acceso = await this.accesoDe(usuario, Boolean(asignacionCursoId));
+    if (asignacionCursoId && acceso.asignacionesPropias !== null && !acceso.asignacionesPropias.has(asignacionCursoId)) {
+      throw new NotFoundException('Asignación de curso no accesible');
+    }
     const matricula = await this.prisma.matricula.findFirst({
       where: { id: matriculaId, estado: estado_matricula.CONFIRMADA, ...acceso.filtro },
       select: {
@@ -279,7 +286,11 @@ export class LibretaNotasService {
     }));
     const tipoRegistro = anio.configuracion_evaluacion?.tipo_registro ?? null;
     const seccion = matricula.seccion_grado_anio;
-    const asignaciones = seccion?.horario?.asignacion_curso ?? [];
+    const asignaciones = (seccion?.horario?.asignacion_curso ?? [])
+      .filter((item) => !asignacionCursoId || item.id === asignacionCursoId);
+    if (asignacionCursoId && !asignaciones.length) {
+      throw new NotFoundException('El estudiante no pertenece al curso solicitado');
+    }
     const persona = matricula.estudiante.persona;
     const base = {
       matriculaId: matricula.id,
@@ -575,7 +586,7 @@ export class LibretaNotasService {
    * sus representados; el tutor, su sección; el docente, las secciones donde enseña, pero solo el
    * detalle de sus propios cursos. El permiso se decide siempre con datos del servidor.
    */
-  private async accesoDe(usuario: UsuarioAutenticado): Promise<AccesoLibreta> {
+  private async accesoDe(usuario: UsuarioAutenticado, modoCurso = false): Promise<AccesoLibreta> {
     const seccionesTutoradas = new Set<string>();
     const representados = new Set<string>();
     if (usuario.roles.includes(Rol.DIRECTOR) || usuario.roles.includes(Rol.ADMINISTRADOR)) {
@@ -613,7 +624,8 @@ export class LibretaNotasService {
         seccionesTutoradas.add(seccion.id);
       }
     }
-    if (usuario.roles.includes(Rol.DOCENTE) && !usuario.roles.includes(Rol.TUTOR)) {
+    if ((usuario.roles.includes(Rol.DOCENTE) && !usuario.roles.includes(Rol.TUTOR)) ||
+        (modoCurso && (usuario.roles.includes(Rol.DOCENTE) || usuario.roles.includes(Rol.TUTOR)))) {
       const docente = await this.prisma.docente.findFirst({
         where: { persona_id: cuenta.persona_id, activo: true },
         select: {

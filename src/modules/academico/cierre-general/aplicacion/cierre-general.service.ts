@@ -214,7 +214,23 @@ export class CierreGeneralService {
       ? evaluarCierreGeneral(asignacionesVisibles)
       : evaluacionGlobal;
     const asignacionesDetalladas = await Promise.all(
-      evaluacion.asignaciones.map(async (fila): Promise<FilaCierreGeneralDetallada> => {
+      evaluacionGlobal.asignaciones.map(async (fila): Promise<FilaCierreGeneralDetallada> => {
+        if (!fila.bloquea && fila.configuracion === 'CONFIGURADA') {
+          const oficiales = await this.consolidacionNotas.consultarPersistidos(
+            cliente, fila.asignacionCursoId, periodoAcademicoId,
+          );
+          const pendientes = oficiales.resultados.filter((item) => !item.completo);
+          return {
+            ...fila,
+            bloquea: !oficiales.completo,
+            motivo: oficiales.completo ? null : 'Falta guardar la consolidación oficial por competencias',
+            detalleBloqueos: pendientes.map((item) => ({
+              matriculaId: item.matriculaId, estudiante: item.estudiante,
+              competenciaId: item.competenciaId, competencia: item.competencia,
+              estado: item.estado, entregables: [],
+            })),
+          };
+        }
         if (!fila.bloquea || fila.configuracion !== 'CONFIGURADA') {
           return { ...fila, detalleBloqueos: [] };
         }
@@ -287,8 +303,12 @@ export class CierreGeneralService {
       ...evaluacion,
       // El filtro solo limita la información mostrada; el permiso de cierre siempre se evalúa
       // contra todos los cursos del bimestre.
-      puedeCerrar: evaluacionGlobal.puedeCerrar && bloqueosAnuales.length === 0,
-      asignaciones: asignacionesDetalladas,
+      puedeCerrar: evaluacionGlobal.puedeCerrar &&
+        asignacionesDetalladas.every((fila) => !fila.bloquea) && bloqueosAnuales.length === 0,
+      asignaciones: seccionGradoAnioId
+        ? asignacionesDetalladas.filter((fila) =>
+            configuraciones.get(fila.asignacionCursoId)?.seccionGradoAnioId === seccionGradoAnioId)
+        : asignacionesDetalladas,
       bloqueosAnuales,
       periodosAnio,
       periodoAcademicoId,
