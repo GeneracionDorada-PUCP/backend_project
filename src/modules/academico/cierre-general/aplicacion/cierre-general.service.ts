@@ -73,6 +73,36 @@ export class CierreGeneralService {
     private readonly consolidacionAnual: ConsolidacionAnualService,
   ) {}
 
+  async abrir(periodoAcademicoId: string, usuarioId: string) {
+    const periodo = await this.periodo(this.prisma, periodoAcademicoId);
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
+      await tx.$executeRaw`SELECT id FROM anio_escolar WHERE id = ${periodo.anio_escolar_id}::uuid FOR UPDATE`;
+      const anio = await tx.anio_escolar.findUnique({ where: { id: periodo.anio_escolar_id } });
+      if (anio?.activo !== 'ACTIVO') throw new ConflictException('El año escolar debe estar activo');
+      const periodos = await tx.periodo_academico.findMany({
+        where: { anio_escolar_id: periodo.anio_escolar_id }, orderBy: { orden: 'asc' },
+      });
+      const actual = periodos.find(p => p.id === periodoAcademicoId);
+      if (!actual || actual.estado !== estado_periodo.POR_ABRIR) {
+        throw new ConflictException('Solo se puede abrir un periodo POR_ABRIR');
+      }
+      if (periodos.some(p => p.estado === estado_periodo.ABIERTO) ||
+          periodos.some(p => p.orden < actual.orden && p.estado !== estado_periodo.CERRADO)) {
+        throw new ConflictException('Cierra los periodos anteriores antes de abrir el siguiente');
+      }
+      const abierto = await tx.periodo_academico.update({
+        where: { id: actual.id }, data: { estado: estado_periodo.ABIERTO, fecha_cierre: null },
+      });
+      await tx.log_auditoria.create({ data: {
+        cuenta_usuario_id: usuarioId, accion: 'ABRIR_PERIODO_ACADEMICO',
+        entidad_afectada: 'periodo_academico', entidad_id: actual.id,
+        datos_antes: { estado: actual.estado }, datos_despues: { estado: abierto.estado }, resultado: 'EXITO',
+      } });
+      return abierto;
+    });
+  }
+
   /** Vista previa de solo lectura: qué asignaciones impiden cerrar el bimestre. */
   async verificar(
     periodoAcademicoId: string,
