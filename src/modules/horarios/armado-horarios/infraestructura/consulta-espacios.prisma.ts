@@ -26,6 +26,16 @@ export class ConsultaEspaciosPrisma implements ConsultaEspacios {
     return registro ? aEspacioResumen(registro) : null;
   }
 
+  async obtenerVarios(espacioIds: readonly string[]): Promise<EspacioResumen[]> {
+    if (espacioIds.length === 0) {
+      return [];
+    }
+    const registros = await this.prisma.espacio.findMany({
+      where: { id: { in: [...espacioIds] } },
+    });
+    return registros.map(aEspacioResumen);
+  }
+
   async listarActivos(): Promise<EspacioResumen[]> {
     const registros = await this.prisma.espacio.findMany({
       where: { activo: true },

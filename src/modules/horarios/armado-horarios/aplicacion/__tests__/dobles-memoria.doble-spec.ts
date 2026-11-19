@@ -88,9 +88,23 @@ export class ConsultaOcupacionDocenteMemoria extends ConsultaOcupacionDocente {
 
 export class ConsultaEspaciosMemoria extends ConsultaEspacios {
   readonly espacios = new Map<string, EspacioResumen>();
+  /** Cuántas lecturas se hicieron, para comprobar que no se pide un espacio por vez. */
+  lecturasUnitarias = 0;
+  lecturasPorLote = 0;
 
   obtener(espacioId: string): Promise<EspacioResumen | null> {
+    this.lecturasUnitarias += 1;
     return Promise.resolve(this.espacios.get(espacioId) ?? null);
+  }
+
+  obtenerVarios(espacioIds: readonly string[]): Promise<EspacioResumen[]> {
+    this.lecturasPorLote += 1;
+    return Promise.resolve(
+      espacioIds.flatMap((id) => {
+        const espacio = this.espacios.get(id);
+        return espacio ? [espacio] : [];
+      }),
+    );
   }
 
   listarActivos(): Promise<EspacioResumen[]> {

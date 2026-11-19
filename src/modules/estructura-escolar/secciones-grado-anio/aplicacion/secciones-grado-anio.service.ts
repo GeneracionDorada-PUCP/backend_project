@@ -543,12 +543,17 @@ export class SeccionesGradoAnioService {
 
   private async exigirSinHorarioAprobado(seccionId: string): Promise<void> {
     const aprobado = await this.prisma.horario.findFirst({
-      where: { seccion_grado_anio_id: seccionId, estado: 'PUBLICADO' },
+      where: {
+        seccion_grado_anio_id: seccionId,
+        estado: 'PUBLICADO',
+        // Solo estorba si alguna clase usa el aula base por no tener espacio propio.
+        asignacion_curso: { some: { bloque_horario: { some: { espacio_id: null } } } },
+      },
       select: { id: true },
     });
     if (aprobado) {
       throw new ConflictException(
-        'No se puede quitar el aula base: la sección tiene un horario aprobado y sus clases quedarían sin aula',
+        'No se puede quitar el aula base: el horario aprobado tiene clases sin espacio propio que quedarían sin aula',
       );
     }
   }
@@ -603,6 +608,22 @@ export class SeccionesGradoAnioService {
     const espacio = await this.prisma.espacio.findUnique({ where: { id: espacioId } });
     if (espacio) {
       this.exigirCapacidad(espacio, aforo);
+    }
+  }
+
+  /** Subir el aforo no puede dejar una clase en un espacio propio donde la sección ya no cabe. */
+  private async exigirCapacidadDeEspaciosPropios(seccionId: string, aforo: number): Promise<void> {
+    const clase = await this.prisma.bloque_horario.findFirst({
+      where: {
+        asignacion_curso: { horario: { seccion_grado_anio_id: seccionId } },
+        espacio: { capacidad: { lt: aforo } },
+      },
+      select: { espacio: { select: { nombre: true, capacidad: true } } },
+    });
+    if (clase?.espacio) {
+      throw new ConflictException(
+        `El aforo (${aforo}) supera la capacidad del espacio '${clase.espacio.nombre}' (${clase.espacio.capacidad}), que usa una clase del horario de la sección`,
+      );
     }
   }
 
@@ -693,6 +714,9 @@ export class SeccionesGradoAnioService {
       await this.validarAulaBase(datos.espacioId, aforoResultante, seccion.anio_escolar_id, id);
     } else if (datos.espacioId === undefined && datos.aforo !== undefined && seccion.espacio_id) {
       await this.exigirCapacidadDelAula(seccion.espacio_id, aforoResultante);
+    }
+    if (datos.aforo !== undefined && datos.aforo > seccion.aforo) {
+      await this.exigirCapacidadDeEspaciosPropios(id, datos.aforo);
     }
 
     const data: Prisma.seccion_grado_anioUpdateInput = {};

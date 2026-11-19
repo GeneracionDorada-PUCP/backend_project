@@ -37,6 +37,7 @@ function bloque(id: string, dia: string, franja: string) {
 /** Horario guardado con un curso de 2 horas (martes, franjas f5 y f6) del docente d1 */
 function registroHorario(
   bloques = [bloque('b1', DiaSemana.MARTES, 'f5'), bloque('b2', DiaSemana.MARTES, 'f6')],
+  aulaBaseId: string | null = null,
 ) {
   return {
     id: HORARIO_ID,
@@ -46,7 +47,7 @@ function registroHorario(
     fecha_publicacion: null,
     fecha_creacion: MODIFICADO,
     fecha_modificacion: MODIFICADO,
-    seccion_grado_anio: { anio_escolar_id: 'anio-2026' },
+    seccion_grado_anio: { anio_escolar_id: 'anio-2026', espacio_id: aulaBaseId },
     asignacion_curso: [
       {
         id: 'asig-1',
@@ -234,5 +235,100 @@ describe('RepositorioHorarioPrisma: espacio propio de las clases', () => {
     await repositorio.guardar(horario);
 
     expect(tx.bloque_horario.update).not.toHaveBeenCalled();
+  });
+
+  describe('última defensa contra choques de espacio', () => {
+    const colocarEnLunes = (
+      horario: ReturnType<typeof crearRepositorio>['horario'],
+      espacioId?: string,
+    ) =>
+      horario.colocarClase(
+        {
+          componenteId: 'curso-1',
+          docenteId: 'd1',
+          dia: DiaSemana.LUNES,
+          franjaIds: ['f1'],
+          ...(espacioId ? { espacioId } : {}),
+        },
+        {
+          jornada: jornadaDePrueba(),
+          ocupacionDocente: [],
+          horasSemanales: null,
+          aulaBaseId: 'base',
+        },
+      );
+
+    const bloqueosDeEspacio = (tx: ReturnType<typeof crearRepositorio>['tx']) =>
+      tx.$executeRaw.mock.calls.filter(
+        (llamada) =>
+          (llamada[0] as TemplateStringsArray).join('').includes('pg_advisory_xact_lock') &&
+          llamada.slice(1).some((valor) => valor === 7003),
+      );
+
+    it('bloquea el espacio efectivo de la clase nueva: su aula base si no tiene espacio propio', async () => {
+      const { repositorio, horario, tx } = crearRepositorio({
+        registro: registroHorario(undefined, 'base'),
+      });
+      colocarEnLunes(horario);
+
+      await repositorio.guardar(horario);
+
+      expect(bloqueosDeEspacio(tx)).toHaveLength(1);
+      expect(bloqueosDeEspacio(tx)[0]!.slice(1)).toContain('base');
+    });
+
+    it('si otra sección ya ocupa ese aula a esa hora, rechaza con un cruce de espacio y no escribe', async () => {
+      const { repositorio, horario, tx } = crearRepositorio({
+        registro: registroHorario(undefined, 'base'),
+      });
+      colocarEnLunes(horario);
+      tx.bloque_horario.findMany.mockImplementation(({ where }: { where: { AND?: unknown } }) =>
+        Promise.resolve(
+          where.AND
+            ? [
+                {
+                  dia_semana: DiaSemana.LUNES,
+                  franja_horaria_id: 'f1',
+                  asignacion_curso: { horario: { seccion_grado_anio_id: 'otra' } },
+                },
+              ]
+            : [],
+        ),
+      );
+
+      const falla = repositorio.guardar(horario);
+
+      await expect(falla).rejects.toMatchObject({
+        response: {
+          codigo: 'CRUCE',
+          detalle: [
+            expect.objectContaining({ tipo: 'ESPACIO', seccionId: 'otra', franjaId: 'f1' }),
+          ],
+        },
+      });
+      expect(tx.bloque_horario.createMany).not.toHaveBeenCalled();
+    });
+
+    it('una clase sin espacio propio en una sección sin aula base no toma ningún bloqueo de espacio', async () => {
+      const { repositorio, horario, tx } = crearRepositorio();
+      horario.colocarClase(
+        { componenteId: 'curso-1', docenteId: 'd1', dia: DiaSemana.LUNES, franjaIds: ['f1'] },
+        { jornada: jornadaDePrueba(), ocupacionDocente: [], horasSemanales: null },
+      );
+
+      await repositorio.guardar(horario);
+
+      expect(bloqueosDeEspacio(tx)).toHaveLength(0);
+    });
+
+    it('si no hay clases nuevas ni cambios de espacio no revisa nada de espacios', async () => {
+      const { repositorio, horario, tx } = crearRepositorio({
+        registro: registroHorario(undefined, 'base'),
+      });
+
+      await repositorio.guardar(horario);
+
+      expect(bloqueosDeEspacio(tx)).toHaveLength(0);
+    });
   });
 });

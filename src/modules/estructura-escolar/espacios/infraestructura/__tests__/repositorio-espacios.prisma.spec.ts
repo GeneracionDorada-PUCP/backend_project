@@ -204,6 +204,28 @@ describe('RepositorioEspaciosPrisma', () => {
       });
     });
 
+    it('seccionesQueExcedenCapacidad cuenta también las secciones con clases en ese espacio', async () => {
+      const { prisma, repositorio } = crear();
+      prisma.seccion_grado_anio.findMany.mockResolvedValue([]);
+
+      await repositorio.seccionesQueExcedenCapacidad('e1', 20);
+
+      expect(prisma.seccion_grado_anio.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: [
+              { espacio_id: 'e1' },
+              {
+                horario: {
+                  asignacion_curso: { some: { bloque_horario: { some: { espacio_id: 'e1' } } } },
+                },
+              },
+            ],
+          }) as unknown,
+        }),
+      );
+    });
+
     it('seccionesQueExcedenCapacidad pide las de aforo mayor, en años no cerrados', async () => {
       const { prisma, repositorio } = crear();
       prisma.seccion_grado_anio.findMany.mockResolvedValue([
@@ -214,11 +236,10 @@ describe('RepositorioEspaciosPrisma', () => {
 
       expect(prisma.seccion_grado_anio.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            espacio_id: 'e1',
+          where: expect.objectContaining({
             aforo: { gt: 20 },
             anio_escolar: { activo: { not: 'CERRADO' } },
-          },
+          }) as unknown,
         }),
       );
       expect(secciones).toEqual([{ nombre: 'A', gradoNombre: '1.°', anio: 2026, aforo: 30 }]);

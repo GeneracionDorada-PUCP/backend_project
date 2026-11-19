@@ -14,10 +14,11 @@ import { TipoCruce } from '../dominio/modelo/tipo-cruce.js';
 /** Claves del bloqueo de aviso (advisory lock) de PostgreSQL, separadas por tipo de recurso. */
 const CLAVE_BLOQUEO_HORARIO = 7001;
 const CLAVE_BLOQUEO_DOCENTE = 7002;
+const CLAVE_BLOQUEO_ESPACIO = 7003;
 
 const INCLUDE_ESCRITURA = {
   ...INCLUDE_HORARIO,
-  seccion_grado_anio: { select: { anio_escolar_id: true } },
+  seccion_grado_anio: { select: { anio_escolar_id: true, espacio_id: true } },
 } satisfies Prisma.horarioInclude;
 
 type HorarioParaEscribir = Prisma.horarioGetPayload<{ include: typeof INCLUDE_ESCRITURA }>;
@@ -30,7 +31,11 @@ interface CambioAsignacion {
   bloquesACrear: BloqueHorarioEntity[];
   idsBloquesABorrar: string[];
   /** Bloques que siguen en la misma celda pero cambiaron de espacio propio. */
-  bloquesConOtroEspacio: Array<{ id: string; espacioId: string | null }>;
+  bloquesConOtroEspacio: Array<{
+    id: string;
+    espacioId: string | null;
+    bloque: BloqueHorarioEntity;
+  }>;
 }
 
 /**
@@ -101,6 +106,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
         actual.seccion_grado_anio.anio_escolar_id,
         cambios,
       );
+      await this.protegerEspacios(tx, horarioId, actual, cambios);
       await this.aplicarCambios(tx, horarioId, cambios);
       await this.actualizarCabecera(tx, horarioId, horario);
     });
@@ -171,7 +177,7 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
         bloquesConOtroEspacio: asignacion.bloques.flatMap((bloque) => {
           const enBaseDeLaCelda = espacioEnBase.get(bloque.clave);
           return enBaseDeLaCelda && enBaseDeLaCelda.espacioId !== bloque.espacioId
-            ? [{ id: enBaseDeLaCelda.id, espacioId: bloque.espacioId }]
+            ? [{ id: enBaseDeLaCelda.id, espacioId: bloque.espacioId, bloque }]
             : [];
         }),
         idsBloquesABorrar: enBase
@@ -255,6 +261,88 @@ export class RepositorioHorarioPrisma implements RepositorioHorario {
       franjaId: choque.franja_horaria_id,
       seccionId: choque.asignacion_curso.horario.seccion_grado_anio_id,
     }));
+  }
+
+  /** Toma el bloqueo de cada espacio que se va a ocupar y revisa que nadie más lo tenga en esas celdas. */
+  private async protegerEspacios(
+    tx: Prisma.TransactionClient,
+    horarioId: string,
+    actual: HorarioParaEscribir,
+    cambios: readonly CambioAsignacion[],
+  ): Promise<void> {
+    const { espacio_id: aulaBaseId, anio_escolar_id: anioEscolarId } = actual.seccion_grado_anio;
+    const celdasPorEspacio = this.celdasPorEspacio(aulaBaseId, cambios);
+    await this.bloquearEspacios(tx, [...celdasPorEspacio.keys()]);
+    await this.verificarCrucesEspacio(tx, horarioId, anioEscolarId, celdasPorEspacio);
+  }
+
+  /**
+   * Celdas que se escriben (clases nuevas y cambios de espacio) agrupadas por el espacio que ocuparán: el
+   * propio o, si no lo tienen, el aula base de la sección. Las que no ocupan ningún espacio no cuentan.
+   */
+  private celdasPorEspacio(
+    aulaBaseId: string | null,
+    cambios: readonly CambioAsignacion[],
+  ): Map<string, BloqueHorarioEntity[]> {
+    const celdas = new Map<string, BloqueHorarioEntity[]>();
+    for (const cambio of cambios) {
+      const escritos = [
+        ...cambio.bloquesACrear,
+        ...cambio.bloquesConOtroEspacio.map((c) => c.bloque),
+      ];
+      for (const bloque of escritos) {
+        const espacioId = bloque.espacioId ?? aulaBaseId;
+        if (espacioId) {
+          celdas.set(espacioId, [...(celdas.get(espacioId) ?? []), bloque]);
+        }
+      }
+    }
+    return celdas;
+  }
+
+  /** Bloqueo por espacio, en orden, para que dos guardados a la vez no se crucen sin verse. */
+  private async bloquearEspacios(
+    tx: Prisma.TransactionClient,
+    espacioIds: readonly string[],
+  ): Promise<void> {
+    for (const espacioId of [...espacioIds].sort()) {
+      await this.bloquear(tx, CLAVE_BLOQUEO_ESPACIO, espacioId);
+    }
+  }
+
+  /**
+   * Última defensa contra los choques de espacio, con los bloqueos tomados. El índice único de la base solo
+   * cubre dos clases con el mismo espacio propio; no ve una clase que hereda el aula base de su sección.
+   */
+  private async verificarCrucesEspacio(
+    tx: Prisma.TransactionClient,
+    horarioId: string,
+    anioEscolarId: string,
+    celdasPorEspacio: ReadonlyMap<string, readonly BloqueHorarioEntity[]>,
+  ): Promise<void> {
+    const cruces: Cruce[] = [];
+    for (const [espacioId, bloques] of celdasPorEspacio) {
+      const choques = await tx.bloque_horario.findMany({
+        where: filtroDeChoquesDeEspacio(bloques, espacioId, horarioId, anioEscolarId),
+        select: SELECCION_CHOQUE,
+      });
+      cruces.push(
+        ...choques.map((choque) => ({
+          tipo: TipoCruce.ESPACIO,
+          dia: aDiaSemana(choque.dia_semana),
+          franjaId: choque.franja_horaria_id,
+          seccionId: choque.asignacion_curso.horario.seccion_grado_anio_id,
+          espacioId,
+        })),
+      );
+    }
+    if (cruces.length > 0) {
+      throw new ConflictException({
+        message: 'El espacio ya está ocupado por otra sección en alguna de las franjas',
+        codigo: 'CRUCE',
+        detalle: cruces,
+      });
+    }
   }
 
   private async aplicarCambios(
@@ -412,6 +500,36 @@ function filtroDeChoques(
         id: { not: horarioId },
         seccion_grado_anio: { anio_escolar_id: anioEscolarId },
       },
+    },
+  };
+}
+
+/**
+ * Clases de otras secciones del año que, en esas celdas, ocupan ese espacio: como espacio propio o por
+ * heredar el aula base de su sección.
+ */
+function filtroDeChoquesDeEspacio(
+  bloques: readonly BloqueHorarioEntity[],
+  espacioId: string,
+  horarioId: string,
+  anioEscolarId: string,
+): Prisma.bloque_horarioWhereInput {
+  return {
+    OR: bloques.map((bloque) => ({
+      dia_semana: dia_semana[bloque.dia],
+      franja_horaria_id: bloque.franjaId,
+    })),
+    asignacion_curso: {
+      horario: { id: { not: horarioId }, seccion_grado_anio: { anio_escolar_id: anioEscolarId } },
+    },
+    AND: {
+      OR: [
+        { espacio_id: espacioId },
+        {
+          espacio_id: null,
+          asignacion_curso: { horario: { seccion_grado_anio: { espacio_id: espacioId } } },
+        },
+      ],
     },
   };
 }
