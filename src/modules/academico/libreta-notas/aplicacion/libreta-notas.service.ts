@@ -7,6 +7,7 @@ import { RepositorioSeccionTutor } from '../../../asistencia/compartido/dominio/
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
 import {
   ConsolidacionNotasService,
+  type ResultadoConsolidacion,
   type ResultadoOficialPeriodo,
 } from '../../consolidacion-notas/aplicacion/consolidacion-notas.service.js';
 import { evidenciaCalificada } from '../../consolidacion-notas/dominio/consolidacion-notas.js';
@@ -459,11 +460,7 @@ export class LibretaNotasService {
           consulta: await this.competenciasExigibles.consultar(curso.asignacionCursoId),
         })),
       ),
-      this.consolidacion.listarOficialesDeMatricula(
-        this.prisma,
-        matriculaId,
-        periodos.map((periodo) => periodo.id),
-      ),
+      this.resultadosCompetenciasVigentes(matriculaId, periodos, cursos),
       this.prisma.nota_competencia_anual.findMany({
         where: { matricula_id: matriculaId },
         select: { competencia_id: true, nivel_logro: { select: { nombre: true } } },
@@ -519,6 +516,126 @@ export class LibretaNotasService {
         };
       })
       .sort((a, b) => a.competencia.localeCompare(b.competencia));
+  }
+
+  /**
+   * Usa el cálculo actual para periodos abiertos y la fotografía persistida para periodos
+   * cerrados. Así, retirar una evidencia en B2 no deja visible en la libreta el nivel anterior
+   * guardado en nota_competencia_periodo; en cambio, B1 conserva exactamente su resultado oficial.
+   */
+  private async resultadosCompetenciasVigentes(
+    matriculaId: string,
+    periodos: PeriodoLibreta[],
+    cursos: CursoLibreta[],
+  ): Promise<ResultadoOficialPeriodo[]> {
+    const abiertos = periodos.filter((periodo) => periodo.estado === estado_periodo.ABIERTO);
+    const persistidos = periodos.length
+      ? await this.consolidacion.listarOficialesDeMatricula(
+          this.prisma,
+          matriculaId,
+          periodos.map((periodo) => periodo.id),
+        )
+      : [];
+    const idsAbiertos = new Set(abiertos.map((periodo) => periodo.id));
+    const oficiales = persistidos.filter((fila) => !idsAbiertos.has(fila.periodoAcademicoId));
+    if (!abiertos.length || typeof this.consolidacion.consultarResultadosOficiales !== 'function') {
+      return oficiales;
+    }
+
+    const resultados = await Promise.all(
+      cursos.flatMap((curso) =>
+        abiertos.map((periodo) =>
+          this.consolidacion.consultarResultadosOficiales(
+            this.prisma,
+            curso.asignacionCursoId,
+            periodo.id,
+          ),
+        ),
+      ),
+    );
+    const vigentes = new Map<
+      string,
+      { resultado: ResultadoConsolidacion; periodoAcademicoId: string }
+    >();
+    // NO_TRABAJADA es una decisión explícita del docente y debe conservarse también mientras
+    // el periodo está abierto. No se reutilizan aquí niveles CALIFICADO/PENDIENTE antiguos.
+    for (const fila of persistidos.filter(
+      (item) => idsAbiertos.has(item.periodoAcademicoId) && item.estado === 'NO_TRABAJADA',
+    )) {
+      vigentes.set(`${fila.competenciaId}:${fila.periodoAcademicoId}`, {
+        resultado: {
+          matriculaId,
+          estudiante: '',
+          competenciaId: fila.competenciaId,
+          competencia: '',
+          estado: 'NO_TRABAJADA',
+          entregablesAplicables: 0,
+          evidenciasCalificadas: 0,
+          evidenciasPendientes: 0,
+          exoneraciones: 0,
+          promedioExacto: null,
+          promedioMostrado: null,
+          nivelLogro: null,
+          completo: true,
+          faltantes: [],
+          hojasPendientes: [],
+          hojasNoVerificables: [],
+        },
+        periodoAcademicoId: fila.periodoAcademicoId,
+      });
+    }
+    for (const respuesta of resultados) {
+      const resultado = respuesta.resultados.find((item) => item.matriculaId === matriculaId);
+      if (!resultado) continue;
+      const clave = `${resultado.competenciaId}:${respuesta.periodoAcademicoId}`;
+      const anterior = vigentes.get(clave);
+      if (!anterior || this.debePreferirse(resultado, anterior.resultado)) {
+        vigentes.set(clave, { resultado, periodoAcademicoId: respuesta.periodoAcademicoId });
+      }
+    }
+    return [
+      ...oficiales,
+      ...[...vigentes.values()].map(({ resultado, periodoAcademicoId }) =>
+        this.aResultadoOficial(periodoAcademicoId, resultado),
+      ),
+    ];
+  }
+
+  /** Evita que una consulta sin hojas sobrescriba el aporte real de otro curso del área. */
+  private debePreferirse(
+    candidato: ResultadoConsolidacion,
+    anterior: ResultadoConsolidacion,
+  ): boolean {
+    if (candidato.entregablesAplicables !== anterior.entregablesAplicables) {
+      return candidato.entregablesAplicables > anterior.entregablesAplicables;
+    }
+    if (candidato.evidenciasCalificadas !== anterior.evidenciasCalificadas) {
+      return candidato.evidenciasCalificadas > anterior.evidenciasCalificadas;
+    }
+    if (candidato.entregablesAplicables === 0) {
+      return candidato.estado === 'NO_TRABAJADA' && anterior.estado !== 'NO_TRABAJADA';
+    }
+    const prioridad = {
+      CALIFICADO: 4,
+      EXONERADO_SIN_NOTA: 3,
+      NO_VERIFICABLE: 2,
+      PENDIENTE: 1,
+      NO_TRABAJADA: 0,
+    } as const;
+    return prioridad[candidato.estado] > prioridad[anterior.estado];
+  }
+
+  private aResultadoOficial(
+    periodoAcademicoId: string,
+    resultado: ResultadoConsolidacion,
+  ): ResultadoOficialPeriodo {
+    return {
+      competenciaId: resultado.competenciaId,
+      periodoAcademicoId,
+      estado: resultado.estado,
+      promedioMostrado: resultado.promedioMostrado,
+      nivelLogro: resultado.nivelLogro?.nombre ?? null,
+    };
   }
 
   private celdaCompetencia(

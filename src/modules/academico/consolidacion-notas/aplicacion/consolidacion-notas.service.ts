@@ -17,6 +17,7 @@ import {
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { bloquearAsignacionPeriodo } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 import {
+  clasificarPromedio,
   consolidarPromedioNumericoPonderado,
   consolidarPromedioCualitativoPonderado,
   evidenciaCalificada,
@@ -1137,13 +1138,7 @@ export class ConsolidacionNotasService {
                 ev.nota_original !== undefined
               ) {
                 const notaNum = Number(ev.nota_original);
-                const eq = contexto.equivalencias.find(
-                  (e) =>
-                    e.valorMinimo !== null &&
-                    e.valorMaximo !== null &&
-                    notaNum >= Number(e.valorMinimo) &&
-                    notaNum <= Number(e.valorMaximo),
-                );
+                const eq = clasificarPromedio(notaNum, contexto.equivalencias);
                 lvlNombre =
                   eq?.nombre?.toUpperCase() ?? ev.nivel_logro?.nombre?.toUpperCase() ?? null;
               } else if (ev.nivel_logro?.nombre) {
@@ -1188,13 +1183,16 @@ export class ConsolidacionNotasService {
         const esEmpateBimodal = totalEvidenciasConNivel > 1 && empatados.length > 1;
 
         let estadoFinal: EstadoConsolidacion = estado;
-        let nivelOficial = notaExistente?.nivel_logro
-          ? {
-              id: notaExistente.nivel_logro_id!,
-              nombre: notaExistente.nivel_logro.nombre,
-              valorOrdinal: notaExistente.nivel_logro.valor_ordinal,
-            }
-          : nivelSugerido;
+        let nivelOficial =
+          estado === 'PENDIENTE'
+            ? null
+            : notaExistente?.nivel_logro
+              ? {
+                  id: notaExistente.nivel_logro_id!,
+                  nombre: notaExistente.nivel_logro.nombre,
+                  valorOrdinal: notaExistente.nivel_logro.valor_ordinal,
+                }
+              : nivelSugerido;
 
         if (esEmpateBimodal) {
           if (notaExistente?.nivel_logro) {
@@ -1209,8 +1207,6 @@ export class ConsolidacionNotasService {
             nivelOficial = nivelSugerido;
             faltantes.push('EMPATE_SIN_RESOLVER');
           }
-        } else if (notaExistente?.nivel_logro && estado === 'PENDIENTE') {
-          estadoFinal = 'CALIFICADO';
         }
 
         const esValidacionManual =

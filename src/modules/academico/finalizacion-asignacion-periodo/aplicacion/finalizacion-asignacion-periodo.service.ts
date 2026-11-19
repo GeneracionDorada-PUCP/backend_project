@@ -337,6 +337,35 @@ export class FinalizacionAsignacionPeriodoService {
       };
     }
 
+    // Aunque los periodos intermedios no exigen todavía la cobertura anual, un curso sin ninguna
+    // hoja evaluable no puede finalizarse: no existe un registro académico que cerrar. Esto evita
+    // que el resultado "sin datos" se interprete como 100 % completado por la ruta de cierre.
+    const noTrabajadas = await cliente.nota_competencia_periodo.findMany({
+      where: {
+        periodo_academico_id: periodoAcademicoId,
+        competencia_id: { in: configuracion.competencias.map((competencia) => competencia.id) },
+        estado: estado_resultado_competencia.NO_TRABAJADA,
+      },
+      select: { competencia_id: true },
+    });
+    if (!noTrabajadas.length) {
+      const coberturaInicial = await this.validadorCobertura.validarCobertura(
+        cliente,
+        asignacionCursoId,
+        periodoAcademicoId,
+        configuracion.competencias,
+      );
+      if (!coberturaInicial.hojas.length && configuracion.competencias.length) {
+        return {
+          validacion: evaluarFinalizacion(configuracion, coberturaInicial, []),
+          competencias: configuracion.competencias.map((competencia) => ({
+            ...competencia,
+            noTrabajada: false,
+          })),
+        };
+      }
+    }
+
     const periodoActual = await cliente.periodo_academico.findUnique({
       where: { id: periodoAcademicoId },
       select: { anio_escolar_id: true, orden: true },
