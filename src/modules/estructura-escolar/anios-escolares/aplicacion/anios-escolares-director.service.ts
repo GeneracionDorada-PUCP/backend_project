@@ -77,7 +77,7 @@ function mapearConfiguracion(
     }[];
   } | null,
 ): ConfiguracionPensionesRespuesta | null {
-  if (!cfg) return null;
+  if (!cfg) {return null;}
   return {
     id: cfg.id,
     monto_matricula: Number(cfg.monto_matricula),
@@ -190,7 +190,7 @@ export class AniosEscolaresDirectorService {
       orderBy: { id: 'desc' },
       select: { id: true },
     });
-    if (vigente) return vigente.id;
+    if (vigente) {return vigente.id;}
 
     const ultima = await tx.politica_promocion.findFirst({
       orderBy: { id: 'desc' },
