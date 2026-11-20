@@ -337,9 +337,6 @@ export class FinalizacionAsignacionPeriodoService {
       };
     }
 
-    // Aunque los periodos intermedios no exigen todavía la cobertura anual, un curso sin ninguna
-    // hoja evaluable no puede finalizarse: no existe un registro académico que cerrar. Esto evita
-    // que el resultado "sin datos" se interprete como 100 % completado por la ruta de cierre.
     const noTrabajadas = await cliente.nota_competencia_periodo.findMany({
       where: {
         periodo_academico_id: periodoAcademicoId,
@@ -348,24 +345,6 @@ export class FinalizacionAsignacionPeriodoService {
       },
       select: { competencia_id: true },
     });
-    if (!noTrabajadas.length) {
-      const coberturaInicial = await this.validadorCobertura.validarCobertura(
-        cliente,
-        asignacionCursoId,
-        periodoAcademicoId,
-        configuracion.competencias,
-      );
-      if (!coberturaInicial.hojas.length && configuracion.competencias.length) {
-        return {
-          validacion: evaluarFinalizacion(configuracion, coberturaInicial, []),
-          competencias: configuracion.competencias.map((competencia) => ({
-            ...competencia,
-            noTrabajada: false,
-          })),
-        };
-      }
-    }
-
     const periodoActual = await cliente.periodo_academico.findUnique({
       where: { id: periodoAcademicoId },
       select: { anio_escolar_id: true, orden: true },
@@ -397,9 +376,16 @@ export class FinalizacionAsignacionPeriodoService {
 
     const asignacion = await cliente.asignacion_curso.findUnique({
       where: { id: asignacionCursoId },
-      select: { horario: { select: { seccion_grado_anio_id: true } } },
+      select: {
+        horario: { select: { seccion_grado_anio_id: true } },
+        docente_componente: {
+          select: { componente_curricular: { select: { area_curricular_id: true } } },
+        },
+      },
     });
     const seccionId = asignacion?.horario.seccion_grado_anio_id;
+    const areaCurricularId =
+      asignacion?.docente_componente?.componente_curricular.area_curricular_id ?? undefined;
     const matriculasSeccion = seccionId
       ? await cliente.matricula.findMany({
           where: { seccion_grado_anio_id: seccionId, estado: 'CONFIRMADA' },
@@ -442,11 +428,13 @@ export class FinalizacionAsignacionPeriodoService {
         })),
       };
     }
-    const cobertura = await this.validadorCobertura.validarCobertura(
+    const cobertura = await this.validarCoberturaArea(
       cliente,
       asignacionCursoId,
       periodoAcademicoId,
       competenciasAValidar,
+      seccionId,
+      areaCurricularId,
     );
     const oficiales = await this.proveedorResultados.consultarResultados(cliente, {
       asignacionCursoId,
@@ -475,6 +463,50 @@ export class FinalizacionAsignacionPeriodoService {
         ...competencia,
         noTrabajada: competenciasNoTrabajadas.has(competencia.id),
       })),
+    };
+  }
+
+  /**
+   * La cobertura curricular pertenece al área y al periodo, no a cada asignatura aislada.
+   * Por eso una competencia cubierta por Física o Biología también permite cerrar Química.
+   */
+  private async validarCoberturaArea(
+    cliente: ClientePrisma,
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+    competencias: Array<{ id: string; nombre: string }>,
+    seccionId: string | undefined,
+    areaCurricularId: string | undefined,
+  ) {
+    if (!seccionId || !areaCurricularId || typeof cliente.asignacion_curso.findMany !== 'function') {
+      return this.validadorCobertura.validarCobertura(
+        cliente,
+        asignacionCursoId,
+        periodoAcademicoId,
+        competencias,
+      );
+    }
+
+    const asignaciones = await cliente.asignacion_curso.findMany({
+      where: {
+        horario: { seccion_grado_anio_id: seccionId },
+        docente_componente: {
+          componente_curricular: { area_curricular_id: areaCurricularId },
+        },
+      },
+      select: { id: true },
+    });
+    const ids = new Set([asignacionCursoId, ...asignaciones.map(({ id }) => id)]);
+    const coberturas = await Promise.all(
+      [...ids].map((id) =>
+        this.validadorCobertura.validarCobertura(cliente, id, periodoAcademicoId, competencias),
+      ),
+    );
+    const hojas = coberturas.flatMap((cobertura) => cobertura.hojas);
+    const idsCubiertos = new Set(hojas.map((hoja) => hoja.competenciaId));
+    return {
+      hojas: [...new Map(hojas.map((hoja) => [hoja.id, hoja])).values()],
+      competenciasSinHojas: competencias.filter(({ id }) => !idsCubiertos.has(id)),
     };
   }
 
@@ -646,6 +678,9 @@ export class FinalizacionAsignacionPeriodoService {
             },
           },
         },
+        docente_componente: {
+          select: { componente_curricular: { select: { area_curricular_id: true } } },
+        },
       },
     });
     if (!asignacion) {
@@ -672,6 +707,7 @@ export class FinalizacionAsignacionPeriodoService {
     return {
       anioEscolarId: seccion.anio_escolar_id,
       seccionGradoAnioId: asignacion.horario.seccion_grado_anio_id,
+      areaCurricularId: asignacion.docente_componente?.componente_curricular.area_curricular_id,
       periodo,
       tipoRegistro: seccion.anio_escolar.configuracion_evaluacion?.tipo_registro ?? null,
     };

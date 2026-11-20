@@ -512,6 +512,54 @@ describe('ConsolidacionNotasService', () => {
       });
     });
 
+    it('no reatribuye una validación manual sin cambios al docente que vuelve a guardar', async () => {
+      const { servicio, base } = crearServicio();
+      base.nota_competencia_periodo.findMany.mockResolvedValue([
+        {
+          id: 'nota-uuid-1',
+          matricula_id: MATRICULA,
+          competencia_id: 'competencia',
+          periodo_academico_id: PERIODO,
+          nivel_logro_id: 'nivel-ad',
+          nivel_logro: { id: 'nivel-ad', nombre: 'AD', valor_ordinal: 4 },
+          estado: 'CALIFICADO',
+          valor_numerico: 18,
+          promedio_ordinal: null,
+          competencia: { id: 'competencia', nombre: 'Matemática' },
+        },
+      ]);
+      base.log_auditoria.findMany.mockResolvedValue([
+        {
+          id: 'audit-1',
+          entidad_id: 'nota-uuid-1',
+          accion: 'VALIDAR_NOTA_COMPETENCIA',
+          fecha_hora: new Date('2026-11-12T10:00:00Z'),
+          datos_despues: {
+            nivelValidado: 'AD',
+            observacion: 'Validación original',
+          },
+          cuenta_usuario: {
+            persona: { nombres: 'Docente', apellido_paterno: 'Original', apellido_materno: '' },
+          },
+        },
+      ]);
+
+      await servicio.guardar(ASIGNACION, PERIODO, CUENTA, [
+        {
+          matriculaId: MATRICULA,
+          competenciaId: 'competencia',
+          nivel: 'AD',
+          observacion: 'Validación original',
+        },
+      ]);
+
+      expect(
+        base.log_auditoria.create.mock.calls.filter(
+          ([llamada]) => llamada.data.accion === 'VALIDAR_NOTA_COMPETENCIA',
+        ),
+      ).toHaveLength(0);
+    });
+
     it('P0-01 / Paso 1: la validación manual sobrevive al reload (previsualizar) y separa la sugerencia', async () => {
       const { servicio, base } = crearServicio();
       // Simular que ya existe una nota persistida en BD con nivel AD

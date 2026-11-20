@@ -382,6 +382,18 @@ export class ConsolidacionNotasService {
               (r) => r.matriculaId === val.matriculaId && r.competenciaId === val.competenciaId,
             );
 
+            // El cliente puede reenviar una fila ya validada al guardar o finalizar la matriz.
+            // No debe crear una nueva auditoría ni cambiar el docente visible si el nivel y la
+            // observación manuales no cambiaron realmente.
+            const observacionNueva = val.observacion ?? null;
+            const esMismaValidacion =
+              Boolean(item?.esValidacionManual) &&
+              item?.nivelLogro?.nombre === nivelObj.nombre &&
+              (item?.observacion ?? null) === observacionNueva;
+            if (esMismaValidacion) {
+              continue;
+            }
+
             const valores = {
               nivel_logro_id: nivelObj.id,
               promedio_ordinal:
@@ -424,7 +436,7 @@ export class ConsolidacionNotasService {
                 },
                 datos_despues: {
                   nivelValidado: nivelObj.nombre,
-                  observacion: val.observacion ?? null,
+                  observacion: observacionNueva,
                   matriculaId: val.matriculaId,
                   competenciaId: val.competenciaId,
                   periodoAcademicoId: contexto.periodoAcademicoId,

@@ -213,6 +213,46 @@ describe('LibretaNotasService', () => {
     expect(libreta.competencias[0].completo).toBe(false);
   });
 
+  it('conserva todas las competencias calculadas del bimestre abierto', async () => {
+    const { service, consolidacion } = crear();
+    consolidacion.consultarResultadosOficiales = vi.fn().mockResolvedValue({
+      periodoAcademicoId: 'p2',
+      resultados: [
+        {
+          matriculaId: 'matricula',
+          competenciaId: 'c1',
+          estado: 'CALIFICADO',
+          promedioMostrado: '18.00',
+          nivelLogro: { nombre: 'A' },
+          entregablesAplicables: 1,
+          evidenciasCalificadas: 1,
+        },
+        {
+          matriculaId: 'matricula',
+          competenciaId: 'c2',
+          estado: 'NO_TRABAJADA',
+          promedioMostrado: null,
+          nivelLogro: null,
+          entregablesAplicables: 0,
+          evidenciasCalificadas: 0,
+        },
+      ],
+    });
+
+    const vigentes = await (service as any).resultadosCompetenciasVigentes(
+      'matricula',
+      matricula.anio_escolar.periodo_academico,
+      [{ asignacionCursoId: 'propio' }],
+    );
+
+    expect(vigentes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ competenciaId: 'c1', periodoAcademicoId: 'p2' }),
+        expect.objectContaining({ competenciaId: 'c2', periodoAcademicoId: 'p2' }),
+      ]),
+    );
+  });
+
   it('mantiene NO_TRABAJADA distinta de una celda vacía en la libreta', async () => {
     const { service, consolidacion } = crear();
     vi.spyOn(consolidacion, 'listarOficialesDeMatricula').mockResolvedValue([

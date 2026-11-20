@@ -538,8 +538,9 @@ export class LibretaNotasService {
       : [];
     const idsAbiertos = new Set(abiertos.map((periodo) => periodo.id));
     const oficiales = persistidos.filter((fila) => !idsAbiertos.has(fila.periodoAcademicoId));
+    const oficialesAbiertos = persistidos.filter((fila) => idsAbiertos.has(fila.periodoAcademicoId));
     if (!abiertos.length || typeof this.consolidacion.consultarResultadosOficiales !== 'function') {
-      return oficiales;
+      return [...oficiales, ...oficialesAbiertos];
     }
 
     const resultados = await Promise.all(
@@ -557,8 +558,15 @@ export class LibretaNotasService {
       string,
       { resultado: ResultadoConsolidacion; periodoAcademicoId: string }
     >();
+    // Una consolidación explícita de A3 es el resultado oficial que debe ver la libreta,
+    // incluso mientras el bimestre siga abierto. El cálculo dinámico sirve como vista previa
+    // únicamente para competencias que todavía no fueron consolidadas.
+    const clavesOficialesAbiertos = new Set(
+      oficialesAbiertos.map((fila) => `${fila.competenciaId}:${fila.periodoAcademicoId}`),
+    );
     // NO_TRABAJADA es una decisión explícita del docente y debe conservarse también mientras
-    // el periodo está abierto. No se reutilizan aquí niveles CALIFICADO/PENDIENTE antiguos.
+    // el periodo está abierto. Las demás filas persistidas ya están protegidas por
+    // clavesOficialesAbiertos.
     for (const fila of persistidos.filter(
       (item) => idsAbiertos.has(item.periodoAcademicoId) && item.estado === 'NO_TRABAJADA',
     )) {
@@ -585,16 +593,22 @@ export class LibretaNotasService {
       });
     }
     for (const respuesta of resultados) {
-      const resultado = respuesta.resultados.find((item) => item.matriculaId === matriculaId);
-      if (!resultado) continue;
-      const clave = `${resultado.competenciaId}:${respuesta.periodoAcademicoId}`;
-      const anterior = vigentes.get(clave);
-      if (!anterior || this.debePreferirse(resultado, anterior.resultado)) {
-        vigentes.set(clave, { resultado, periodoAcademicoId: respuesta.periodoAcademicoId });
+      // Cada respuesta contiene una fila por competencia del estudiante. Si se toma solo la
+      // primera, las demás competencias quedan ausentes y la libreta las muestra como pendientes.
+      for (const resultado of respuesta.resultados.filter(
+        (item) => item.matriculaId === matriculaId,
+      )) {
+        const clave = `${resultado.competenciaId}:${respuesta.periodoAcademicoId}`;
+        if (clavesOficialesAbiertos.has(clave)) continue;
+        const anterior = vigentes.get(clave);
+        if (!anterior || this.debePreferirse(resultado, anterior.resultado)) {
+          vigentes.set(clave, { resultado, periodoAcademicoId: respuesta.periodoAcademicoId });
+        }
       }
     }
     return [
       ...oficiales,
+      ...oficialesAbiertos,
       ...[...vigentes.values()].map(({ resultado, periodoAcademicoId }) =>
         this.aResultadoOficial(periodoAcademicoId, resultado),
       ),

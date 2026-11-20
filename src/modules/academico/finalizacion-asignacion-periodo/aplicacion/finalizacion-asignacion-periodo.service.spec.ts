@@ -103,6 +103,7 @@ function crearServicio(opciones: Opciones = {}) {
           },
         },
       }),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     periodo_academico: {
       findUnique: vi.fn().mockResolvedValue({
@@ -354,6 +355,56 @@ describe('FinalizacionAsignacionPeriodoService', () => {
 
       const respuesta = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
       expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
+    });
+
+    it('calcula la cobertura uniendo cursos de la misma sección y área', async () => {
+      const competenciaDos = { id: 'c2', nombre: 'Gestiona datos' };
+      const { service, tx, validadorCobertura } = crearServicio();
+      tx.asignacion_curso.findMany.mockResolvedValue([
+        { id: ASIGNACION_ID },
+        { id: 'fisica-ciencia' },
+      ] as never);
+      validadorCobertura.validarCobertura.mockImplementation(async (_cliente, id) => {
+        if (id === 'fisica-ciencia') {
+          return {
+            hojas: [
+              {
+                ...HOJA,
+                id: 'e2',
+                competenciaId: competenciaDos.id,
+                competencia: competenciaDos.nombre,
+              },
+            ],
+            competenciasSinHojas: [],
+          };
+        }
+        return { hojas: [HOJA], competenciasSinHojas: [competenciaDos] };
+      });
+
+      const cobertura = await (
+        service as unknown as {
+          validarCoberturaArea: (...args: unknown[]) => Promise<CoberturaHojas>;
+        }
+      ).validarCoberturaArea(
+        tx,
+        ASIGNACION_ID,
+        PERIODO_ID,
+        [COMPETENCIA, competenciaDos],
+        'section-1',
+        'area-ciencia-futura',
+      );
+
+      expect(tx.asignacion_curso.findMany).toHaveBeenCalledWith({
+        where: {
+          horario: { seccion_grado_anio_id: 'section-1' },
+          docente_componente: {
+            componente_curricular: { area_curricular_id: 'area-ciencia-futura' },
+          },
+        },
+        select: { id: true },
+      });
+      expect(validadorCobertura.validarCobertura).toHaveBeenCalledTimes(2);
+      expect(cobertura.competenciasSinHojas).toEqual([]);
     });
 
     it.skip('no finaliza con notas pendientes e identifica al estudiante y la hoja', async () => {
