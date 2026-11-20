@@ -122,3 +122,30 @@ export function calcularFechaLimiteMatricula(
 export function fechaDeHoy(): Date {
   return new Date(new Date().toISOString().slice(0, 10));
 }
+
+/**
+ * Calcula el monto proporcional por los días restantes
+ * del mes en que se paga la matrícula.
+ *
+ * No incluye el día del pago.
+ * Utiliza los días reales del mes.
+ */
+export function calcularProporcionalPrimeraPension(
+  montoPension: number,
+  fechaPago: Date,
+): number {
+  const anio = fechaPago.getUTCFullYear();
+  const mes = fechaPago.getUTCMonth();
+  const diaPago = fechaPago.getUTCDate();
+
+  const diasDelMes = new Date(
+    Date.UTC(anio, mes + 1, 0),
+  ).getUTCDate();
+
+  const diasRestantes = diasDelMes - diaPago;
+
+  const adicional =
+    (montoPension * diasRestantes) / diasDelMes;
+
+  return Math.round((adicional + Number.EPSILON) * 100) / 100;
+}

@@ -1,7 +1,6 @@
-
-import { describe, expect, it } from 'vitest';
 import {
   calcularFechaLimiteMatricula,
+  calcularProporcionalPrimeraPension,
   generarObligacionesMatricula,
   type TarifasMatricula,
 } from './obligaciones-matricula.js';
@@ -169,5 +168,34 @@ describe('calcularFechaLimiteMatricula', () => {
     );
 
     expect(limite.toISOString().slice(0, 10)).toBe('2026-10-18');
+  });
+});
+
+describe('calcularProporcionalPrimeraPension', () => {
+  it('calcula 11 días restantes de octubre', () => {
+    const adicional = calcularProporcionalPrimeraPension(
+      650,
+      new Date('2026-10-20'),
+    );
+
+    expect(adicional).toBe(230.65);
+  });
+
+  it('calcula correctamente febrero', () => {
+    const adicional = calcularProporcionalPrimeraPension(
+      600,
+      new Date('2027-02-20'),
+    );
+
+    expect(adicional).toBe(171.43);
+  });
+
+  it('no cobra adicional el último día del mes', () => {
+    const adicional = calcularProporcionalPrimeraPension(
+      650,
+      new Date('2026-10-31'),
+    );
+
+    expect(adicional).toBe(0);
   });
 });
