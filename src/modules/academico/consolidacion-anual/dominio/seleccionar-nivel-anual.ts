@@ -64,7 +64,8 @@ export type SeleccionAnual =
 /**
  * Selecciona el último nivel oficial válido por orden académico. Los periodos explícitamente
  * NO_TRABAJADA o exonerados se omiten; un periodo trabajado sin resultado válido bloquea el
- * cierre para evitar arrastrar silenciosamente una nota anterior.
+ * cierre para evitar arrastrar silenciosamente una nota anterior. Los bimestres sin registro
+ * se omiten cuando la cobertura mÃ­nima de dos bimestres vÃ¡lidos se cumple.
  */
 export function seleccionarNivelAnual(
   notas: NotaPeriodoAnual[],
@@ -73,8 +74,11 @@ export function seleccionarNivelAnual(
   const notasPorOrden = new Map(notas.map((nota) => [nota.orden, nota]));
   for (const orden of [...ordenesPeriodos].sort((a, b) => b - a)) {
     const nota = notasPorOrden.get(orden);
-    if (!nota) {
-      return { bloqueo: 'SIN_REGISTRO_PERIODO', periodo: orden };
+    if (!nota || nota.estado === 'SIN_REGISTRO') {
+      // La cobertura anual se basa en bimestres efectivamente trabajados. Un bimestre
+      // sin registro no invalida la consolidacion si existen al menos dos niveles
+      // validos en bimestres diferentes; la regla de cobertura lo verifica aparte.
+      continue;
     }
     if (nota.estado === 'CALIFICADO' && nota.nivel && nota.valorOrdinal !== null) {
       return ['AD', 'A', 'B', 'C'].includes(nota.nivel)

@@ -109,7 +109,10 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
         },
       ]),
     },
-    entregable: { findMany: vi.fn().mockResolvedValue([padre, hoja]) },
+    entregable: {
+      findMany: vi.fn().mockResolvedValue([padre, hoja]),
+      count: vi.fn().mockResolvedValue(1),
+    },
     estado_asignacion_periodo: {
       findUnique: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),
@@ -257,6 +260,33 @@ describe('ConsolidacionNotasService', () => {
     expect(base.entregable.findMany).toHaveBeenCalled();
   });
 
+  it('considera todos los cursos del area aunque alguno no tenga entregables en el periodo actual', async () => {
+    const { servicio, base } = crearServicio();
+    base.asignacion_curso.findMany.mockResolvedValue([
+      {
+        id: 'asig',
+        docente_componente: {
+          componente_curricular: { id: 'comp', nombre: 'Biologia', codigo: 'BIO' },
+        },
+      },
+      {
+        id: 'asig-sin-hojas',
+        docente_componente: {
+          componente_curricular: { id: 'comp-otro', nombre: 'Quimica', codigo: 'QUI' },
+        },
+      },
+    ]);
+    base.estado_asignacion_periodo.findMany.mockResolvedValue([
+      { asignacion_curso_id: 'asig', estado: 'FINALIZADO' },
+      { asignacion_curso_id: 'asig-sin-hojas', estado: 'FINALIZADO' },
+    ]);
+
+    const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+
+    expect(respuesta.cursosArea).toHaveLength(2);
+    expect(respuesta.contenidoAreaCompleto).toBe(true);
+  });
+
   it('marca como no trabajada una competencia exigible sin hojas evaluables', async () => {
     const { servicio, base, competencias } = crearServicio();
     base.entregable.findMany.mockResolvedValue([]);
@@ -270,6 +300,16 @@ describe('ConsolidacionNotasService', () => {
       estado: 'NO_TRABAJADA',
       faltantes: [],
     });
+    expect(respuesta.completo).toBe(true);
+  });
+
+  it('no exige confirmacion oficial cuando el curso no aporta competencias en el periodo', async () => {
+    const { servicio, base } = crearServicio();
+    base.entregable.count.mockResolvedValue(0);
+
+    const respuesta = await servicio.consultarPersistidos(base as never, ASIGNACION, PERIODO);
+
+    expect(respuesta.sinCompetenciasEvaluables).toBe(true);
     expect(respuesta.completo).toBe(true);
   });
 
@@ -447,6 +487,40 @@ describe('ConsolidacionNotasService', () => {
           origen: 'PERSISTIDO',
         }),
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('degrada un CALIFICADO sin nivel a PENDIENTE para evitar un resultado oficial inválido', async () => {
+      const { servicio, base } = crearServicio();
+      const calculado = await servicio.consultarResultadosOficiales(
+        base as never,
+        ASIGNACION,
+        PERIODO,
+      );
+      const resultadoSinNivel = {
+        ...calculado,
+        resultados: calculado.resultados.map((resultado) => ({
+          ...resultado,
+          estado: 'CALIFICADO' as const,
+          nivelLogro: null,
+          completo: false,
+        })),
+      };
+      base.nota_competencia_periodo.upsert.mockClear();
+
+      await servicio.persistirResultadosOficiales(base as never, resultadoSinNivel as never);
+
+      expect(base.nota_competencia_periodo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            estado: 'PENDIENTE',
+            nivel_logro_id: null,
+          }),
+          update: expect.objectContaining({
+            estado: 'PENDIENTE',
+            nivel_logro_id: null,
+          }),
+        }),
+      );
     });
   });
 

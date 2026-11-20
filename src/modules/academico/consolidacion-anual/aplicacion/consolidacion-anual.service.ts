@@ -49,6 +49,17 @@ type Resultado = {
 export class ConsolidacionAnualService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async previsualizar(anioEscolarId: string, filtros: Filtros = {}) {
+    return this.calcular(this.prisma, anioEscolarId, filtros, false);
+  }
+
+  async consolidar(anioEscolarId: string, usuarioId: string) {
+    return this.prisma.$transaction(
+      async (tx) => this.consolidarAutomaticamente(tx, anioEscolarId, usuarioId),
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 5000, timeout: 120000 },
+    );
+  }
+
   async validarParaCierre(anioEscolarId: string, cliente: Cliente = this.prisma) {
     const resultado = await this.calcular(cliente, anioEscolarId, {}, false);
     const ordenUltimo = resultado.periodos.at(-1)?.orden ?? 0;
@@ -98,6 +109,29 @@ export class ConsolidacionAnualService {
     let creadas = 0;
     let actualizadas = 0;
     let exoneradas = 0;
+    const competenciasIds = [...new Set(resultado.resultados.map((item) => item.competenciaId).filter(Boolean))];
+    const matriculasIds = [...new Set(resultado.resultados.map((item) => item.matriculaId))];
+    const niveles = await tx.nivel_logro.findMany({
+      where: { nombre: { in: ['AD', 'A', 'B', 'C'] } },
+      select: { id: true, nombre: true, valor_ordinal: true },
+    });
+    const nivelesPorNombre = new Map(niveles.map((nivel) => [nivel.nombre, nivel]));
+    const notasAnuales = await tx.nota_competencia_anual.findMany({
+      where: {
+        matricula_id: { in: matriculasIds },
+        competencia_id: { in: competenciasIds },
+      },
+      select: {
+        id: true,
+        matricula_id: true,
+        competencia_id: true,
+        valor_ordinal_final: true,
+        nivel_logro: { select: { nombre: true } },
+      },
+    });
+    const notasAnualesPorClave = new Map(
+      notasAnuales.map((nota) => [`${nota.matricula_id}|${nota.competencia_id}`, nota]),
+    );
     for (const item of resultado.resultados) {
       const clave = {
         matricula_id_competencia_id: {
@@ -115,23 +149,11 @@ export class ConsolidacionAnualService {
         continue;
       }
       const nivelNombre = item.nivelRecomendado;
-      const nivel = nivelNombre
-        ? await tx.nivel_logro.findUnique({
-            where: { nombre: nivelNombre },
-            select: { id: true, nombre: true, valor_ordinal: true },
-          })
-        : null;
+      const nivel = nivelNombre ? nivelesPorNombre.get(nivelNombre) : null;
       if (!nivel || !['AD', 'A', 'B', 'C'].includes(nivel.nombre)) {
         throw new ConflictException('La escala anual debe contener AD, A, B y C.');
       }
-      const existente = await tx.nota_competencia_anual.findUnique({
-        where: clave,
-        select: {
-          id: true,
-          valor_ordinal_final: true,
-          nivel_logro: { select: { nombre: true } },
-        },
-      });
+      const existente = notasAnualesPorClave.get(`${item.matriculaId}|${item.competenciaId}`);
       const notaAnual = await tx.nota_competencia_anual.upsert({
         where: clave,
         create: {
@@ -288,10 +310,38 @@ export class ConsolidacionAnualService {
         ),
       ),
     ];
+    const seccionIds = [
+      ...new Set(
+        matriculas.flatMap((matricula) =>
+          matricula.seccion_grado_anio ? [matricula.seccion_grado_anio.id] : [],
+        ),
+      ),
+    ];
+    const componentesAsignados = seccionIds.length
+      ? await cliente.asignacion_curso.findMany({
+          where: {
+            horario: { seccion_grado_anio_id: { in: seccionIds } },
+            docente_componente: {
+              componente_curricular: {
+                anio_inicio: { lte: anio.anio },
+                OR: [{ anio_fin: null }, { anio_fin: { gte: anio.anio } }],
+                fecha_eliminacion: null,
+              },
+            },
+          },
+          select: { componente_curricular_id: true },
+        })
+      : [];
+    const componentesAsignadosIds = [
+      ...new Set(componentesAsignados.map((item) => item.componente_curricular_id)),
+    ];
     const curriculares = gradoIds.length
       ? await cliente.componente_grado_competencia.findMany({
           where: {
             grado_id: { in: gradoIds },
+            ...(componentesAsignadosIds.length
+              ? { componente_curricular_id: { in: componentesAsignadosIds } }
+              : { componente_curricular_id: { in: ['00000000-0000-0000-0000-000000000000'] } }),
             competencia: { fecha_eliminacion: null },
             componente_grado: {
               is: {

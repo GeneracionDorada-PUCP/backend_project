@@ -127,7 +127,18 @@ function crearServicio(opciones: Opciones = {}) {
       ),
     },
     matricula: {
-      findMany: vi.fn().mockResolvedValue([{ id: 'm1' }]),
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: 'm1',
+          estudiante: {
+            persona: {
+              nombres: 'Ana',
+              apellido_paterno: 'Pérez',
+              apellido_materno: 'Soto',
+            },
+          },
+        },
+      ]),
     },
     nota_competencia_periodo: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -332,14 +343,25 @@ describe('FinalizacionAsignacionPeriodoService', () => {
                 matricula_id: 'm1',
                 competencia_id: COMPETENCIA.id,
                 estado: 'CALIFICADO',
+                nivel_logro_id: 'nivel-a',
                 periodo_academico_id: PERIODO_ID,
                 periodo_academico: { orden: 4 },
               },
             ];
       });
 
-      const respuesta = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
-      expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
+      await expect(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toThrow(
+        'se requieren al menos 2 bimestres diferentes',
+      );
+      await expect(service.verificar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).resolves.toMatchObject({
+        validacion: {
+          motivos: [
+            expect.objectContaining({
+              mensaje: expect.stringContaining('El estudiante Pérez Soto Ana'),
+            }),
+          ],
+        },
+      });
     });
 
     it('no finaliza si una competencia exigible no tiene hojas en el bimestre', async () => {
@@ -545,8 +567,17 @@ describe('FinalizacionAsignacionPeriodoService', () => {
                 matricula_id: 'm1',
                 competencia_id: COMPETENCIA.id,
                 estado: 'CALIFICADO',
+                nivel_logro_id: 'nivel-a',
                 periodo_academico_id: 'periodo-anterior',
                 periodo_academico: { orden: 3 },
+              },
+              {
+                matricula_id: 'm1',
+                competencia_id: COMPETENCIA.id,
+                estado: 'CALIFICADO',
+                nivel_logro_id: 'nivel-b',
+                periodo_academico_id: 'periodo-anterior-2',
+                periodo_academico: { orden: 2 },
               },
             ];
       });
@@ -566,6 +597,66 @@ describe('FinalizacionAsignacionPeriodoService', () => {
       const bloqueo = tx.$executeRaw.mock.invocationCallOrder[1];
       const validacion = vi.mocked(validadorCobertura.validarCobertura).mock.invocationCallOrder[0];
       expect(bloqueo).toBeLessThan(validacion);
+    });
+
+    it('permite cerrar B4 sin hojas cuando la competencia ya tiene dos bimestres validos', async () => {
+      const { service, tx } = crearServicio({
+        ultimoPeriodo: true,
+        cobertura: { hojas: [], competenciasSinHojas: [COMPETENCIA] },
+      });
+      vi.spyOn(tx.nota_competencia_periodo, 'findMany').mockImplementation(async (args: never) => {
+        const query = args as { where?: { estado?: string } };
+        return query.where?.estado === 'NO_TRABAJADA'
+          ? []
+          : [
+              {
+                matricula_id: 'm1',
+                competencia_id: COMPETENCIA.id,
+                estado: 'CALIFICADO',
+                nivel_logro_id: 'nivel-a',
+                periodo_academico_id: 'periodo-1',
+                periodo_academico: { orden: 1 },
+              },
+              {
+                matricula_id: 'm1',
+                competencia_id: COMPETENCIA.id,
+                estado: 'CALIFICADO',
+                nivel_logro_id: 'nivel-b',
+                periodo_academico_id: 'periodo-2',
+                periodo_academico: { orden: 2 },
+              },
+          ];
+      });
+
+      const respuesta = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
+    });
+
+    it('cuenta el nivel calculado de B4 aunque aun no este persistido', async () => {
+      const { service, tx } = crearServicio({
+        ultimoPeriodo: true,
+        resultados: [resultado('CALIFICADO', { nivelLogroId: 'nivel-b' })],
+      });
+      vi.spyOn(tx.nota_competencia_periodo, 'findMany').mockImplementation(async (args: never) => {
+        const query = args as { where?: { estado?: string } };
+        return query.where?.estado === 'NO_TRABAJADA'
+          ? []
+          : [
+              {
+                matricula_id: 'm1',
+                competencia_id: COMPETENCIA.id,
+                estado: 'CALIFICADO',
+                nivel_logro_id: 'nivel-a',
+                periodo_academico_id: 'periodo-2',
+                periodo_academico: { orden: 2 },
+              },
+            ];
+      });
+
+      const respuesta = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
     });
   });
 

@@ -142,6 +142,8 @@ export interface ConsolidacionNotasRespuesta {
   resultados: ResultadoConsolidacion[];
   notasPersistidas: number;
   completo: boolean;
+  /** El curso no tiene hojas del periodo asociadas a ninguna competencia. */
+  sinCompetenciasEvaluables?: boolean;
   observaciones: string[];
   origen: OrigenConsolidacion;
   cursosArea?: Array<{
@@ -314,7 +316,13 @@ export class ConsolidacionNotasService {
           respuesta.tipoRegistro === tipo_registro.CUANTITATIVO && item.promedioExacto
             ? new Prisma.Decimal(item.promedioExacto)
             : null,
-        estado: this.estadoPersistido(item.estado),
+        // Un CALIFICADO sin nivel no es un resultado oficial válido. Puede aparecer cuando
+        // el cálculo queda en empate o no encuentra una equivalencia numérica; debe quedar
+        // pendiente para que el docente lo resuelva.
+        estado:
+          item.estado === 'CALIFICADO' && !item.nivelLogro
+            ? estado_resultado_competencia.PENDIENTE
+            : this.estadoPersistido(item.estado),
       };
       await tx.nota_competencia_periodo.upsert({
         where: {
@@ -524,6 +532,15 @@ export class ConsolidacionNotasService {
     }
 
     const exigibles = await this.competenciasExigibles.consultar(contexto.asignacionCursoId);
+    const hojasConCompetencia = await prisma.entregable.count({
+      where: {
+        asignacion_curso_id: contexto.asignacionCursoId,
+        periodo_academico_id: contexto.periodoAcademicoId,
+        fecha_eliminacion: null,
+        competencia_id: { not: null },
+      },
+    });
+    const sinCompetenciasEvaluables = hojasConCompetencia === 0;
     const porClave = new Map(
       filas.map((fila) => [`${fila.matricula_id}:${fila.competencia_id}`, fila]),
     );
@@ -579,14 +596,9 @@ export class ConsolidacionNotasService {
           estudiante: matricula.estudiante,
           competenciaId: fila.competencia_id,
           competencia: fila.competencia.nombre,
-          // Una fila persistida PENDIENTE sin nivel corresponde a una competencia
-          // que no se trabajó en el periodo (la UI anterior la mostraba como
-          // pendiente y mantenía bloqueada la tarjeta de cierre).
-          estado:
-            fila.estado === estado_resultado_competencia.PENDIENTE &&
-            fila.nivel_logro_id === null
-              ? estado_resultado_competencia.NO_TRABAJADA
-              : this.estadoRespuesta(fila.estado),
+          // PENDIENTE conserva el resultado pendiente de resolver; NO_TRABAJADA
+          // solo se asigna mediante la accion explicita de marcar la competencia.
+          estado: this.estadoRespuesta(fila.estado),
           entregablesAplicables: 0,
           evidenciasCalificadas: 0,
           evidenciasPendientes: 0,
@@ -615,9 +627,7 @@ export class ConsolidacionNotasService {
           completo:
             fila.estado === estado_resultado_competencia.CALIFICADO ||
             fila.estado === estado_resultado_competencia.EXONERADO_SIN_NOTA ||
-            fila.estado === estado_resultado_competencia.NO_TRABAJADA ||
-            (fila.estado === estado_resultado_competencia.PENDIENTE &&
-              fila.nivel_logro_id === null),
+            fila.estado === estado_resultado_competencia.NO_TRABAJADA,
           faltantes: [],
           hojasPendientes: [],
           hojasNoVerificables: [],
@@ -628,12 +638,6 @@ export class ConsolidacionNotasService {
       where: {
         horario: {
           seccion_grado_anio_id: contexto.seccionGradoAnioId,
-        },
-        entregable: {
-          some: {
-            periodo_academico_id: contexto.periodoAcademicoId,
-            fecha_eliminacion: null,
-          },
         },
         docente_componente: {
           componente_curricular: {
@@ -688,9 +692,13 @@ export class ConsolidacionNotasService {
       periodoEstado: contexto.periodoEstado,
       resultados,
       notasPersistidas: filas.length,
+      // Si el curso no aporta ninguna competencia en este periodo, cerrar contenidos
+      // es suficiente: no existe una consolidación colegiada que guardar para esta asignación.
       completo:
-        exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
-        resultados.every((resultado) => resultado.completo),
+        sinCompetenciasEvaluables ||
+        (exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
+          resultados.every((resultado) => resultado.completo)),
+      sinCompetenciasEvaluables,
       observaciones: exigibles.observaciones,
       origen: 'PERSISTIDO',
       cursosArea,
@@ -871,12 +879,6 @@ export class ConsolidacionNotasService {
           horario: {
             seccion_grado_anio_id: contexto.seccionGradoAnioId,
           },
-        entregable: {
-          some: {
-            periodo_academico_id: contexto.periodoAcademicoId,
-            fecha_eliminacion: null,
-          },
-        },
           docente_componente: {
             componente_curricular: {
               area_curricular_id: contexto.areaCurricularId,
@@ -964,6 +966,15 @@ export class ConsolidacionNotasService {
         include: { nivel_logro: true },
       }),
     ]);
+    // La respuesta de Prisma siempre trae la asignación de cada hoja. El fallback conserva
+    // compatibilidad con clientes de prueba/lecturas antiguas que no incluyen ese campo.
+    const nodosTienenAsignacion = nodos.some((nodo) => nodo.asignacion_curso_id !== undefined);
+    const sinCompetenciasEvaluables = nodosTienenAsignacion
+      ? !nodos.some(
+          (nodo) =>
+            nodo.asignacion_curso_id === contexto.asignacionCursoId && nodo.competencia_id !== null,
+        )
+      : false;
 
     const notaIds = notasExistentes.map((n) => n.id).filter(Boolean);
     const auditLogs =
@@ -1300,8 +1311,10 @@ export class ConsolidacionNotasService {
       resultados,
       notasPersistidas: 0,
       completo:
-        exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
-        resultados.every((resultado) => resultado.completo),
+        sinCompetenciasEvaluables ||
+        (exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
+          resultados.every((resultado) => resultado.completo)),
+      sinCompetenciasEvaluables,
       observaciones: [
         ...exigibles.observaciones,
         ...(exigibles.estadoConfiguracion === 'NO_EVALUABLE'

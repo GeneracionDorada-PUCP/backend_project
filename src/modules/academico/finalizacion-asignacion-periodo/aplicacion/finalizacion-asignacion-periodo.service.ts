@@ -23,6 +23,7 @@ import {
   VALIDADOR_COBERTURA_HOJAS,
   type ProveedorCompetenciasExigibles,
   type ProveedorResultadosCompetencia,
+  type ResultadoEstudianteCompetencia,
   type ValidadorCoberturaHojas,
 } from '../dominio/puertos-finalizacion.js';
 import {
@@ -420,8 +421,19 @@ export class FinalizacionAsignacionPeriodoService {
     );
     const configuracionValidada = { ...configuracion, competencias: competenciasAValidar };
     if (!competenciasAValidar.length) {
+      let validacion = evaluarFinalizacion(configuracionValidada, null, []);
+      if (ultimo?.id === periodoAcademicoId) {
+        validacion = await this.validarCoberturaAnual(
+          cliente,
+          periodoAcademicoId,
+          seccionId,
+          configuracion.competencias,
+          validacion,
+          periodoActual?.orden ?? 0,
+        );
+      }
       return {
-        validacion: evaluarFinalizacion(configuracionValidada, null, []),
+        validacion,
         competencias: configuracion.competencias.map((competencia) => ({
           ...competencia,
           noTrabajada: competenciasNoTrabajadas.has(competencia.id),
@@ -436,15 +448,28 @@ export class FinalizacionAsignacionPeriodoService {
       seccionId,
       areaCurricularId,
     );
+    // En el ultimo bimestre la cobertura anual reemplaza la obligacion anterior de
+    // crear una hoja para cada competencia. Solo validamos notas de las competencias
+    // que realmente tienen contenido en el periodo; las demas se resuelven con la
+    // regla de dos bimestres validos en validarCoberturaAnual().
+    const competenciasConContenido = competenciasAValidar.filter((competencia) =>
+      cobertura.hojas.some((hoja) => hoja.competenciaId === competencia.id),
+    );
+    const configuracionConContenido = {
+      ...configuracion,
+      competencias: competenciasConContenido,
+    };
     const oficiales = await this.proveedorResultados.consultarResultados(cliente, {
       asignacionCursoId,
       periodoAcademicoId,
     });
     let validacion = evaluarFinalizacion(
-      configuracionValidada,
-      cobertura,
+      configuracionConContenido,
+      { ...cobertura, competenciasSinHojas: [] },
       oficiales.resultados.filter(
-        (resultado) => !competenciasNoTrabajadas.has(resultado.competenciaId),
+        (resultado) =>
+          !competenciasNoTrabajadas.has(resultado.competenciaId) &&
+          competenciasConContenido.some((competencia) => competencia.id === resultado.competenciaId),
       ),
     );
     if (ultimo?.id === periodoAcademicoId) {
@@ -455,6 +480,7 @@ export class FinalizacionAsignacionPeriodoService {
         configuracion.competencias,
         validacion,
         periodoActual?.orden ?? 0,
+        oficiales.resultados,
       );
     }
     return {
@@ -517,6 +543,7 @@ export class FinalizacionAsignacionPeriodoService {
     competencias: Array<{ id: string; nombre: string }>,
     validacion: ResultadoValidacionFinalizacion,
     ordenPeriodoActual: number,
+    resultadosPeriodoActual: ResultadoEstudianteCompetencia[] = [],
   ): Promise<ResultadoValidacionFinalizacion> {
     const periodo = await cliente.periodo_academico.findUnique({
       where: { id: periodoAcademicoId },
@@ -527,7 +554,20 @@ export class FinalizacionAsignacionPeriodoService {
     }
     const matriculas = await cliente.matricula.findMany({
       where: { seccion_grado_anio_id: seccionId, estado: 'CONFIRMADA' },
-      select: { id: true },
+      select: {
+        id: true,
+        estudiante: {
+          select: {
+            persona: {
+              select: {
+                nombres: true,
+                apellido_paterno: true,
+                apellido_materno: true,
+              },
+            },
+          },
+        },
+      },
     });
     if (!matriculas.length) {
       return validacion;
@@ -538,13 +578,14 @@ export class FinalizacionAsignacionPeriodoService {
         competencia_id: { in: competencias.map((competencia) => competencia.id) },
         periodo_academico: {
           anio_escolar_id: periodo.anio_escolar_id,
-          orden: { lt: ordenPeriodoActual },
+          orden: { lte: ordenPeriodoActual },
         },
       },
       select: {
         matricula_id: true,
         competencia_id: true,
         estado: true,
+        nivel_logro_id: true,
         periodo_academico_id: true,
         periodo_academico: { select: { orden: true } },
       },
@@ -552,27 +593,44 @@ export class FinalizacionAsignacionPeriodoService {
     const motivos = [...validacion.motivos];
     for (const matricula of matriculas) {
       for (const competencia of competencias) {
-        const periodosTrabajados = [
-          ...new Map(
-            filas
-              .filter(
-                (fila) =>
-                  fila.matricula_id === matricula.id &&
-                  fila.competencia_id === competencia.id &&
-                  fila.estado !== estado_resultado_competencia.NO_TRABAJADA,
-              )
-              .map((fila) => [fila.periodo_academico_id, fila.periodo_academico.orden]),
-          ).values(),
-        ].sort((a, b) => a - b);
-        if (periodosTrabajados.length < 1) {
+        const periodosValidos = new Map(
+          filas
+            .filter(
+              (fila) =>
+                fila.matricula_id === matricula.id &&
+                fila.competencia_id === competencia.id &&
+                fila.estado === estado_resultado_competencia.CALIFICADO &&
+                fila.nivel_logro_id !== null,
+            )
+            .map((fila) => [fila.periodo_academico_id, fila.periodo_academico.orden]),
+        );
+        const resultadoActual = resultadosPeriodoActual.find(
+          (resultado) =>
+            resultado.matriculaId === matricula.id &&
+            resultado.competenciaId === competencia.id,
+        );
+        if (
+          resultadoActual?.estado === estado_resultado_competencia.CALIFICADO &&
+          resultadoActual.nivelLogroId
+        ) {
+          periodosValidos.set(periodoAcademicoId, ordenPeriodoActual);
+        }
+        const periodosTrabajados = [...periodosValidos.values()].sort((a, b) => a - b);
+        if (periodosTrabajados.length < 2) {
+          const persona = matricula.estudiante?.persona;
+          const nombreEstudiante = persona
+            ? [persona.apellido_paterno, persona.apellido_materno, persona.nombres]
+                .filter(Boolean)
+                .join(' ')
+            : matricula.id;
           motivos.push({
             codigo: CodigoBloqueoFinalizacion.COBERTURA_ANUAL_INSUFICIENTE,
             competencia: competencia.nombre,
             estudiante: matricula.id,
             periodos: periodosTrabajados,
             mensaje:
-              `La matrícula ${matricula.id} solo trabajó "${competencia.nombre}" en ` +
-              `${periodosTrabajados.length} periodo(s) anterior(es); se requiere al menos uno.`,
+              `El estudiante ${nombreEstudiante} solo trabajó "${competencia.nombre}" en ` +
+              `${periodosTrabajados.length} bimestre(s) con nivel valido; se requieren al menos 2 bimestres diferentes.`,
           });
         }
       }

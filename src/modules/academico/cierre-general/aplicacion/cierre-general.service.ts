@@ -177,7 +177,7 @@ export class CierreGeneralService {
         {
           isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
           maxWait: 5000,
-          timeout: 60000,
+          timeout: 120000,
         },
       );
     } catch (error) {
@@ -250,15 +250,21 @@ export class CierreGeneralService {
             cliente, fila.asignacionCursoId, periodoAcademicoId,
           );
           const pendientes = oficiales.resultados.filter((item) => !item.completo);
+          const sinConsolidacionRequerida = oficiales.sinCompetenciasEvaluables === true;
           return {
             ...fila,
-            bloquea: !oficiales.completo,
-            motivo: oficiales.completo ? null : 'Falta guardar la consolidación oficial por competencias',
-            detalleBloqueos: pendientes.map((item) => ({
+            bloquea: !sinConsolidacionRequerida && !oficiales.completo,
+            motivo:
+              sinConsolidacionRequerida || oficiales.completo
+                ? null
+                : 'Falta guardar la consolidación oficial por competencias',
+            detalleBloqueos: sinConsolidacionRequerida
+              ? []
+              : pendientes.map((item) => ({
               matriculaId: item.matriculaId, estudiante: item.estudiante,
               competenciaId: item.competenciaId, competencia: item.competencia,
               estado: item.estado, entregables: [],
-            })),
+              })),
           };
         }
         if (!fila.bloquea || fila.configuracion !== 'CONFIGURADA') {
