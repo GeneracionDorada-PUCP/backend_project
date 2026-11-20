@@ -1,19 +1,18 @@
+import {
+  estado_matricula,
+  estado_obligacion,
+  type Prisma,
+} from '@prisma/client';
 
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { estado_matricula, estado_obligacion } from '@prisma/client';
 import { PagosService } from './pagos.service.js';
 
 describe('PagosService - primera pensión proporcional', () => {
   const matriculaId = 'matricula-prueba';
 
   let service: PagosService;
-  let tx: any;
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-20T17:00:00Z'));
-
-    tx = {
+  let tx: ReturnType<typeof crearTransaccionSimulada>;
+  function crearTransaccionSimulada() {
+    return {
       matricula: {
         findUniqueOrThrow: vi.fn(),
       },
@@ -26,6 +25,13 @@ describe('PagosService - primera pensión proporcional', () => {
         count: vi.fn().mockResolvedValue(0),
       },
     };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-20T17:00:00Z'));
+
+    tx = crearTransaccionSimulada();
 
     service = Object.create(PagosService.prototype);
 
@@ -66,11 +72,18 @@ describe('PagosService - primera pensión proporcional', () => {
       });
   }
 
+  async function ejecutarAjuste() {
+    await service['ajustarPrimeraPension'](
+      tx as unknown as Prisma.TransactionClient,
+      matriculaId,
+    );
+  }
+
   it('suma el proporcional a la pensión de diciembre', async () => {
     configurarMatricula();
     configurarPensiones();
 
-    await service['ajustarPrimeraPension'](tx, matriculaId);
+    await ejecutarAjuste();
 
     expect(tx.obligacion_pago.update).toHaveBeenCalledWith({
       where: { id: 'pension-diciembre' },
@@ -86,7 +99,7 @@ describe('PagosService - primera pensión proporcional', () => {
     configurarMatricula(2026, 10);
     configurarPensiones();
 
-    await service['ajustarPrimeraPension'](tx, matriculaId);
+    await ejecutarAjuste();
 
     expect(tx.obligacion_pago.update).toHaveBeenCalledWith({
       where: { id: 'pension-diciembre' },
@@ -101,7 +114,7 @@ describe('PagosService - primera pensión proporcional', () => {
   it('no aplica proporcional a matrículas anticipadas', async () => {
     configurarMatricula(2027);
 
-    await service['ajustarPrimeraPension'](tx, matriculaId);
+    await ejecutarAjuste();
 
     expect(tx.obligacion_pago.findFirst).not.toHaveBeenCalled();
     expect(tx.obligacion_pago.update).not.toHaveBeenCalled();
@@ -124,7 +137,7 @@ describe('PagosService - primera pensión proporcional', () => {
             estado_obligacion: estado_obligacion.PENDIENTE,
             });
 
-        await service['ajustarPrimeraPension'](tx, matriculaId);
+        await ejecutarAjuste();
 
         expect(tx.obligacion_pago.update).toHaveBeenCalledWith({
             where: { id: 'pension-diciembre' },
@@ -151,7 +164,7 @@ describe('PagosService - primera pensión proporcional', () => {
 
         tx.pago_transaccion.count.mockResolvedValueOnce(1);
 
-        await service['ajustarPrimeraPension'](tx, matriculaId);
+        await ejecutarAjuste();
 
         expect(tx.obligacion_pago.update).not.toHaveBeenCalled();
         expect(tx.obligacion_pago.delete).not.toHaveBeenCalled();
