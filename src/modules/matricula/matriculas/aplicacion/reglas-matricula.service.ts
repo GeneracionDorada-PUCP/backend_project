@@ -67,7 +67,7 @@ export class ReglasMatriculaService {
     });
     const porAbrir = anios.find((a) => a.activo === estado_anio_escolar.POR_ABRIR);
     const activo = [...anios].reverse().find((a) => a.activo === estado_anio_escolar.ACTIVO);
-    const anio = activo ?? porAbrir;
+    const anio = porAbrir ?? activo;
     if (!anio) {
       throw new UnprocessableEntityException(
         'No hay un año escolar abierto para matrículas; comuníquese con la Dirección',
