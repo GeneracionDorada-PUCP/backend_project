@@ -6,7 +6,14 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Prisma, estado_anio_escolar, estado_periodo, type entregable } from '@prisma/client';
+import {
+  Prisma,
+  estado_anio_escolar,
+  estado_matricula,
+  estado_periodo,
+  estado_resultado_competencia,
+  type entregable,
+} from '@prisma/client';
 import { transaccionEntregables, type ContextoEntregable } from './transaccion-entregables.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
@@ -26,6 +33,7 @@ import { ReponderarEntregablesDto } from '../api/dto/reponderar-entregables.dto.
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import { asegurarAsignacionPeriodoNoFinalizada } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
+import type { AdvertenciasCoberturaMinimaRespuesta } from '../dominio/advertencias-cobertura.types.js';
 
 interface SubEntregableNodo {
   id: string;
@@ -567,6 +575,74 @@ export class EntregablesService {
       asignacion.docente_componente?.componente_curricular?.area_curricular?.competencia ?? [];
 
     return competencias.map((comp) => CompetenciaEntity.fromPrisma(comp));
+  }
+
+  async advertenciasCoberturaMinima(
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+  ): Promise<AdvertenciasCoberturaMinimaRespuesta> {
+    if (!this.competenciasExigibles) {
+      return { aplica: false, periodoOrden: 0, totalPeriodos: 0, advertencias: [] };
+    }
+    const asignacion = await this.prisma.asignacion_curso.findUnique({
+      where: { id: asignacionCursoId },
+      select: { horario: { select: { seccion_grado_anio: { select: { id: true, anio_escolar_id: true } } } } },
+    });
+    const seccion = asignacion?.horario.seccion_grado_anio;
+    if (!seccion) throw new NotFoundException('Asignación de curso no encontrada');
+
+    const [periodo, periodos, contexto] = await Promise.all([
+      this.prisma.periodo_academico.findUnique({ where: { id: periodoAcademicoId }, select: { id: true, orden: true, anio_escolar_id: true } }),
+      this.prisma.periodo_academico.findMany({ where: { anio_escolar_id: seccion.anio_escolar_id }, select: { id: true, orden: true }, orderBy: { orden: 'asc' } }),
+      this.competenciasExigibles.consultar(asignacionCursoId),
+    ]);
+    if (!periodo || periodo.anio_escolar_id !== seccion.anio_escolar_id) {
+      throw new NotFoundException('Periodo académico no corresponde al año de la asignación');
+    }
+    const totalPeriodos = periodos.length;
+    const aplica = totalPeriodos >= 2 && periodo.orden >= totalPeriodos - 1;
+    if (!aplica || !contexto.competencias.length) {
+      return { aplica, periodoOrden: periodo.orden, totalPeriodos, advertencias: [] };
+    }
+
+    const matriculas = await this.prisma.matricula.findMany({
+      where: { seccion_grado_anio_id: seccion.id, anio_escolar_id: seccion.anio_escolar_id, estado: { in: [estado_matricula.PENDIENTE, estado_matricula.CONFIRMADA] } },
+      select: { id: true },
+    });
+    if (!matriculas.length) return { aplica, periodoOrden: periodo.orden, totalPeriodos, advertencias: [] };
+    const notas = await this.prisma.nota_competencia_periodo.findMany({
+      where: {
+        matricula_id: { in: matriculas.map((m) => m.id) },
+        competencia_id: { in: contexto.competencias.map((c) => c.id) },
+        estado: estado_resultado_competencia.CALIFICADO,
+        nivel_logro: { nombre: { in: ['AD', 'A', 'B', 'C'] } },
+      },
+      select: { matricula_id: true, competencia_id: true, periodo_academico_id: true },
+    });
+    const periodosPorClave = new Map<string, Set<string>>();
+    for (const nota of notas) {
+      const clave = `${nota.matricula_id}:${nota.competencia_id}`;
+      const conjunto = periodosPorClave.get(clave) ?? new Set<string>();
+      conjunto.add(nota.periodo_academico_id);
+      periodosPorClave.set(clave, conjunto);
+    }
+    const advertencias = contexto.competencias.flatMap((competencia) => {
+      const conteos = matriculas.map((m) => periodosPorClave.get(`${m.id}:${competencia.id}`)?.size ?? 0);
+      const estudiantesAfectados = conteos.filter((n) => n < 2).length;
+      if (!estudiantesAfectados) return [];
+      const minimo = Math.min(2, ...conteos);
+      const faltantes = 2 - minimo;
+      return [{
+        competenciaId: competencia.id,
+        competenciaNombre: competencia.nombre,
+        estudiantesAfectados,
+        totalEstudiantes: matriculas.length,
+        periodosConResultadoMinimo: minimo,
+        periodosFaltantes: faltantes,
+        mensaje: `${competencia.nombre}: ${estudiantesAfectados} de ${matriculas.length} estudiante(s) aún requiere(n) ${faltantes} periodo(s) con resultado válido para alcanzar la cobertura mínima de 2 periodos.`,
+      }];
+    });
+    return { aplica, periodoOrden: periodo.orden, totalPeriodos, advertencias };
   }
 
   /** Recorre cualquier profundidad. Los eliminados no cuentan como habilitados, pero no
