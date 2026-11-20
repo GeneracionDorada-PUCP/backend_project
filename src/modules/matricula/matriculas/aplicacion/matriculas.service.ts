@@ -520,6 +520,7 @@ export class MatriculasService {
 
     for (const matricula of candidatos) {
       const anio = matricula.anio_escolar;
+      const hoy = fechaDeHoy();
       const tarifas = await this.reglas.obtenerTarifas(anio.id, anio.anio);
       const fechaLimite = calcularFechaLimiteMatricula(
         anio.fecha_inicio,
@@ -530,6 +531,7 @@ export class MatriculasService {
         tarifas,
         Number(matricula.porcentaje_descuento),
         fechaLimite,
+        hoy,
       );
 
       // Determinar grado destino para asignar la sección más libre si aún no tiene sección

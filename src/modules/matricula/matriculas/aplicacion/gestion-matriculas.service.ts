@@ -453,16 +453,23 @@ export class GestionMatriculasService {
       );
     }
 
+
     const tarifas = await this.reglas.obtenerTarifas(anio.id, anio.anio);
+
+    // Fecha actual, utilizada para calcular las obligaciones.
+    const hoy = fechaDeHoy();
+
     const fechaLimite = calcularFechaLimiteMatricula(
       anio.fecha_inicio,
-      fechaDeHoy(),
+      hoy,
       DIAS_PLAZO_PAGO_MATRICULA,
     );
+
     const obligaciones = generarObligacionesMatricula(
       tarifas,
       datos.porcentajeDescuento,
       fechaLimite,
+      hoy,
     );
 
     await this.prisma.$transaction(async (tx) => {
