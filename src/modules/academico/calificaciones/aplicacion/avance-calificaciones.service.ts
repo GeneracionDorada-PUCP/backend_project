@@ -94,8 +94,12 @@ export class AvanceCalificacionesService {
     anioEscolarId: string,
     periodoAcademicoId: string,
   ): Promise<ResumenCursoNotas[]> {
-    const docenteId = await this.docenteId(cuentaUsuarioId);
-    const periodo = await this.periodo(periodoAcademicoId);
+    // Son consultas independientes; resolverlas en paralelo evita pagar dos viajes secuenciales
+    // al RDS antes de empezar a leer las asignaciones.
+    const [docenteId, periodo] = await Promise.all([
+      this.docenteId(cuentaUsuarioId),
+      this.periodo(periodoAcademicoId),
+    ]);
     if (periodo.anio_escolar_id !== anioEscolarId) {
       throw new ConflictException('El periodo académico no pertenece al año escolar indicado');
     }
@@ -262,7 +266,9 @@ export class AvanceCalificacionesService {
       fechaLimite: nodo.fecha_limite,
       pesoComponente: Number(nodo.peso_componente),
       unidad,
-      competencia,
+      // La competencia del padre sirve para consolidación/cobertura, pero no es competencia
+      // propia de la hoja hija y no debe mostrarse como tal en Registro de notas.
+      competencia: competencia ?? null,
     }));
   }
 

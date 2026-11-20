@@ -35,6 +35,7 @@ import {
   TAMANO_MAXIMO_DOCUMENTO_BYTES,
 } from '../../matriculas/matriculas.constants.js';
 import { EstadoCuentaService } from '../aplicacion/estado-cuenta.service.js';
+import { ResumenApoderadoService } from '../aplicacion/resumen-apoderado.service.js';
 import { SolicitudesApoderadoService } from '../aplicacion/solicitudes-apoderado.service.js';
 import { DetalleCobroEntity, EstadoCuentaEntity } from '../dominio/estado-cuenta.entity.js';
 import {
@@ -43,6 +44,7 @@ import {
   SolicitudEnviadaEntity,
 } from '../dominio/formulario-ficha.entity.js';
 import { MatriculaFamiliaEntity } from '../dominio/matricula-familia.entity.js';
+import { ResumenApoderadoEntity } from '../dominio/resumen-apoderado.entity.js';
 import { EnviarSolicitudDto } from './dto/enviar-solicitud.dto.js';
 import { FilterEstadoCuentaDto } from './dto/filter-estado-cuenta.dto.js';
 import { InscribirEstudianteDto } from './dto/inscribir-estudiante.dto.js';
@@ -54,8 +56,6 @@ const CAMPOS_ARCHIVO = FileFieldsInterceptor(
     { name: 'certificado', maxCount: 1 },
     { name: 'documentos', maxCount: MAXIMO_DOCUMENTOS_POR_CARGA },
   ],
-  // multer corta los archivos muy grandes sin un mensaje en español; con margen, el servicio
-  // es quien rechaza los que pasan de 5 MB y explica el motivo
   { limits: { fileSize: TAMANO_MAXIMO_DOCUMENTO_BYTES * 2 } },
 );
 
@@ -82,11 +82,6 @@ const ESQUEMA_MULTIPART = (descripcionDatos: string) => ({
 
 type ArchivosFormulario = { certificado?: ArchivoSubido[]; documentos?: ArchivoSubido[] };
 
-/**
- * @description Portal del apoderado: matrícula de sus hijos (AD-H05, inicio de AD-H01 y
- * AD-H02) y "Pagos y pensiones" (estado de cuenta y detalle de cada cobro). Solo accede el rol
- * Apoderado y únicamente a los estudiantes vinculados a su cuenta.
- */
 @ApiTags('portal-apoderado')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
@@ -98,6 +93,7 @@ export class PortalApoderadoController {
   constructor(
     private readonly solicitudesService: SolicitudesApoderadoService,
     private readonly estadoCuentaService: EstadoCuentaService,
+    private readonly resumenService: ResumenApoderadoService,
   ) {}
 
   @Get('matricula')
@@ -151,8 +147,9 @@ export class PortalApoderadoController {
   obtenerFormulario(
     @CurrentUser() usuario: UsuarioAutenticado,
     @Param('estudianteId', ParseUUIDPipe) estudianteId: string,
+    @Query('anioEscolarId') anioEscolarId?: string,
   ): Promise<FormularioFichaEntity> {
-    return this.solicitudesService.obtenerFormulario(usuario.id, estudianteId);
+    return this.solicitudesService.obtenerFormulario(usuario.id, estudianteId, anioEscolarId);
   }
 
   @Post('estudiantes/:estudianteId/solicitud')
@@ -177,6 +174,18 @@ export class PortalApoderadoController {
     @UploadedFiles() archivos: ArchivosFormulario | undefined,
   ): Promise<SolicitudEnviadaEntity> {
     return this.solicitudesService.enviarSolicitud(usuario, estudianteId, datos, archivos ?? {});
+  }
+
+  @Get('resumen')
+  @ApiOperation({
+    summary: 'Resumen de mis hijos para el panel principal (AD-H07)',
+    description:
+      'Grado, sección, tutor, estado de matrícula y pagos pendientes o vencidos de cada hijo ' +
+      'en el periodo lectivo activo.',
+  })
+  @ApiResponse({ status: 200, type: ResumenApoderadoEntity })
+  obtenerResumen(@CurrentUser() usuario: UsuarioAutenticado): Promise<ResumenApoderadoEntity> {
+    return this.resumenService.obtener(usuario.id);
   }
 
   @Get('estado-cuenta')

@@ -1,23 +1,17 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
-  HttpCode,
-  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
-  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator.js';
 import {
-  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
-  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -26,8 +20,9 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { AsignacionesDocenteService } from '../aplicacion/asignaciones-docente.service.js';
 import { DocentesService } from '../aplicacion/docentes.service.js';
-import { CreateDocenteDto } from './dto/create-docente.dto.js';
+import { TutoriasDocenteService } from '../aplicacion/tutorias-docente.service.js';
 import { FilterAsignacionesDocenteDto } from './dto/filter-asignaciones-docente.dto.js';
 import { FilterDocenteDto } from './dto/filter-docente.dto.js';
 import { FilterTutoriaDocenteDto } from './dto/filter-tutoria-docente.dto.js';
@@ -39,6 +34,23 @@ import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../../common/guards/roles.guard.js';
 import { Roles } from '../../../../common/decorators/roles.decorator.js';
 import { Rol } from '../../../../common/constants/roles.constants.js';
+
+/**
+ * Los datos de la cuenta del docente solo viajan a quien los administra: los roles, al Administrador; el
+ * estado que se muestra, al Administrador y al Director.
+ */
+function datosDeCuentaSegunRol(
+  docente: DocenteEntity,
+  rolesSesion: string[] | undefined,
+): DocenteEntity {
+  if (!rolesSesion?.includes(Rol.ADMINISTRADOR)) {
+    delete docente.roles;
+  }
+  if (!rolesSesion?.some((rol) => rol === Rol.ADMINISTRADOR || rol === Rol.DIRECTOR)) {
+    delete docente.estado;
+  }
+  return docente;
+}
 
 /**
  * @author Claudia Fernanda Chauca Polanco / Generación Dorada
@@ -53,39 +65,11 @@ import { Rol } from '../../../../common/constants/roles.constants.js';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('/docentes')
 export class DocentesController {
-  constructor(private readonly docentesService: DocentesService) {}
-
-  /**
-   * Registra un nuevo docente de forma integral junto a sus datos personales y especialidades curriculares.
-   * Restringido a roles con facultades de contratación y gestión de personal (Director, Administrador).
-   */
-  @Post()
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({
-    summary: 'Registrar un nuevo docente de forma integral',
-    description:
-      'Crea el registro de persona, docente y asigna las especialidades curriculares en una transacción atómica.',
-  })
-  @ApiCreatedResponse({
-    description: 'Docente registrado exitosamente',
-    type: DocenteEntity,
-  })
-  @ApiBadRequestResponse({
-    description:
-      'Datos de entrada inválidos o componentes curriculares pertenecientes a áreas no vigentes',
-  })
-  @ApiConflictResponse({
-    description: 'El DNI o el código de docente ya se encuentra registrado en el sistema',
-  })
-  @ApiNotFoundResponse({
-    description: 'Uno o más componentes curriculares (especialidades) no existen',
-  })
-  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  async create(@Body() createDocenteDto: CreateDocenteDto): Promise<DocenteEntity> {
-    return await this.docentesService.create(createDocenteDto);
-  }
+  constructor(
+    private readonly docentesService: DocentesService,
+    private readonly asignacionesService: AsignacionesDocenteService,
+    private readonly tutoriasService: TutoriasDocenteService,
+  ) {}
 
   /**
    * Obtiene la lista completa de docentes registrados con filtro opcional por estado.
@@ -102,8 +86,12 @@ export class DocentesController {
     type: [DocenteEntity],
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  async findAll(@Query() filterDto: FilterDocenteDto): Promise<DocenteEntity[]> {
-    return await this.docentesService.findAll(filterDto);
+  async findAll(
+    @Query() filterDto: FilterDocenteDto,
+    @CurrentUser('roles') rolesSesion?: string[],
+  ): Promise<DocenteEntity[]> {
+    const docentes = await this.docentesService.findAll(filterDto);
+    return docentes.map((docente) => datosDeCuentaSegunRol(docente, rolesSesion));
   }
 
   /**
@@ -129,8 +117,11 @@ export class DocentesController {
     description: 'Docente no encontrado',
   })
   @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<DocenteEntity> {
-    return await this.docentesService.findOne(id);
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('roles') rolesSesion?: string[],
+  ): Promise<DocenteEntity> {
+    return datosDeCuentaSegunRol(await this.docentesService.findOne(id), rolesSesion);
   }
 
   /**
@@ -160,7 +151,7 @@ export class DocentesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: FilterTutoriaDocenteDto,
   ): Promise<DocenteTutoriaEntity[]> {
-    return await this.docentesService.findTutorias(id, query);
+    return await this.tutoriasService.findTutorias(id, query);
   }
 
   /**
@@ -170,7 +161,7 @@ export class DocentesController {
    * @returns Listado de cursos asignados al docente en sesión
    */
   @Get('me/asignaciones')
-  @Roles(Rol.DOCENTE)
+  @Roles(Rol.DOCENTE, Rol.TUTOR)
   @ApiOperation({
     summary: 'Consultar asignación de cursos del docente autenticado',
     description:
@@ -185,7 +176,7 @@ export class DocentesController {
     @CurrentUser('id') cuentaUsuarioId: string,
     @Query() query: FilterAsignacionesDocenteDto,
   ): Promise<DocenteAsignacionEntity[]> {
-    return await this.docentesService.findMisAsignaciones(cuentaUsuarioId, query);
+    return await this.asignacionesService.findMisAsignaciones(cuentaUsuarioId, query);
   }
 
   /**
@@ -195,7 +186,7 @@ export class DocentesController {
    * @returns Detalle de la asignación de curso del docente
    */
   @Get('me/asignaciones/:asignacionId')
-  @Roles(Rol.DOCENTE)
+  @Roles(Rol.DOCENTE, Rol.TUTOR)
   @ApiOperation({
     summary: 'Consultar detalle de una asignación del docente autenticado',
     description:
@@ -218,7 +209,7 @@ export class DocentesController {
     @CurrentUser('id') cuentaUsuarioId: string,
     @Param('asignacionId', ParseUUIDPipe) asignacionId: string,
   ): Promise<DocenteAsignacionEntity> {
-    return await this.docentesService.findMiAsignacionPorId(cuentaUsuarioId, asignacionId);
+    return await this.asignacionesService.findMiAsignacionPorId(cuentaUsuarioId, asignacionId);
   }
 
   /**
@@ -248,7 +239,7 @@ export class DocentesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: FilterAsignacionesDocenteDto,
   ): Promise<DocenteAsignacionEntity[]> {
-    return await this.docentesService.findAsignaciones(id, query);
+    return await this.asignacionesService.findAsignaciones(id, query);
   }
 
   /**
@@ -282,43 +273,11 @@ export class DocentesController {
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDocenteDto: UpdateDocenteDto,
+    @CurrentUser('roles') rolesSesion?: string[],
   ): Promise<DocenteEntity> {
-    return await this.docentesService.update(id, updateDocenteDto);
-  }
-
-  /**
-   * Desactiva lógicamente a un docente en el sistema (activo = false).
-   * Restringido a roles administrativos (Director, Administrador).
-   */
-  @Delete(':id')
-  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
-  @ApiOperation({
-    summary: 'Desactivar un docente',
-    description: 'Aplica una desactivación lógica estableciendo el campo activo en false.',
-  })
-  @ApiParam({
-    name: 'id',
-    description: 'Identificador único (UUID) del docente',
-    example: 'd9b2f3a4-1234-5678-9abc-def012345678',
-  })
-  @ApiOkResponse({
-    description: 'Docente desactivado correctamente',
-    schema: {
-      type: 'object',
-      properties: {
-        message: {
-          type: 'string',
-          example: 'Docente desactivado correctamente',
-        },
-      },
-    },
-  })
-  @ApiNotFoundResponse({
-    description: 'Docente no encontrado',
-  })
-  @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
-  @ApiForbiddenResponse({ description: 'No tiene permisos para realizar esta acción' })
-  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<{ message: string }> {
-    return await this.docentesService.remove(id);
+    return datosDeCuentaSegunRol(
+      await this.docentesService.update(id, updateDocenteDto),
+      rolesSesion,
+    );
   }
 }

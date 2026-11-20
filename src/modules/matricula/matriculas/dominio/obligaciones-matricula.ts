@@ -34,13 +34,22 @@ export interface ObligacionGenerada {
  * @param fechaLimiteMatricula fecha límite para pagar el derecho de matrícula
  * @returns las obligaciones a registrar, empezando por la de matrícula
  */
+
 export function generarObligacionesMatricula(
   tarifas: TarifasMatricula,
   porcentajeDescuento: number,
   fechaLimiteMatricula: Date,
+  fechaConfirmacion: Date,
 ): ObligacionGenerada[] {
-  const matricula = calcularLiquidacion(tarifas.montoMatricula, porcentajeDescuento);
-  const pension = calcularLiquidacion(tarifas.montoPension, porcentajeDescuento);
+  const matricula = calcularLiquidacion(
+    tarifas.montoMatricula,
+    porcentajeDescuento
+  );
+
+  const pension = calcularLiquidacion(
+    tarifas.montoPension,
+    porcentajeDescuento
+  );
 
   const obligaciones: ObligacionGenerada[] = [
     {
@@ -54,7 +63,23 @@ export function generarObligacionesMatricula(
     },
   ];
 
-  const cuotas = [...tarifas.cronograma].sort((a, b) => a.numeroCuota - b.numeroCuota);
+  // Solo generar pensiones que no hayan vencido
+  // al momento de confirmar la matrícula.
+
+  const fechaReferencia = new Date(
+    fechaConfirmacion.toISOString().slice(0, 10)
+  );
+
+  const cuotas = [...tarifas.cronograma]
+    .filter(cuota => {
+      const vencimiento = new Date(
+        cuota.fechaVencimiento.toISOString().slice(0, 10)
+      );
+
+      return vencimiento.getTime() >= fechaReferencia.getTime();
+    })
+    .sort((a, b) => a.numeroCuota - b.numeroCuota);
+
   for (const cuota of cuotas) {
     obligaciones.push({
       concepto: cuota.concepto,
@@ -96,4 +121,31 @@ export function calcularFechaLimiteMatricula(
  */
 export function fechaDeHoy(): Date {
   return new Date(new Date().toISOString().slice(0, 10));
+}
+
+/**
+ * Calcula el monto proporcional por los días restantes
+ * del mes en que se paga la matrícula.
+ *
+ * No incluye el día del pago.
+ * Utiliza los días reales del mes.
+ */
+export function calcularProporcionalPrimeraPension(
+  montoPension: number,
+  fechaPago: Date,
+): number {
+  const anio = fechaPago.getUTCFullYear();
+  const mes = fechaPago.getUTCMonth();
+  const diaPago = fechaPago.getUTCDate();
+
+  const diasDelMes = new Date(
+    Date.UTC(anio, mes + 1, 0),
+  ).getUTCDate();
+
+  const diasRestantes = diasDelMes - diaPago;
+
+  const adicional =
+    (montoPension * diasRestantes) / diasDelMes;
+
+  return Math.round((adicional + Number.EPSILON) * 100) / 100;
 }

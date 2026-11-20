@@ -120,8 +120,32 @@ export class EstadoCuentaService {
       : null;
 
     const cobros = (seleccionada?.obligacion_pago ?? [])
-      .filter((o) => pensionDisponible(o, seleccionada!.anio_escolar.anio, hoy))
-      .map((o) => this.aCobro(o, seleccionada!.estado, hoy, configuracionMora));
+      .filter((o) => {
+        const pensionMesActual =
+          o.tipo_pago === tipo_pago.PENSION &&
+          o.fecha_limite_pago.getUTCFullYear() === hoy.getUTCFullYear() &&
+          o.fecha_limite_pago.getUTCMonth() === hoy.getUTCMonth();
+
+        // Mientras la matrícula no esté confirmada, no mostrar
+        // la pensión del mes actual porque se cobrará proporcionalmente
+        // en la pensión del mes siguiente.
+        if (
+          seleccionada!.estado !== estado_matricula.CONFIRMADA &&
+          pensionMesActual &&
+          o.estado_obligacion !== estado_obligacion.PAGADO
+        ) {
+          return false;
+        }
+
+        return pensionDisponible(
+          o,
+          seleccionada!.anio_escolar.anio,
+          hoy,
+        );
+      })
+      .map((o) =>
+        this.aCobro(o, seleccionada!.estado, hoy, configuracionMora),
+      );
 
     return {
       estudianteId,

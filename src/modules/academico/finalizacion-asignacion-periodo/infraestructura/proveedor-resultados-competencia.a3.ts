@@ -38,9 +38,6 @@ export class ProveedorResultadosCompetenciaA3 implements ProveedorResultadosComp
         hojasPendientes: resultado.hojasPendientes,
         hojasNoVerificables: resultado.hojasNoVerificables,
       })),
-      registrarComoOficiales: async () => {
-        await this.consolidacion.persistirResultadosOficiales(tx, oficial);
-      },
     };
   }
 }

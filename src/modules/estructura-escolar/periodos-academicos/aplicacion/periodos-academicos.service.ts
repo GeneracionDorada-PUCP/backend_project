@@ -18,6 +18,22 @@ import {
 export class PeriodosAcademicosService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Impide mover fechas cuando el periodo ya tiene información académica dependiente. */
+  private async validarDependenciasPeriodo(
+    cliente: PrismaService | Prisma.TransactionClient,
+    periodoId: string,
+  ): Promise<void> {
+    const [entregables, notas] = await Promise.all([
+      cliente.entregable.count({ where: { periodo_academico_id: periodoId } }),
+      cliente.nota_competencia_periodo.count({ where: { periodo_academico_id: periodoId } }),
+    ]);
+    if (entregables > 0 || notas > 0) {
+      throw new ConflictException(
+        'No se puede modificar el periodo académico porque tiene entregables o calificaciones asociadas',
+      );
+    }
+  }
+
   /** Convierte una fecha académica al instante de cierre de ese día en la zona horaria de Perú. */
   private fechaCierreAlFinalDelDia(fecha: Date): Date {
     const fechaDia = fecha.toISOString().slice(0, 10);
@@ -88,6 +104,16 @@ export class PeriodosAcademicosService {
         );
       }
       // Se cierra primero cualquier periodo abierto para respetar el índice único parcial.
+      for (const actual of existentes) {
+        const propuesto = normalizados.find((periodo) => periodo.orden === actual.orden);
+        const cambiaFechas =
+          propuesto &&
+          (actual.fecha_inicio.getTime() !== propuesto.inicio.getTime() ||
+            actual.fecha_fin.getTime() !== propuesto.fin.getTime());
+        if (cambiaFechas) {
+          await this.validarDependenciasPeriodo(tx, actual.id);
+        }
+      }
       await tx.periodo_academico.updateMany({
         where: { anio_escolar_id: anioEscolarId, estado: estado_periodo.ABIERTO },
         data: { estado: estado_periodo.CERRADO },
@@ -101,6 +127,9 @@ export class PeriodosAcademicosService {
           hoy >= periodo.inicio && hoy <= periodo.fin
             ? estado_periodo.ABIERTO
             : estado_periodo.CERRADO;
+        if (actual?.estado === estado_periodo.CERRADO && estado === estado_periodo.ABIERTO) {
+          throw new ConflictException('Un periodo CERRADO no se puede reabrir');
+        }
         const data = {
           fecha_inicio: periodo.inicio,
           fecha_fin: periodo.fin,
@@ -288,6 +317,10 @@ export class PeriodosAcademicosService {
       throw new NotFoundException(`Periodo académico con id '${id}' no encontrado`);
     }
 
+    if (existing.estado === estado_periodo.CERRADO && datos.estado === estado_periodo.ABIERTO) {
+      throw new ConflictException('Un periodo CERRADO no se puede reabrir');
+    }
+
     const targetAnioId = datos.anioEscolarId ?? datos.anio_escolar_id ?? existing.anio_escolar_id;
 
     if (datos.anioEscolarId || datos.anio_escolar_id) {
@@ -306,6 +339,12 @@ export class PeriodosAcademicosService {
       datos.fecha_fin !== undefined
     ) {
       this.validateFechas(inicio, fin);
+      if (
+        inicio.getTime() !== existing.fecha_inicio.getTime() ||
+        fin.getTime() !== existing.fecha_fin.getTime()
+      ) {
+        await this.validarDependenciasPeriodo(this.prisma, id);
+      }
     }
 
     if (datos.orden !== undefined) {
@@ -384,13 +423,14 @@ export class PeriodosAcademicosService {
     }
 
     try {
-      const updated = await this.prisma.periodo_academico.update({
-        where: { id },
-        data,
-        include: {
-          anio_escolar: true,
-        },
-      });
+      const updated =
+        datos.estado === estado_periodo.ABIERTO
+          ? await this.actualizarSinReabrir(id, data)
+          : await this.prisma.periodo_academico.update({
+              where: { id },
+              data,
+              include: { anio_escolar: true },
+            });
 
       return PeriodoAcademicoEntity.fromPrisma(updated);
     } catch (error: unknown) {
@@ -399,6 +439,25 @@ export class PeriodosAcademicosService {
       }
       throw error;
     }
+  }
+
+  /** Conditional update closes the race with the Director's concurrent period closure. */
+  private async actualizarSinReabrir(id: string, data: Prisma.periodo_academicoUpdateInput) {
+    const actualizacion = await this.prisma.periodo_academico.updateMany({
+      where: { id, estado: { not: estado_periodo.CERRADO } },
+      data,
+    });
+    if (actualizacion.count === 0) {
+      throw new ConflictException('Un periodo CERRADO no se puede reabrir');
+    }
+    const updated = await this.prisma.periodo_academico.findUnique({
+      where: { id },
+      include: { anio_escolar: true },
+    });
+    if (!updated) {
+      throw new NotFoundException(`Periodo académico con id '${id}' no encontrado`);
+    }
+    return updated;
   }
 
   /**

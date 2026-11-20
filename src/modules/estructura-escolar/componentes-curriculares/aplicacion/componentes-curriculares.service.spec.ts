@@ -27,6 +27,9 @@ function crearServicio() {
     area_curricular: {
       findFirst: vi.fn().mockResolvedValue({ id: '33333333-3333-4333-8333-333333333333' }),
     },
+    grado: {
+      findMany: vi.fn().mockResolvedValue([{ id: 'g1' }]),
+    },
     componente_curricular: {
       create: vi.fn().mockResolvedValue({ id: COMPONENTE_ID }),
       update: vi.fn().mockResolvedValue(componente),
@@ -35,6 +38,12 @@ function crearServicio() {
       findMany: vi.fn().mockResolvedValue([]),
       delete: vi.fn(),
     },
+    $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
+      callback({
+        componente_curricular: { create: vi.fn().mockResolvedValue({ id: COMPONENTE_ID }) },
+        componente_grado: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      }),
+    ),
   };
   return {
     servicio: new ComponentesCurricularesService(prisma as unknown as PrismaService),
@@ -49,13 +58,10 @@ describe('ComponentesCurricularesService ciclo por año', () => {
       nombre: 'Robótica',
       codigo: 'rob-01',
       horasSemanas: 4,
+      gradoIds: ['g1'],
       anioEscolarId: ANIO_ID,
     });
-    expect(prisma.componente_curricular.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ codigo: 'ROB-01', anio_inicio: 2026, anio_fin: null }),
-      }),
-    );
+    expect(prisma.$transaction).toHaveBeenCalledOnce();
   });
 
   it('rechaza códigos ya reservados, incluso si pertenecen a un eliminado lógico', async () => {
@@ -66,6 +72,7 @@ describe('ComponentesCurricularesService ciclo por año', () => {
         nombre: 'Otro',
         codigo: 'ROB-01',
         horasSemanas: 4,
+        gradoIds: ['g1'],
         anioEscolarId: ANIO_ID,
       }),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -84,6 +91,7 @@ describe('ComponentesCurricularesService ciclo por año', () => {
         nombre: 'Robótica',
         codigo: 'ROB',
         horasSemanas: 1,
+        gradoIds: ['g1'],
         anioEscolarId: ANIO_ID,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);

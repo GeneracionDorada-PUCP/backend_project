@@ -173,7 +173,7 @@ export class AutenticacionController {
   }
 
   /**
-   * Generación de credenciales para cualquier persona (docente, administrativo, etc.).
+   * Generación de credenciales para un docente o un apoderado (el DTO solo admite esos dos roles).
    * Restringido a roles con facultades de administración escolar (Director, Administrador).
    */
   @Post('credenciales-persona')

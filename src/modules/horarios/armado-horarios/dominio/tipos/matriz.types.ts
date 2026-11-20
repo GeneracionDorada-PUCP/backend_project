@@ -9,8 +9,22 @@ import type { Franja } from './horario.types.js';
  */
 export type CeldaMatriz =
   | { tipo: TipoCelda.VACIA }
-  | { tipo: TipoCelda.INICIO; componenteId: string; docenteId: string; alto: number }
-  | { tipo: TipoCelda.CONTINUACION; componenteId: string; docenteId: string };
+  | ({ tipo: TipoCelda.INICIO; alto: number } & ClaseDeCelda)
+  | ({ tipo: TipoCelda.CONTINUACION } & ClaseDeCelda);
+
+/** Aula de una clase: su espacio propio o, si no tiene, el aula base de la sección. */
+export interface EspacioDeClase {
+  id: string;
+  nombre: string;
+  origen: 'PROPIA' | 'AULA_BASE';
+}
+
+interface ClaseDeCelda {
+  componenteId: string;
+  docenteId: string;
+  /** Ausente cuando la clase no tiene espacio propio ni la sección aula base. */
+  espacio?: EspacioDeClase;
+}
 
 export interface FilaFranja {
   tipo: TipoFila.FRANJA;

@@ -18,7 +18,7 @@ import {
 import { Rol } from '../../../../common/constants/roles.constants.js';
 import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { aCentimos } from '../../../matricula/matriculas/dominio/liquidacion.js';
+import { aCentimos, calcularLiquidacion } from '../../../matricula/matriculas/dominio/liquidacion.js';
 import { EstadoCuentaService } from '../../../matricula/portal-apoderado/aplicacion/estado-cuenta.service.js';
 import { PortalApoderadoService } from '../../../matricula/portal-apoderado/aplicacion/portal-apoderado.service.js';
 import { ComprobantePagoEntity } from '../dominio/comprobante-pago.entity.js';
@@ -33,6 +33,9 @@ import {
   PREFIJO_OPERACION_SIN_PAGO,
   SERIE_BOLETA,
 } from '../pagos.constants.js';
+import {
+  calcularProporcionalPrimeraPension,
+} from '../../../matricula/matriculas/dominio/obligaciones-matricula.js';
 
 /** Datos del comprobante que se cargan para armar ComprobantePagoEntity */
 const COMPROBANTE_INCLUDE = {
@@ -321,6 +324,11 @@ export class PagosService {
               data: { estado_obligacion: estado_obligacion.PAGADO },
             });
             if (obligacion.tipo_pago === tipo_pago.MATRICULA) {
+              await this.ajustarPrimeraPension(
+                tx,
+                obligacion.matricula_id,
+              );
+
               await tx.matricula.update({
                 where: { id: obligacion.matricula_id },
                 data: { estado: estado_matricula.CONFIRMADA },
@@ -373,6 +381,163 @@ export class PagosService {
     });
     const correlativo = ultimo ? Number(ultimo.numero_comprobante.split('-')[1]) + 1 : 1;
     return `${SERIE_BOLETA}-${String(correlativo).padStart(DIGITOS_CORRELATIVO, '0')}`;
+  }
+
+  private async ajustarPrimeraPension(
+    tx: Prisma.TransactionClient,
+    matriculaId: string,
+  ): Promise<void> {
+    const matricula = await tx.matricula.findUniqueOrThrow({
+      where: { id: matriculaId },
+      select: {
+        estado: true,
+        porcentaje_descuento: true,
+        anio_escolar: {
+          select: { anio: true },
+        },
+      },
+    });
+
+    // Evitar aplicar el proporcional nuevamente.
+    if (matricula.estado === estado_matricula.CONFIRMADA) {
+      return;
+    }
+
+    // Obtener la fecha actual en Perú.
+    const partes = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Lima',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+
+    const obtener = (tipo: string) =>
+      Number(partes.find((parte) => parte.type === tipo)?.value);
+
+    const fechaPago = new Date(Date.UTC(
+      obtener('year'),
+      obtener('month') - 1,
+      obtener('day'),
+    ));
+
+    // No aplicar proporcional a matrículas anticipadas.
+    if (
+      fechaPago.getUTCFullYear() !== matricula.anio_escolar.anio
+    ) {
+      return;
+    }
+
+    const inicioMesActual = new Date(Date.UTC(
+      fechaPago.getUTCFullYear(),
+      fechaPago.getUTCMonth(),
+      1,
+    ));
+
+    const inicioMesSiguiente = new Date(Date.UTC(
+      fechaPago.getUTCFullYear(),
+      fechaPago.getUTCMonth() + 1,
+      1,
+    ));
+
+    const inicioMesPosterior = new Date(Date.UTC(
+      fechaPago.getUTCFullYear(),
+      fechaPago.getUTCMonth() + 2,
+      1,
+    ));
+
+    // Comprobar si existe una pensión del mes actual.
+    const pensionActual = await tx.obligacion_pago.findFirst({
+      where: {
+        matricula_id: matriculaId,
+        tipo_pago: tipo_pago.PENSION,
+        fecha_limite_pago: {
+          gte: inicioMesActual,
+          lt: inicioMesSiguiente,
+        },
+      },
+    });
+
+    // No duplicar el cobro del mes actual.
+    // Este caso requiere resolver primero esa obligación.
+    if (pensionActual) {
+      const transaccionesActuales = await tx.pago_transaccion.count({
+        where: {
+          obligacion_pago_id: pensionActual.id,
+        },
+      });
+
+      if (
+        pensionActual.estado_obligacion === estado_obligacion.PAGADO ||
+        transaccionesActuales > 0
+      ) {
+        this.logger.warn(
+          `No se ajustó la primera pensión de ${matriculaId}: la pensión del mes actual tiene pagos registrados`,
+        );
+        return;
+      }
+    }
+
+    const primeraPension = await tx.obligacion_pago.findFirst({
+      where: {
+        matricula_id: matriculaId,
+        tipo_pago: tipo_pago.PENSION,
+        fecha_limite_pago: {
+          gte: inicioMesSiguiente,
+          lt: inicioMesPosterior,
+        },
+      },
+    });
+
+    if (!primeraPension) {
+      this.logger.warn(
+        `No existe una pensión del mes siguiente para la matrícula ${matriculaId}`,
+      );
+      return;
+    }
+
+    if (primeraPension.estado_obligacion === estado_obligacion.PAGADO) {
+      throw new ConflictException(
+        'No se puede ajustar una pensión que ya está pagada',
+      );
+    }
+
+    // No modificar obligaciones con transacciones existentes.
+    const transacciones = await tx.pago_transaccion.count({
+      where: {
+        obligacion_pago_id: primeraPension.id,
+      },
+    });
+
+    if (transacciones > 0) {
+      return;
+    }
+
+    const montoPension = Number(primeraPension.monto_base);
+
+    const proporcional = calcularProporcionalPrimeraPension(
+      montoPension,
+      fechaPago,
+    );
+
+    const liquidacion = calcularLiquidacion(
+      montoPension + proporcional,
+      Number(matricula.porcentaje_descuento),
+    );
+
+    await tx.obligacion_pago.update({
+      where: { id: primeraPension.id },
+      data: {
+        monto_base: liquidacion.montoBase,
+        descuento_aplicado: liquidacion.descuento,
+        monto_total: liquidacion.montoNeto,
+      },
+    });
+
+    if (pensionActual) {
+      await tx.obligacion_pago.delete({
+        where: { id: pensionActual.id },
+      });
+    }
   }
 
   private aComprobante(c: ComprobanteConRelaciones): ComprobantePagoEntity {

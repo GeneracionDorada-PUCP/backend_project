@@ -1,7 +1,7 @@
 import { PartialType } from '@nestjs/swagger';
 import { DatosActualizacionApoderado } from '../../dominio/apoderado.types.js';
-import { CreateApoderadoDto } from './create-apoderado.dto.js';
+import { BaseApoderadoDto } from './base-apoderado.dto.js';
 
 export class UpdateApoderadoDto
-  extends PartialType(CreateApoderadoDto)
+  extends PartialType(BaseApoderadoDto)
   implements DatosActualizacionApoderado {}

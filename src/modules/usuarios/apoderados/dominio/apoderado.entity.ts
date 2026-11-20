@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { parentesco } from '@prisma/client';
+import { estado_cuenta, parentesco } from '@prisma/client';
 import { PersonaApoderadoEntity } from './persona-apoderado.entity.js';
 import { EstudianteVinculadoEntity } from './estudiante-vinculado.entity.js';
+import { EstadoPersona, estadoDeCuenta } from '../../dominio/estado-persona.js';
 
 export interface PrismaApoderadoRecord {
   id: string;
@@ -19,6 +20,8 @@ export interface PrismaApoderadoRecord {
     direccion?: string | null;
     telefono?: string | null;
     correo?: string | null;
+    /** Solo el estado: la fila completa de la cuenta trae datos sensibles como el hash de la contraseña. */
+    cuenta_usuario?: { estado: estado_cuenta } | null;
   };
   estudiante_apoderado?: Array<{
     parentesco: parentesco;
@@ -66,6 +69,15 @@ export class ApoderadoEntity {
     type: PersonaApoderadoEntity,
   })
   persona: PersonaApoderadoEntity;
+
+  @ApiPropertyOptional({
+    description:
+      'Estado que se muestra del apoderado, según su cuenta de acceso (null si no tiene cuenta); solo viene cuando la consulta carga la cuenta y quien consulta es Director o Administrador',
+    enum: EstadoPersona,
+    enumName: 'EstadoPersona',
+    nullable: true,
+  })
+  estado?: EstadoPersona | null;
 
   @ApiPropertyOptional({
     description: 'Lista de estudiantes vinculados al apoderado',
@@ -126,6 +138,10 @@ export class ApoderadoEntity {
         correo: record.persona.correo ?? null,
       },
       estudiantes,
+      // `undefined` (relación no incluida) no aporta nada; `null` (sin cuenta) aporta `estado: null`.
+      ...(record.persona.cuenta_usuario === undefined
+        ? {}
+        : { estado: estadoDeCuenta(record.persona.cuenta_usuario?.estado) }),
     });
   }
 }

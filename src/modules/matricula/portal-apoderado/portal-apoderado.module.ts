@@ -3,6 +3,7 @@ import { MatriculasModule } from '../matriculas/matriculas.module.js';
 import { PortalApoderadoController } from './api/portal-apoderado.controller.js';
 import { EstadoCuentaService } from './aplicacion/estado-cuenta.service.js';
 import { PortalApoderadoService } from './aplicacion/portal-apoderado.service.js';
+import { ResumenApoderadoService } from './aplicacion/resumen-apoderado.service.js';
 import { SolicitudesApoderadoService } from './aplicacion/solicitudes-apoderado.service.js';
 
 /**
@@ -12,7 +13,12 @@ import { SolicitudesApoderadoService } from './aplicacion/solicitudes-apoderado.
 @Module({
   imports: [MatriculasModule],
   controllers: [PortalApoderadoController],
-  providers: [PortalApoderadoService, SolicitudesApoderadoService, EstadoCuentaService],
+  providers: [
+    PortalApoderadoService,
+    SolicitudesApoderadoService,
+    EstadoCuentaService,
+    ResumenApoderadoService,
+  ],
   exports: [PortalApoderadoService, EstadoCuentaService],
 })
 export class PortalApoderadoModule {}

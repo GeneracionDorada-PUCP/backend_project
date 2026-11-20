@@ -44,12 +44,9 @@ import {
 } from '../matriculas.constants.js';
 import { ProcesoMatriculaService } from './proceso-matricula.service.js';
 import { ReglasMatriculaService } from './reglas-matricula.service.js';
-/** Tamaño de página por defecto del listado completo */
+
 const TAMANO_PAGINA_POR_DEFECTO = 10;
 
-/**
- * @description Filtros del listado completo del proceso de matrícula
- */
 export interface FiltroProcesoMatricula {
   anioEscolarId?: string;
   buscar?: string;
@@ -60,12 +57,6 @@ export interface FiltroProcesoMatricula {
   tamanoPagina?: number;
 }
 
-/**
- * @description Panel del encargado de matrícula: indicadores del proceso, fichas pendientes de
- * validación, listado completo y revisión de la ficha enviada por la familia. Al aprobar, asigna
- * la sección (AD-H02), registra el descuento (AD-H04), marca al estudiante como promovido en el
- * año anterior (AD-H01) y emite la orden de pago.
- */
 @Injectable()
 export class GestionMatriculasService {
   private readonly logger = new Logger(GestionMatriculasService.name);
@@ -79,92 +70,91 @@ export class GestionMatriculasService {
     private readonly mailService: MailService,
   ) {}
 
-  /**
-   * Indicadores del proceso de matrícula del año calculados mediante agregaciones directas
-   *
-   * @param anioEscolarId año del proceso; si no se envía, el próximo año por abrir
-   */
   async obtenerResumen(anioEscolarId?: string): Promise<ResumenProcesoEntity> {
     const anio = await this.reglas.obtenerAnioProceso(anioEscolarId);
 
-    // Conteo optimizado en paralelo con índices directos en PostgreSQL sin cargar relaciones en memoria
-    const [
-      matriculados,
-      pendientePago,
-      pendienteValidacion,
-      observadas,
-      matriculasActuales,
-      origenes,
-    ] = await Promise.all([
-      this.prisma.matricula.count({
-        where: {
-          anio_escolar_id: anio.id,
-          estado: estado_matricula.CONFIRMADA,
-          estudiante: { fecha_eliminacion: null },
-        },
-      }),
-      this.prisma.matricula.count({
-        where: {
-          anio_escolar_id: anio.id,
-          estado: estado_matricula.PENDIENTE,
-          obligacion_pago: { some: {} },
-          estudiante: { fecha_eliminacion: null },
-        },
-      }),
-      this.prisma.matricula.count({
-        where: {
-          anio_escolar_id: anio.id,
-          estado: estado_matricula.PENDIENTE,
-          fecha_conformidad: { not: null },
-          obligacion_pago: { none: {} },
-          estudiante: { fecha_eliminacion: null },
-        },
-      }),
-      this.prisma.matricula.count({
-        where: {
-          anio_escolar_id: anio.id,
-          estado: estado_matricula.PENDIENTE,
-          fecha_conformidad: null,
-          obligacion_pago: { none: {} },
-          estudiante: { fecha_eliminacion: null },
-        },
-      }),
-      this.prisma.matricula.findMany({
-        where: {
-          anio_escolar_id: anio.id,
-          estudiante: { fecha_eliminacion: null },
-        },
-        select: { estudiante_id: true },
-      }),
-      this.reglas.buscarOrigenesContinuidad(anio),
-    ]);
+    const matriculasActuales = await this.prisma.matricula.findMany({
+      where: {
+        anio_escolar_id: anio.id,
+        OR: [
+          { estado: estado_matricula.RETIRADO },
+          { estudiante: { fecha_eliminacion: null } },
+        ],
+      },
+      select: {
+        id: true,
+        estudiante_id: true,
+        estado: true,
+        fecha_conformidad: true,
+        _count: { select: { obligacion_pago: true } },
+      },
+    });
 
-    const idsConMatricula = new Set(matriculasActuales.map((m) => m.estudiante_id));
+    let matriculados = 0;
+    let pendientePago = 0;
+    let observadas = 0;
+    let retirados = 0;
+    const pendientesConformidadIds: string[] = [];
+    const idsConMatricula = new Set<string>();
+
+    for (const m of matriculasActuales) {
+      if (m.estado === estado_matricula.RETIRADO) {
+        retirados++;
+        continue;
+      }
+      idsConMatricula.add(m.estudiante_id);
+      if (m.estado === estado_matricula.CONFIRMADA) {
+        matriculados++;
+      } else if (m.estado === estado_matricula.PENDIENTE) {
+        if (m._count.obligacion_pago > 0) {
+          pendientePago++;
+        } else if (m.fecha_conformidad !== null) {
+          pendientesConformidadIds.push(m.id);
+        } else {
+          observadas++;
+        }
+      }
+    }
+
+    const solicitudesMap =
+      pendientesConformidadIds.length > 0
+        ? await this.solicitudes.obtenerUltimasSolicitudes(pendientesConformidadIds)
+        : new Map();
+
+    const pendienteValidacion = pendientesConformidadIds.filter((id) =>
+      solicitudesMap.has(id),
+    ).length;
+    const pendienteValidacionDescuento = pendientesConformidadIds.length - pendienteValidacion;
+
+    const origenes =
+      anio.activo === estado_anio_escolar.POR_ABRIR
+        ? []
+        : await this.reglas.buscarOrigenesContinuidad(anio);
+
     const sinIniciar = origenes.filter(
       (o) => !idsConMatricula.has(o.estudianteId) && o.gradoDestino !== null,
     ).length;
 
     const pendienteActualizacion = sinIniciar + observadas;
     const totalEstudiantes =
-      matriculados + pendientePago + pendienteValidacion + pendienteActualizacion;
+      matriculados +
+      pendientePago +
+      pendienteValidacion +
+      pendienteValidacionDescuento +
+      pendienteActualizacion;
 
     return {
       anioEscolarId: anio.id,
       anio: anio.anio,
       totalEstudiantes,
       pendienteValidacion,
+      pendienteValidacionDescuento,
       pendienteActualizacion,
       pendientePago,
       matriculados,
-    };
+      retirados,
+    } as ResumenProcesoEntity;
   }
-
-  /**
-   * Fichas enviadas por las familias que esperan validación, de la más antigua a la más reciente
-   *
-   * @param anioEscolarId año del proceso
-   * @param gradoId filtra por grado destino
-   */
   async listarPendientes(
     anioEscolarId?: string,
     gradoId?: string,
@@ -174,14 +164,13 @@ export class GestionMatriculasService {
       .filter(
         (f) =>
           f.estado === EstadoProcesoMatricula.PENDIENTE_VALIDACION &&
+          (f as { etapaContinuidad?: string }).etapaContinuidad !==
+            'PENDIENTE_VALIDACION_DESCUENTO' &&
           (!gradoId || f.gradoDestino?.id === gradoId),
       )
       .sort((a, b) => (a.fechaEnvio?.getTime() ?? 0) - (b.fechaEnvio?.getTime() ?? 0));
   }
 
-  /**
-   * Listado completo del proceso con búsqueda, filtros y paginación
-   */
   async listar(filtro: FiltroProcesoMatricula): Promise<ListadoProcesoEntity> {
     const anio = await this.reglas.obtenerAnioProceso(filtro.anioEscolarId);
     const soloConMatricula = Boolean(
@@ -219,12 +208,6 @@ export class GestionMatriculasService {
     };
   }
 
-  /**
-   * Ficha enviada por la familia preparada para la revisión: datos básicos, cambios respecto de
-   * los datos vigentes, sustentos, secciones con vacantes, tarifas e impedimentos.
-   *
-   * @param matriculaId matrícula del año del proceso
-   */
   async obtenerRevision(matriculaId: string): Promise<RevisionSolicitudEntity> {
     const matricula = await this.prisma.matricula.findUnique({
       where: { id: matriculaId },
@@ -293,6 +276,18 @@ export class GestionMatriculasService {
         : [];
 
     const advertencias: string[] = [];
+    if (origen && estado === EstadoProcesoMatricula.PENDIENTE_VALIDACION) {
+      const resultado = await this.prisma.resultado_promocion.findUnique({
+        where: { matricula_id: origen.id },
+        select: { id: true },
+      });
+      if (!resultado) {
+        advertencias.push(
+          'Académico aún no registra el resultado de promoción; al aprobar, el estudiante ' +
+            'quedará como PROMOVIDO por decisión administrativa',
+        );
+      }
+    }
     const gradoDestinoId = matricula.seccion_grado_anio?.grado_id ?? solicitud?.gradoDestinoId;
     const secciones = gradoDestinoId
       ? await this.reglas.listarSeccionesConVacantes(anio.id, gradoDestinoId)
@@ -331,10 +326,11 @@ export class GestionMatriculasService {
       );
     }
 
+    // Sugerir siempre la sección con mayor cantidad de vacantes libres (desempatando alfabéticamente)
     const seccionSugerida =
-      secciones.find((s) => s.vacantes > 0 && s.nombre === origen?.seccion_grado_anio?.nombre) ??
-      [...secciones].filter((s) => s.vacantes > 0).sort((a, b) => b.vacantes - a.vacantes)[0] ??
-      null;
+      [...secciones]
+        .filter((s) => s.vacantes > 0)
+        .sort((a, b) => b.vacantes - a.vacantes || a.nombre.localeCompare(b.nombre))[0] ?? null;
 
     const persona = matricula.estudiante.persona;
     const principal = matricula.estudiante.estudiante_apoderado[0]?.apoderado.persona;
@@ -400,18 +396,9 @@ export class GestionMatriculasService {
     };
   }
 
-  /**
-   * Aprueba la ficha y emite la orden de pago: aplica los datos de la familia, asigna la sección
-   * reservando la vacante, registra el descuento, marca al estudiante como promovido en el año
-   * anterior y genera la cuota de matrícula y las pensiones, todo en una transacción.
-   *
-   * @param matriculaId matrícula del año del proceso
-   * @param datos sección y porcentaje de descuento
-   * @param usuario encargado que aprueba
-   */
   async aprobar(
     matriculaId: string,
-    datos: { seccionGradoAnioId: string; porcentajeDescuento: number },
+    datos: { seccionGradoAnioId?: string; porcentajeDescuento: number },
     usuario: UsuarioAutenticado,
   ): Promise<RevisionSolicitudEntity> {
     const matricula = await this.prisma.matricula.findUnique({
@@ -431,7 +418,10 @@ export class GestionMatriculasService {
     const origen = solicitud.matriculaOrigenId
       ? await this.prisma.matricula.findUnique({
           where: { id: solicitud.matriculaOrigenId },
-          include: { resultado_promocion: { select: { id: true } } },
+          include: {
+            resultado_promocion: { select: { id: true } },
+            anio_escolar: { select: { politica_promocion_id: true } },
+          },
         })
       : null;
     if (origen) {
@@ -445,11 +435,13 @@ export class GestionMatriculasService {
     }
 
     const anio = matricula.anio_escolar;
-    const seccion = await this.reglas.obtenerSeccionDelAnio(datos.seccionGradoAnioId, anio.id);
-    if (seccion.grado_id !== solicitud.gradoDestinoId) {
-      throw new UnprocessableEntityException(
-        `Al estudiante le corresponde ${solicitud.gradoDestinoNombre}; elija una sección de ese grado`,
-      );
+    if (datos.seccionGradoAnioId) {
+      const seccion = await this.reglas.obtenerSeccionDelAnio(datos.seccionGradoAnioId, anio.id);
+      if (seccion.grado_id !== solicitud.gradoDestinoId) {
+        throw new UnprocessableEntityException(
+          `Al estudiante le corresponde ${solicitud.gradoDestinoNombre}; elija una sección de ese grado`,
+        );
+      }
     }
     if (
       solicitud.propuesta.exoneracionEducacionFisica &&
@@ -461,41 +453,65 @@ export class GestionMatriculasService {
       );
     }
 
+
     const tarifas = await this.reglas.obtenerTarifas(anio.id, anio.anio);
+
+    // Fecha actual, utilizada para calcular las obligaciones.
+    const hoy = fechaDeHoy();
+
     const fechaLimite = calcularFechaLimiteMatricula(
       anio.fecha_inicio,
-      fechaDeHoy(),
+      hoy,
       DIAS_PLAZO_PAGO_MATRICULA,
     );
+
     const obligaciones = generarObligacionesMatricula(
       tarifas,
       datos.porcentajeDescuento,
       fechaLimite,
+      hoy,
     );
 
     await this.prisma.$transaction(async (tx) => {
-      // Vuelve a leer dentro de la transacción: otro encargado pudo aprobarla al mismo tiempo
       const vigente = await tx.matricula.findUniqueOrThrow({
         where: { id: matriculaId },
         include: { _count: { select: { obligacion_pago: true } } },
       });
       this.verificarPendienteDeValidacion(vigente);
 
-      await this.reglas.reservarVacante(tx, datos.seccionGradoAnioId);
+      let seccionFinalId = datos.seccionGradoAnioId;
+      if (seccionFinalId) {
+        await this.reglas.reservarVacante(tx, seccionFinalId);
+      } else {
+        const equilibrada = await this.reglas.asignarSeccionEquilibrada(
+          tx,
+          anio.id,
+          solicitud.gradoDestinoId,
+        );
+        seccionFinalId = equilibrada.id;
+      }
+
       await this.proceso.aplicarFicha(tx, matricula.estudiante_id, solicitud.propuesta);
 
-      // AD-H01: el estudiante queda "Promovido" en la matrícula del año anterior.
-      // Si el módulo Académico ya registró el resultado, se respeta.
       if (origen && !origen.resultado_promocion) {
         await tx.resultado_promocion.create({
-          data: { matricula_id: origen.id, resultado: tipo_resultado_promocion.PROMOVIDO },
+          data: {
+            matricula_id: origen.id,
+            resultado: tipo_resultado_promocion.PROMOVIDO,
+            politica_promocion_id: origen.anio_escolar.politica_promocion_id,
+            detalle: {
+              origen: 'ADMINISTRACION',
+              motivo: 'Promoción registrada al aprobar la matrícula por continuidad (AD-H01)',
+              cuentaUsuarioId: usuario.id,
+            },
+          },
         });
       }
 
       await tx.matricula.update({
         where: { id: matriculaId },
         data: {
-          seccion_grado_anio_id: datos.seccionGradoAnioId,
+          seccion_grado_anio_id: seccionFinalId,
           porcentaje_descuento: datos.porcentajeDescuento,
           monto_total: obligaciones[0].montoTotal,
           fecha_modificacion: new Date(),
@@ -533,13 +549,6 @@ export class GestionMatriculasService {
     return this.obtenerRevision(matriculaId);
   }
 
-  /**
-   * Devuelve la ficha a la familia con una observación para que la corrija y la vuelva a enviar
-   *
-   * @param matriculaId matrícula del año del proceso
-   * @param observacion motivo de la devolución
-   * @param usuario encargado que observa
-   */
   async observar(
     matriculaId: string,
     observacion: string,
@@ -599,17 +608,6 @@ export class GestionMatriculasService {
     }
   }
 
-  /**
-   * Registra a un estudiante nuevo desde el panel del administrador: crea su persona, el
-   * estudiante y la matrícula PENDIENTE del año indicado. Según el modo, crea al apoderado con su
-   * cuenta de acceso o vincula uno existente. Todo ocurre en una sola transacción.
-   *
-   * La contraseña inicial del apoderado nuevo solo se devuelve en esta respuesta. Los datos que el
-   * formulario no pide, como el género, se dejan vacíos en lugar de suponerlos.
-   *
-   * @throws UnprocessableEntityException si el año no existe o está cerrado, o el apoderado no existe
-   * @throws ConflictException si el DNI o el correo de acceso ya están registrados
-   */
   async registrarEstudianteAdmin(datos: DatosRegistroEstudianteAdmin): Promise<{
     mensaje: string;
     estudianteId: string;
@@ -630,8 +628,6 @@ export class GestionMatriculasService {
       throw new UnprocessableEntityException('El rol Apoderado no está configurado');
     }
 
-    // Contraseña inicial acordada para los apoderados nuevos. El hash se calcula antes de abrir
-    // la transacción para no alargarla
     const contrasenaTemporal =
       datos.modoApoderado === 'CREAR' ? `Colegio${new Date().getFullYear()}!` : undefined;
     const contrasenaHash = contrasenaTemporal
@@ -671,7 +667,6 @@ export class GestionMatriculasService {
           }
           apoderadoId = existente.id;
         } else {
-          // Solo se quitan espacios: el login compara el correo tal cual se registró
           const correoAcceso = (datos.correoApoderado ?? '').trim();
           const personaApoderado = await tx.persona.create({
             data: {
@@ -713,18 +708,14 @@ export class GestionMatriculasService {
           },
         });
 
-        // La sección es provisional: el encargado la confirma al aprobar la ficha
-        const seccion = await tx.seccion_grado_anio.findFirst({
-          where: { anio_escolar_id: anio.id, grado_id: datos.gradoId },
-          orderBy: { nombre: 'asc' },
-          select: { id: true },
-        });
+        // Asignación automática equilibrada a la sección con mayor cantidad de vacantes libres
+        const seccion = await this.reglas.asignarSeccionEquilibrada(tx, anio.id, datos.gradoId);
 
         await tx.matricula.create({
           data: {
             estudiante_id: estudiante.id,
             anio_escolar_id: anio.id,
-            seccion_grado_anio_id: seccion?.id ?? null,
+            seccion_grado_anio_id: seccion.id,
             estado: estado_matricula.PENDIENTE,
             monto_total: 0,
             porcentaje_descuento: 0,
@@ -734,14 +725,13 @@ export class GestionMatriculasService {
         return {
           mensaje:
             datos.modoApoderado === 'CREAR'
-              ? 'Estudiante registrado correctamente. Las credenciales de acceso fueron enviadas al correo del apoderado.'
-              : 'Estudiante registrado e iniciado en matrícula correctamente.',
+              ? `Estudiante registrado en la Sección ${seccion.nombre}. Las credenciales de acceso fueron enviadas al correo del apoderado.`
+              : `Estudiante registrado e iniciado en matrícula (Sección ${seccion.nombre}) correctamente.`,
           estudianteId: estudiante.id,
           credenciales,
         };
       }, OPCIONES_TRANSACCION);
 
-      // Envío asíncrono de correo con las credenciales al apoderado nuevo sin bloquear la respuesta
       if (datos.modoApoderado === 'CREAR' && contrasenaTemporal && datos.correoApoderado) {
         const correo = datos.correoApoderado.trim();
         const nombreCompleto = `${datos.nombresApoderado} ${datos.apellidoPaternoApoderado}`;

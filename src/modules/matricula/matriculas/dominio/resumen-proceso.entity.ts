@@ -25,6 +25,9 @@ export class ResumenProcesoEntity {
 
   @ApiProperty({ description: 'Estudiantes con el derecho de matrícula pagado' })
   matriculados: number;
+
+  @ApiProperty({ description: 'Estudiantes retirados del colegio en el año' })
+  retirados: number;
 }
 
 /**

@@ -2,10 +2,13 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsInt,
+  IsArray,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  ArrayMinSize,
+  ArrayUnique,
   Matches,
   MaxLength,
   Min,
@@ -52,6 +55,17 @@ export class CreateComponenteCurricularDto implements DatosRegistroComponenteCur
     message: 'El código solo puede contener letras, números, guion (-) y guion bajo (_)',
   })
   codigo!: string;
+
+  @ApiProperty({
+    description: 'Identificadores de los grados en los que se ofrece el componente',
+    type: [String],
+    example: ['123e4567-e89b-42d3-a456-426614174000'],
+  })
+  @IsArray({ message: 'Los grados deben enviarse como una lista' })
+  @ArrayMinSize(1, { message: 'Debe seleccionar al menos un grado' })
+  @ArrayUnique({ message: 'No se puede repetir un grado' })
+  @IsUUID('all', { each: true, message: 'Cada grado debe ser un UUID válido' })
+  gradoIds!: string[];
 
   @ApiPropertyOptional({
     description: 'Identificador (UUID) del área curricular del MINEDU asociada; es opcional',

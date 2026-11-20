@@ -7,7 +7,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { anio_escolar, estado_matricula, Prisma } from '@prisma/client';
+import { anio_escolar, estado_anio_escolar, estado_matricula, Prisma } from '@prisma/client';
 import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { ProcesoMatriculaService } from '../../matriculas/aplicacion/proceso-matricula.service.js';
@@ -52,21 +52,11 @@ import {
 } from '../dominio/matricula-familia.entity.js';
 import { PortalApoderadoService, VinculoRepresentado } from './portal-apoderado.service.js';
 
-/**
- * @description PDF que acompañan la ficha: el certificado médico de la exoneración de
- * Educación Física y, en la admisión, los documentos del estudiante
- */
 export interface ArchivosSolicitud {
   certificado?: ArchivoSubido[];
   documentos?: ArchivoSubido[];
 }
 
-/**
- * @description Matrícula desde el portal del apoderado (AD-H05): la familia ve el estado del
- * proceso de cada hijo, inicia la matrícula por continuidad o inscribe a un estudiante nuevo
- * (admisión), actualiza la ficha complementaria y la envía a revisión del colegio. Los cambios
- * se aplican recién cuando el encargado aprueba la ficha.
- */
 @Injectable()
 export class SolicitudesApoderadoService {
   private readonly logger = new Logger(SolicitudesApoderadoService.name);
@@ -81,50 +71,187 @@ export class SolicitudesApoderadoService {
   ) {}
 
   /**
-   * Estado del proceso de matrícula del año para cada hijo del apoderado
-   *
-   * @param cuentaUsuarioId cuenta del apoderado
+   * Resuelve el año escolar que corresponde al estudiante:
+   * 1) Si viene un anioEscolarId explícito (no CERRADO), usa ese.
+   * 2) Si existe un año POR_ABRIR (ej. 2027) y el estudiante ya tiene resultado de promoción en ACTIVO
+   *    (o ya tiene matrícula en POR_ABRIR, o no estaba matriculado en ACTIVO), usa POR_ABRIR (2027).
+   * 3) En caso contrario, usa el año ACTIVO (2026) o el año por defecto de reglas.
    */
+  private async resolverAnioParaEstudiante(
+    estudianteId: string,
+    anioEscolarId?: string,
+  ): Promise<anio_escolar> {
+    if (anioEscolarId) {
+      const explicit = await this.prisma.anio_escolar.findUnique({
+        where: { id: anioEscolarId },
+      });
+      if (explicit && explicit.activo !== estado_anio_escolar.CERRADO) {
+        return explicit;
+      }
+    }
+
+    const anios = await this.prisma.anio_escolar.findMany({
+      where: { activo: { not: estado_anio_escolar.CERRADO } },
+      orderBy: { anio: 'asc' },
+    });
+    const anioPorAbrir = anios.find((a) => a.activo === estado_anio_escolar.POR_ABRIR) ?? null;
+    const anioActivo = [...anios].reverse().find((a) => a.activo === estado_anio_escolar.ACTIVO) ?? null;
+
+    if (anioPorAbrir && anioActivo) {
+      const [mAct, mPorAbrir] = await Promise.all([
+        this.prisma.matricula.findFirst({
+          where: {
+            estudiante_id: estudianteId,
+            anio_escolar_id: anioActivo.id,
+            estado: { not: estado_matricula.ANULADA },
+          },
+          include: { resultado_promocion: { select: { resultado: true } } },
+        }),
+        this.prisma.matricula.findFirst({
+          where: {
+            estudiante_id: estudianteId,
+            anio_escolar_id: anioPorAbrir.id,
+            estado: { not: estado_matricula.ANULADA },
+          },
+          select: { id: true },
+        }),
+      ]);
+
+      if (
+        mPorAbrir ||
+        !mAct ||
+        mAct.estado === estado_matricula.RETIRADO ||
+        Boolean(mAct.resultado_promocion)
+      ) {
+        return anioPorAbrir;
+      }
+      return anioActivo;
+    }
+
+    return anioPorAbrir ?? anioActivo ?? (await this.reglas.obtenerAnioProceso());
+  }
+
   async obtenerMatricula(cuentaUsuarioId: string): Promise<MatriculaFamiliaEntity> {
     const representados = await this.portal.listarRepresentados(cuentaUsuarioId);
-    const anio = await this.reglas.obtenerAnioProceso();
-    const tarifasListas = await this.tieneTarifas(anio);
-    const grados = await this.gradosConSecciones(anio);
+    const anios = await this.prisma.anio_escolar.findMany({
+      where: { activo: { not: estado_anio_escolar.CERRADO } },
+      orderBy: { anio: 'asc' },
+    });
+    const anioPorAbrir = anios.find((a) => a.activo === estado_anio_escolar.POR_ABRIR) ?? null;
+    const anioActivo = [...anios].reverse().find((a) => a.activo === estado_anio_escolar.ACTIVO) ?? null;
+    const anioDefault = anioPorAbrir ?? anioActivo ?? (await this.reglas.obtenerAnioProceso());
 
-    const situaciones = await this.armarSituaciones(anio, representados, tarifasListas);
+    if (representados.length === 0 || !anioPorAbrir || !anioActivo) {
+      const tarifasListas = await this.tieneTarifas(anioDefault);
+      const grados = await this.gradosConSecciones(anioDefault);
+      const situaciones = await this.armarSituaciones(anioDefault, representados, tarifasListas);
+      return {
+        anioEscolarId: anioDefault.id,
+        anio: anioDefault.anio,
+        admisionHabilitada: tarifasListas && grados.length > 0,
+        representados: situaciones,
+      };
+    }
+
+    const ids = representados.map((r) => r.estudianteId);
+    const [matriculasActivo, matriculasPorAbrir] = await Promise.all([
+      this.prisma.matricula.findMany({
+        where: {
+          estudiante_id: { in: ids },
+          anio_escolar_id: anioActivo.id,
+          estado: { not: estado_matricula.ANULADA },
+        },
+        include: { resultado_promocion: { select: { resultado: true } } },
+      }),
+      this.prisma.matricula.findMany({
+        where: {
+          estudiante_id: { in: ids },
+          anio_escolar_id: anioPorAbrir.id,
+          estado: { not: estado_matricula.ANULADA },
+        },
+        select: { estudiante_id: true },
+      }),
+    ]);
+
+    const matActivoPorEst = new Map(matriculasActivo.map((m) => [m.estudiante_id, m]));
+    const tieneEnPorAbrir = new Set(matriculasPorAbrir.map((m) => m.estudiante_id));
+
+    const paraActivo: VinculoRepresentado[] = [];
+    const paraPorAbrir: VinculoRepresentado[] = [];
+
+    for (const rep of representados) {
+      const mAct = matActivoPorEst.get(rep.estudianteId);
+      if (
+        mAct &&
+        mAct.estado !== estado_matricula.RETIRADO &&
+        !mAct.resultado_promocion &&
+        !tieneEnPorAbrir.has(rep.estudianteId)
+      ) {
+        paraActivo.push(rep);
+      } else {
+        paraPorAbrir.push(rep);
+      }
+    }
+
+    const [tarifasActivo, tarifasPorAbrir, gradosPorAbrir] = await Promise.all([
+      this.tieneTarifas(anioActivo),
+      this.tieneTarifas(anioPorAbrir),
+      this.gradosConSecciones(anioPorAbrir),
+    ]);
+
+    const [sitActivo, sitPorAbrir] = await Promise.all([
+      this.armarSituaciones(anioActivo, paraActivo, tarifasActivo),
+      this.armarSituaciones(anioPorAbrir, paraPorAbrir, tarifasPorAbrir),
+    ]);
+
+    const mapaSituaciones = new Map<string, RepresentadoMatriculaEntity>();
+    for (const s of sitActivo) {
+      mapaSituaciones.set(s.estudianteId, {
+        ...s,
+        anio: anioActivo.anio,
+        anioEscolarId: anioActivo.id,
+      } as RepresentadoMatriculaEntity);
+    }
+    for (const s of sitPorAbrir) {
+      mapaSituaciones.set(s.estudianteId, {
+        ...s,
+        anio: anioPorAbrir.anio,
+        anioEscolarId: anioPorAbrir.id,
+      } as RepresentadoMatriculaEntity);
+    }
+
+    const situacionesOrdenadas = representados
+      .map((r) => mapaSituaciones.get(r.estudianteId))
+      .filter((s): s is RepresentadoMatriculaEntity => Boolean(s));
+
+    const anioEncabezado = paraPorAbrir.length > 0 ? anioPorAbrir : anioActivo;
+
     return {
-      anioEscolarId: anio.id,
-      anio: anio.anio,
-      admisionHabilitada: tarifasListas && grados.length > 0,
-      representados: situaciones,
+      anioEscolarId: anioEncabezado.id,
+      anio: anioEncabezado.anio,
+      admisionHabilitada: tarifasPorAbrir && gradosPorAbrir.length > 0,
+      representados: situacionesOrdenadas,
     };
   }
 
-  /**
-   * Año y grados disponibles para inscribir a un estudiante nuevo
-   */
   async obtenerOpcionesAdmision(cuentaUsuarioId: string): Promise<OpcionesAdmisionEntity> {
     await this.portal.obtenerApoderadoId(cuentaUsuarioId);
-    const anio = await this.reglas.obtenerAnioProceso();
+    const anio =
+      (await this.prisma.anio_escolar.findFirst({
+        where: { activo: estado_anio_escolar.POR_ABRIR },
+        orderBy: { anio: 'desc' },
+      })) ?? (await this.reglas.obtenerAnioProceso());
     await this.reglas.obtenerTarifas(anio.id, anio.anio);
     return { anioEscolarId: anio.id, anio: anio.anio, grados: await this.gradosConSecciones(anio) };
   }
 
-  /**
-   * Formulario de verificación y actualización de datos de un hijo, precargado con los datos
-   * vigentes o, si el colegio la observó, con la última ficha enviada
-   *
-   * @param cuentaUsuarioId cuenta del apoderado
-   * @param estudianteId hijo del apoderado
-   */
-  // En solicitudes-apoderado.service.ts -> obtenerFormulario
-
   async obtenerFormulario(
     cuentaUsuarioId: string,
     estudianteId: string,
+    anioEscolarId?: string,
   ): Promise<FormularioFichaEntity> {
     const representado = await this.portal.obtenerRepresentado(cuentaUsuarioId, estudianteId);
-    const anio = await this.reglas.obtenerAnioProceso();
+    const anio = await this.resolverAnioParaEstudiante(estudianteId, anioEscolarId);
     const situacion = await this.situacionDe(anio, representado);
     this.verificarPuedeEnviar(situacion);
 
@@ -135,12 +262,12 @@ export class SolicitudesApoderadoService {
 
     const valoresPropuestos = anterior?.propuesta ?? null;
     const valores = valoresPropuestos ?? vigente ?? null;
-
-    // Extraer los nombres de los documentos previamente adjuntados
     const documentosPrevios = anterior?.documentos ?? [];
 
     return {
       estudianteId,
+      matriculaId: situacion.matriculaId ?? undefined,
+      etapaContinuidad: (situacion as { etapaContinuidad?: string }).etapaContinuidad ?? null,
       codigoEstudiante: representado.codigoEstudiante,
       nombres: representado.nombres,
       apellidoPaterno: representado.apellidoPaterno,
@@ -160,19 +287,10 @@ export class SolicitudesApoderadoService {
       exoneracionEducacionFisicaVigente: vigente?.exoneracionEducacionFisica ?? false,
       documentosRequeridos: situacion.tipo === TipoSolicitudMatricula.ADMISION,
       observacion: situacion.observacion,
-      documentosPrevios, // <-- AGREGAR ESTA PROPIEDAD
-    };
+      documentosPrevios,
+    } as FormularioFichaEntity;
   }
 
-  /**
-   * Envía a revisión la ficha de un hijo ya registrado en el colegio: continuidad, o admisión de
-   * un estudiante vinculado que aún no tiene matrícula. También reenvía una ficha observada.
-   *
-   * @param usuario apoderado autenticado
-   * @param estudianteId hijo del apoderado
-   * @param datos ficha y, en la admisión, el grado al que postula
-   * @param archivos certificado médico y documentos de admisión
-   */
   async enviarSolicitud(
     usuario: UsuarioAutenticado,
     estudianteId: string,
@@ -180,7 +298,9 @@ export class SolicitudesApoderadoService {
     archivos: ArchivosSolicitud,
   ): Promise<SolicitudEnviadaEntity> {
     const representado = await this.portal.obtenerRepresentado(usuario.id, estudianteId);
-    const anio = await this.reglas.obtenerAnioProceso();
+    const anioEscolarIdDto = (datos as EnviarSolicitudDto & { anioEscolarId?: string })
+      .anioEscolarId;
+    const anio = await this.resolverAnioParaEstudiante(estudianteId, anioEscolarIdDto);
     const situacion = await this.situacionDe(anio, representado);
     this.verificarPuedeEnviar(situacion);
 
@@ -212,7 +332,6 @@ export class SolicitudesApoderadoService {
     const matriculaId = situacion.matriculaId ?? randomUUID();
     const guardados = await this.guardarArchivos(matriculaId, archivos);
     const fechaEnvio = new Date();
-    // Continuidad: se conserva el descuento del año anterior hasta que el encargado lo revise
     const porcentaje = situacion.porcentajeDescuento;
     const montoMatricula = calcularLiquidacion(tarifas.montoMatricula, porcentaje).montoNeto;
 
@@ -228,7 +347,7 @@ export class SolicitudesApoderadoService {
       anterior,
       propuesta,
       certificadoEducacionFisica: guardados.certificado ?? certificadoPrevio,
-      documentos: documentosFinales, // <-- USAR LA CONSTANTE
+      documentos: documentosFinales,
       enviadoPor: this.nombreUsuario(usuario),
       cuentaUsuarioId: usuario.id,
       fechaEnvio,
@@ -236,7 +355,6 @@ export class SolicitudesApoderadoService {
 
     await this.prisma.$transaction(async (tx) => {
       if (situacion.matriculaId) {
-        // Reenvío de una ficha observada: solo si sigue observada
         const actualizada = await tx.matricula.updateMany({
           where: {
             id: matriculaId,
@@ -266,21 +384,17 @@ export class SolicitudesApoderadoService {
     return { matriculaId, estudianteId, fechaEnvio };
   }
 
-  /**
-   * Inscribe a un estudiante nuevo (admisión, AD-H02): registra sus datos básicos, lo vincula al
-   * apoderado y envía la ficha y los documentos PDF a revisión del colegio
-   *
-   * @param usuario apoderado autenticado
-   * @param datos estudiante, parentesco, grado y ficha
-   * @param archivos documentos de admisión y certificado médico
-   */
   async inscribirEstudiante(
     usuario: UsuarioAutenticado,
     datos: InscribirEstudianteDto,
     archivos: ArchivosSolicitud,
   ): Promise<SolicitudEnviadaEntity> {
     const apoderadoId = await this.portal.obtenerApoderadoId(usuario.id);
-    const anio = await this.reglas.obtenerAnioProceso();
+    const anio =
+      (await this.prisma.anio_escolar.findFirst({
+        where: { activo: estado_anio_escolar.POR_ABRIR },
+        orderBy: { anio: 'desc' },
+      })) ?? (await this.reglas.obtenerAnioProceso());
     const tarifas = await this.reglas.obtenerTarifas(anio.id, anio.anio);
     const grado = await this.validarGradoAdmision(anio, datos.gradoId);
 
@@ -364,9 +478,6 @@ export class SolicitudesApoderadoService {
     return { matriculaId, estudianteId, fechaEnvio };
   }
 
-  /**
-   * Situación de cada hijo en el proceso del año, con lo que la familia puede hacer
-   */
   private async armarSituaciones(
     anio: anio_escolar,
     representados: VinculoRepresentado[],
@@ -384,7 +495,6 @@ export class SolicitudesApoderadoService {
         (await this.reglas.buscarOrigenesContinuidad(anio, ids)).map((o) => [o.estudianteId, o]),
       );
 
-    // Consulta en lote (batch) de las solicitudes para evitar el problema N+1 dentro del bucle
     const matriculaIds = filas.map((f) => f.matriculaId).filter((id): id is string => Boolean(id));
     const solicitudesMap =
       matriculaIds.length > 0
@@ -408,14 +518,12 @@ export class SolicitudesApoderadoService {
       }
       const base = fila ?? this.filaVacia(representado, TipoSolicitudMatricula.ADMISION);
 
-      // Usar los datos de la solicitud y decisión precargados en lote
       const solicitud = base.matriculaId ? (solicitudesMap.get(base.matriculaId) ?? null) : null;
       const ultimoEnvio = solicitud;
       const ultimaDecision =
         (solicitud as { decision?: { tipo?: string; fecha?: Date | string; observacion?: string } })
           ?.decision ?? null;
 
-      // Determinar si la observación sigue VIGENTE o si la familia YA REENVIÓ la ficha
       let estadoProceso = base.estado;
       let observacion: string | null = null;
 
@@ -659,6 +767,10 @@ export class SolicitudesApoderadoService {
       seccionActual: null,
       porcentajeDescuento: 0,
       ordenPago: null,
+      resultadoPromocion: null,
+      bloqueoAcademico: null,
+      fechaRetiro: null,
+      motivoRetiro: null,
       parentesco: representado.parentesco,
       puedeIniciar: false,
       motivoNoDisponible: null,

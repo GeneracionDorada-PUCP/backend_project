@@ -53,7 +53,7 @@ export class ContextoHorarioService {
     const [jornada, horario, cursos] = await Promise.all([
       this.jornadas.obtenerPorAnio(seccion.anioEscolarId),
       this.horarios.buscarPorSeccion(seccionId),
-      this.estructura.cursosDelGrado(seccion.gradoId),
+      this.estructura.cursosDelGrado(seccion.gradoId, seccion.anioEscolarId),
     ]);
     if (!jornada) {
       throw new ConflictException(MENSAJE_SIN_JORNADA);

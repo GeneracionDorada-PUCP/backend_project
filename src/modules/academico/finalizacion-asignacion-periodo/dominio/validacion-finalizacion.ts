@@ -21,6 +21,7 @@ export enum CodigoBloqueoFinalizacion {
   COMPETENCIA_SIN_HOJAS = 'COMPETENCIA_SIN_HOJAS',
   NOTA_PENDIENTE = 'NOTA_PENDIENTE',
   EXONERACION_NO_VERIFICABLE = 'EXONERACION_NO_VERIFICABLE',
+  COBERTURA_ANUAL_INSUFICIENTE = 'COBERTURA_ANUAL_INSUFICIENTE',
 }
 
 /** Código del error HTTP cuando la finalización se rechaza por motivos académicos. */
@@ -32,6 +33,7 @@ export interface MotivoBloqueoFinalizacion {
   competencia?: string;
   estudiante?: string;
   hojas?: string[];
+  periodos?: number[];
 }
 
 export interface ResumenValidacionFinalizacion {

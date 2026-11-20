@@ -14,6 +14,8 @@ export interface DatosRegistroSeccionGradoAnio {
   tutorDocenteId?: string | null;
   /** Identificador legado para compatibilidad */
   docenteTutorId?: string | null;
+  /** Identificador UUID del espacio (aula) base de la sección, o null para dejarla sin aula base */
+  espacioId?: string | null;
 }
 
 /**

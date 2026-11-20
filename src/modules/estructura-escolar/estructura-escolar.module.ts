@@ -5,6 +5,7 @@ import { CompetenciasModule } from './competencias/competencias.module.js';
 import { ComponentesCurricularesModule } from './componentes-curriculares/componentes-curriculares.module.js';
 import { ComponentesGradoModule } from './componentes-grado/componentes-grado.module.js';
 import { DocentesComponentesModule } from './docentes-componentes/docentes-componentes.module.js';
+import { EspaciosModule } from './espacios/espacios.module.js';
 import { GradosModule } from './grados/grados.module.js';
 import { InstitucionesModule } from './instituciones/instituciones.module.js';
 import { PeriodosAcademicosModule } from './periodos-academicos/periodos-academicos.module.js';
@@ -31,6 +32,7 @@ import { CompetenciasExigiblesModule } from './competencias-exigibles/competenci
     PeriodosAcademicosModule,
     DocentesComponentesModule,
     CompetenciasExigiblesModule,
+    EspaciosModule,
   ],
   exports: [
     InstitucionesModule,

@@ -341,11 +341,24 @@ describe('Horario: docente de un curso sin clases', () => {
 
 describe('Horario.aprobar y reabrir', () => {
   const ahora = new Date('2026-10-18T10:00:00Z');
+  const CON_AULA_BASE = { aulaBaseId: 'base', ocupacion: [] };
+
+  it('sin aula base ni espacio propio rechaza y lista las clases sin aula', () => {
+    const horario = horarioCompleto();
+
+    const error = capturarError(() => horario.aprobar('admin1', ahora, CURSOS, []));
+
+    expect(error.codigo).toBe(CodigoErrorHorario.HORARIO_SIN_AULA);
+    expect(error.detalle).toEqual([
+      expect.objectContaining({ componenteId: 'mat' }),
+      expect.objectContaining({ componenteId: 'com' }),
+    ]);
+  });
 
   it('aprueba un horario completo y guarda quién y cuándo', () => {
     const horario = horarioCompleto();
 
-    horario.aprobar('admin1', ahora, CURSOS, []);
+    horario.aprobar('admin1', ahora, CURSOS, [], [], CON_AULA_BASE);
 
     expect(horario.estado).toBe(EstadoHorario.PUBLICADO);
     expect(horario.aprobadoPorId).toBe('admin1');
@@ -374,9 +387,14 @@ describe('Horario.aprobar y reabrir', () => {
     const horario = horarioCompleto();
 
     const error = capturarError(() =>
-      horario.aprobar('admin1', ahora, CURSOS, [
-        { docenteId: 'd2', seccionId: 's2', dia: DiaSemana.MARTES, franjaId: 'f1' },
-      ]),
+      horario.aprobar(
+        'admin1',
+        ahora,
+        CURSOS,
+        [{ docenteId: 'd2', seccionId: 's2', dia: DiaSemana.MARTES, franjaId: 'f1' }],
+        [],
+        CON_AULA_BASE,
+      ),
     );
 
     expect(error.codigo).toBe(CodigoErrorHorario.CRUCE);
@@ -410,16 +428,16 @@ describe('Horario.aprobar y reabrir', () => {
 
   it('rechaza aprobar un horario que ya está aprobado', () => {
     const horario = horarioCompleto();
-    horario.aprobar('admin1', ahora, CURSOS, []);
+    horario.aprobar('admin1', ahora, CURSOS, [], [], CON_AULA_BASE);
 
-    expect(capturarError(() => horario.aprobar('admin1', ahora, CURSOS, [])).codigo).toBe(
-      CodigoErrorHorario.ESTADO_INVALIDO,
-    );
+    expect(
+      capturarError(() => horario.aprobar('admin1', ahora, CURSOS, [], [], CON_AULA_BASE)).codigo,
+    ).toBe(CodigoErrorHorario.ESTADO_INVALIDO);
   });
 
   it('reabre un horario aprobado, lo vuelve editable y limpia la aprobación', () => {
     const horario = horarioCompleto();
-    horario.aprobar('admin1', ahora, CURSOS, []);
+    horario.aprobar('admin1', ahora, CURSOS, [], [], CON_AULA_BASE);
 
     horario.reabrir();
 
