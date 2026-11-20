@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, tipo_resultado_promocion } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { MatriculaPromocionService } from './matricula-promocion.service.js';
 import {
   determinarPromocion,
   type AreaAnual,
@@ -23,10 +24,21 @@ export interface SituacionAcademicaRespuesta {
 
 @Injectable()
 export class PromocionService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(PromocionService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly matriculaPromocion: MatriculaPromocionService,
+  ) {}
 
   async calcular(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
     const matricula = await this.obtenerMatricula(matriculaId);
+    if (matricula.estado === 'RETIRADO' || matricula.estado === 'ANULADA') {
+      throw new UnprocessableEntityException(
+        `No se puede calcular la promoción de una matrícula con estado ${matricula.estado}`,
+      );
+    }
+
     const evaluacion = await this.evaluar(matricula);
     const guardado = await this.prisma.resultado_promocion.upsert({
       where: { matricula_id: matriculaId },
@@ -43,6 +55,11 @@ export class PromocionService {
         fecha_calculo: new Date(),
       },
     });
+
+    await this.matriculaPromocion.dispararMatriculaSiguienteAnio(matriculaId).catch((err) => {
+      this.logger.warn(`Error al disparar matrícula siguiente: ${err}`);
+    });
+
     return this.respuesta(matricula, evaluacion.situacion, evaluacion.detalle, guardado.fecha_calculo);
   }
 
@@ -68,7 +85,15 @@ export class PromocionService {
         estado: 'CONFIRMADA',
         ...(seccionGradoAnioId ? { seccion_grado_anio_id: seccionGradoAnioId } : {}),
         ...(busqueda
-          ? { estudiante: { OR: [{ codigo_estudiante: { contains: busqueda, mode: 'insensitive' } }, { persona: { nombres: { contains: busqueda, mode: 'insensitive' } } }, { persona: { apellido_paterno: { contains: busqueda, mode: 'insensitive' } } }] } }
+          ? {
+              estudiante: {
+                OR: [
+                  { codigo_estudiante: { contains: busqueda, mode: 'insensitive' } },
+                  { persona: { nombres: { contains: busqueda, mode: 'insensitive' } } },
+                  { persona: { apellido_paterno: { contains: busqueda, mode: 'insensitive' } } },
+                ],
+              },
+            }
           : {}),
       },
       select: { id: true },
@@ -123,7 +148,8 @@ export class PromocionService {
 
   async anios() {
     return this.prisma.anio_escolar.findMany({
-      select: { id: true, anio: true }, orderBy: { anio: 'desc' },
+      select: { id: true, anio: true },
+      orderBy: { anio: 'desc' },
     });
   }
 
@@ -152,16 +178,29 @@ export class PromocionService {
     return matricula;
   }
 
-  private respuesta(matricula: Awaited<ReturnType<PromocionService['obtenerMatricula']>>, situacion: SituacionPromocion, detalle: DetallePromocion, fechaCalculo: Date): SituacionAcademicaRespuesta {
+  private respuesta(
+    matricula: Awaited<ReturnType<PromocionService['obtenerMatricula']>>,
+    situacion: SituacionPromocion,
+    detalle: DetallePromocion,
+    fechaCalculo: Date,
+  ): SituacionAcademicaRespuesta {
     const persona = matricula.estudiante.persona;
     return {
       matriculaId: matricula.id,
-      estudiante: { nombre: [persona.apellido_paterno, persona.apellido_materno, persona.nombres].filter(Boolean).join(' '), codigo: matricula.estudiante.codigo_estudiante, dni: persona.dni },
+      estudiante: {
+        nombre: [persona.apellido_paterno, persona.apellido_materno, persona.nombres].filter(Boolean).join(' '),
+        codigo: matricula.estudiante.codigo_estudiante,
+        dni: persona.dni,
+      },
       grado: matricula.seccion_grado_anio?.grado.nombre ?? 'Sin grado',
       seccion: matricula.seccion_grado_anio?.nombre ?? 'Sin sección',
       anio: matricula.anio_escolar.anio,
       situacion,
-      politica: { nombre: matricula.anio_escolar.politica_promocion.nombre, version: matricula.anio_escolar.politica_promocion.version, fuente: matricula.anio_escolar.politica_promocion.fuente_normativa },
+      politica: {
+        nombre: matricula.anio_escolar.politica_promocion.nombre,
+        version: matricula.anio_escolar.politica_promocion.version,
+        fuente: matricula.anio_escolar.politica_promocion.fuente_normativa,
+      },
       fechaCalculo,
       detalle,
     };

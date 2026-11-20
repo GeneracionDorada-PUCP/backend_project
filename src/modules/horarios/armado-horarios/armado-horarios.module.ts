@@ -6,14 +6,18 @@ import { ArmadoHorarioService } from './aplicacion/armado-horario.service.js';
 import { ConsultaHorarioService } from './aplicacion/consulta-horario.service.js';
 import { ContextoHorarioService } from './aplicacion/contexto-horario.service.js';
 import { ConsultaDocentes } from './dominio/puertos/consulta-docentes.js';
+import { ConsultaEspacios } from './dominio/puertos/consulta-espacios.js';
 import { ConsultaEstructura } from './dominio/puertos/consulta-estructura.js';
 import { ConsultaJornada } from './dominio/puertos/consulta-jornada.js';
 import { ConsultaOcupacionDocente } from './dominio/puertos/consulta-ocupacion-docente.js';
+import { ConsultaOcupacionEspacio } from './dominio/puertos/consulta-ocupacion-espacio.js';
 import { RepositorioHorario } from './dominio/puertos/repositorio-horario.js';
 import { ConsultaDocentesPrisma } from './infraestructura/consulta-docentes.prisma.js';
+import { ConsultaEspaciosPrisma } from './infraestructura/consulta-espacios.prisma.js';
 import { ConsultaEstructuraPrisma } from './infraestructura/consulta-estructura.prisma.js';
 import { ConsultaJornadaPrisma } from './infraestructura/consulta-jornada.prisma.js';
 import { ConsultaOcupacionDocentePrisma } from './infraestructura/consulta-ocupacion-docente.prisma.js';
+import { ConsultaOcupacionEspacioPrisma } from './infraestructura/consulta-ocupacion-espacio.prisma.js';
 import { RepositorioHorarioPrisma } from './infraestructura/repositorio-horario.prisma.js';
 
 /**
@@ -33,6 +37,8 @@ import { RepositorioHorarioPrisma } from './infraestructura/repositorio-horario.
     { provide: ConsultaOcupacionDocente, useClass: ConsultaOcupacionDocentePrisma },
     { provide: ConsultaEstructura, useClass: ConsultaEstructuraPrisma },
     { provide: ConsultaDocentes, useClass: ConsultaDocentesPrisma },
+    { provide: ConsultaEspacios, useClass: ConsultaEspaciosPrisma },
+    { provide: ConsultaOcupacionEspacio, useClass: ConsultaOcupacionEspacioPrisma },
   ],
 })
 export class ArmadoHorariosModule {}

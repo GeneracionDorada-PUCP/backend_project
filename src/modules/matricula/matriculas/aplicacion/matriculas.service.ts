@@ -23,9 +23,16 @@ import {
   MatriculaEntity,
 } from '../dominio/matricula.entity.js';
 import { ArchivoSubido, FiltroMatricula } from '../dominio/matricula.types.js';
+import { RepositorioSolicitudes } from '../dominio/repositorio-solicitudes.js';
 import { ResultadoMatriculaEntity } from '../dominio/resultado-matricula.entity.js';
 import { SeccionVacantesEntity } from '../dominio/seccion-vacantes.entity.js';
 import { TarifasAnioEscolarEntity } from '../dominio/tarifas-anio-escolar.entity.js';
+import {
+  calcularFechaLimiteMatricula,
+  fechaDeHoy,
+  generarObligacionesMatricula,
+} from '../dominio/obligaciones-matricula.js';
+import { DIAS_PLAZO_PAGO_MATRICULA, OPCIONES_TRANSACCION } from '../matriculas.constants.js';
 import { ReglasMatriculaService } from './reglas-matricula.service.js';
 
 /** Obligaciones que todavía se pueden recalcular: las que no se pagaron ni se excluyeron. */
@@ -47,11 +54,9 @@ export class MatriculasService {
     private readonly prisma: PrismaService,
     private readonly reglas: ReglasMatriculaService,
     private readonly almacen: AlmacenDocumentos,
+    private readonly solicitudes: RepositorioSolicitudes,
   ) {}
 
-  /**
-   * Años escolares que admiten matrícula (por abrir o activos) con sus tarifas vigentes
-   */
   async listarAniosMatriculables(): Promise<TarifasAnioEscolarEntity[]> {
     const anios = await this.prisma.anio_escolar.findMany({
       where: { activo: { not: estado_anio_escolar.CERRADO } },
@@ -65,11 +70,6 @@ export class MatriculasService {
     return anios.map((anio) => this.aTarifas(anio));
   }
 
-  /**
-   * Tarifas vigentes de un año escolar (configuración de matrícula y pensiones)
-   *
-   * @param anioEscolarId id del año escolar
-   */
   async obtenerTarifas(anioEscolarId: string): Promise<TarifasAnioEscolarEntity> {
     const anio = await this.prisma.anio_escolar.findUnique({
       where: { id: anioEscolarId },
@@ -85,12 +85,6 @@ export class MatriculasService {
     return this.aTarifas(anio);
   }
 
-  /**
-   * Secciones de un año escolar con aforo, matriculados y vacantes (AD-H02 criterio 2)
-   *
-   * @param anioEscolarId id del año escolar
-   * @param gradoId filtra por grado si se indica
-   */
   async listarSeccionesConVacantes(
     anioEscolarId: string,
     gradoId?: string,
@@ -98,9 +92,6 @@ export class MatriculasService {
     return this.reglas.listarSeccionesConVacantes(anioEscolarId, gradoId);
   }
 
-  /**
-   * Lista las matrículas según los filtros indicados
-   */
   async listar(filtro: FiltroMatricula): Promise<MatriculaEntity[]> {
     const where: Prisma.matriculaWhereInput = {
       anio_escolar_id: filtro.anioEscolarId,
@@ -124,11 +115,6 @@ export class MatriculasService {
     return matriculas.map((m) => MatriculaEntity.fromPrisma(m));
   }
 
-  /**
-   * Detalle de una matrícula con su compromiso de pago
-   *
-   * @param id id de la matrícula
-   */
   async obtener(id: string): Promise<MatriculaEntity> {
     const matricula = await this.prisma.matricula.findUnique({
       where: { id },
@@ -140,13 +126,6 @@ export class MatriculasService {
     return MatriculaEntity.fromPrisma(matricula);
   }
 
-  /**
-   * Registra un nuevo porcentaje de descuento y recalcula la cuota de matrícula y las pensiones
-   * que aún no se pagaron (AD-H04 criterios 2 y 3). Los cobros pagados no se modifican.
-   *
-   * @param id id de la matrícula
-   * @param porcentajeDescuento nuevo porcentaje entre 0 y 100
-   */
   async actualizarDescuento(
     id: string,
     porcentajeDescuento: number,
@@ -213,13 +192,6 @@ export class MatriculasService {
     });
   }
 
-  /**
-   * Guarda la documentación PDF de la matrícula (AD-H02 criterio 1). Se valida el tipo, la
-   * firma del archivo y el tamaño de cada documento antes de guardar cualquiera de ellos.
-   *
-   * @param id id de la matrícula
-   * @param archivos archivos recibidos
-   */
   async adjuntarDocumentos(
     id: string,
     archivos: ArchivoSubido[],
@@ -252,17 +224,11 @@ export class MatriculasService {
     return guardados;
   }
 
-  /**
-   * Lista los documentos de una matrícula
-   */
   async listarDocumentos(id: string): Promise<DocumentoMatriculaEntity[]> {
     await this.verificarExiste(id);
     return this.almacen.listar(id);
   }
 
-  /**
-   * Devuelve el contenido de un documento de la matrícula
-   */
   async leerDocumento(id: string, nombre: string): Promise<Buffer> {
     await this.verificarExiste(id);
     const contenido = await this.almacen.leer(id, nombre);
@@ -312,12 +278,7 @@ export class MatriculasService {
       })),
     };
   }
-  /**
-   * Busca apoderados registrados en la base de datos por DNI, Nombres o Apellidos.
-   * Usado en el módulo administrativo para vincular un estudiante a un apoderado existente (hermanos).
-   *
-   * @param criterio Término de búsqueda (DNI, nombres o apellidos)
-   */
+
   async buscarApoderados(criterio: string) {
     if (!criterio || criterio.trim().length < 2) {
       return [];
@@ -355,5 +316,284 @@ export class MatriculasService {
       correo: a.persona.cuenta_usuario?.correo_acceso || a.persona.correo || 'Sin correo',
       telefono: a.persona.telefono || 'Sin teléfono',
     }));
+  }
+
+  async confirmarFicha(id: string): Promise<MatriculaEntity> {
+    const matricula = await this.prisma.matricula.findUnique({
+      where: { id },
+      include: MATRICULA_INCLUDE,
+    });
+    if (!matricula) {
+      throw new NotFoundException(`Matrícula con ID '${id}' no encontrada`);
+    }
+    if (matricula.anio_escolar.activo !== estado_anio_escolar.POR_ABRIR) {
+      throw new UnprocessableEntityException(
+        'La confirmación de ficha solo aplica para años escolares en estado POR_ABRIR',
+      );
+    }
+    if (matricula.estado !== estado_matricula.PENDIENTE) {
+      throw new UnprocessableEntityException('Solo se puede confirmar una matrícula en estado PENDIENTE');
+    }
+    if (matricula.obligacion_pago.length > 0) {
+      throw new UnprocessableEntityException('La matrícula ya tiene obligaciones de pago generadas');
+    }
+    if (matricula.fecha_conformidad !== null) {
+      throw new UnprocessableEntityException('La ficha de esta matrícula ya cuenta con conformidad');
+    }
+
+    const actualizada = await this.prisma.matricula.update({
+      where: { id },
+      data: {
+        fecha_conformidad: new Date(),
+        fecha_modificacion: new Date(),
+      },
+      include: MATRICULA_INCLUDE,
+    });
+
+    this.logger.log(`Ficha de matrícula ${id} confirmada por el apoderado (avanza a PENDIENTE_VALIDACION_DESCUENTO)`);
+    return MatriculaEntity.fromPrisma(actualizada);
+  }
+
+  async aprobarFicha(id: string): Promise<MatriculaEntity> {
+    const matricula = await this.prisma.matricula.findUnique({
+      where: { id },
+      include: MATRICULA_INCLUDE,
+    });
+    if (!matricula) {
+      throw new NotFoundException(`Matrícula con ID '${id}' no encontrada`);
+    }
+    if (matricula.anio_escolar.activo !== estado_anio_escolar.POR_ABRIR) {
+      throw new UnprocessableEntityException(
+        'La aprobación de ficha solo aplica para años escolares en estado POR_ABRIR',
+      );
+    }
+    if (matricula.estado !== estado_matricula.PENDIENTE) {
+      throw new UnprocessableEntityException('Solo se puede aprobar la ficha de una matrícula en estado PENDIENTE');
+    }
+    if (matricula.obligacion_pago.length > 0) {
+      throw new UnprocessableEntityException('La matrícula ya tiene obligaciones de pago generadas');
+    }
+    if (matricula.fecha_conformidad !== null) {
+      throw new UnprocessableEntityException('La ficha de esta matrícula ya cuenta con aprobación o conformidad');
+    }
+
+    const fichaModificacion = matricula.estudiante.ficha_complementaria?.fecha_modificacion;
+    const fueModificada =
+      fichaModificacion !== null &&
+      fichaModificacion !== undefined &&
+      new Date(fichaModificacion).getTime() > new Date(matricula.fecha_registro).getTime();
+
+    if (!fueModificada) {
+      throw new UnprocessableEntityException(
+        'La ficha no presenta modificaciones del apoderado posteriores a la fecha de registro',
+      );
+    }
+
+    const actualizada = await this.prisma.matricula.update({
+      where: { id },
+      data: {
+        fecha_conformidad: new Date(),
+        fecha_modificacion: new Date(),
+      },
+      include: MATRICULA_INCLUDE,
+    });
+
+    this.logger.log(`Ficha de matrícula ${id} aprobada por el admin (avanza a PENDIENTE_VALIDACION_DESCUENTO)`);
+    return MatriculaEntity.fromPrisma(actualizada);
+  }
+
+  async actualizarDescuentosMasivos(
+    items: Array<{
+      matricula_id?: string;
+      matriculaId?: string;
+      porcentaje_descuento?: number;
+      porcentajeDescuento?: number;
+    }>,
+  ): Promise<{ actualizados: number; matriculas: MatriculaEntity[] }> {
+    if (!items || items.length === 0) {
+      throw new BadRequestException('Debe proporcionar al menos una matrícula para actualizar');
+    }
+
+    const matriculasActualizadas: MatriculaEntity[] = [];
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const item of items) {
+        const id = item.matricula_id ?? item.matriculaId;
+        const porcentaje = item.porcentaje_descuento ?? item.porcentajeDescuento;
+
+        if (!id) {
+          throw new BadRequestException('Cada elemento debe contener matricula_id o matriculaId');
+        }
+        if (porcentaje === undefined || porcentaje === null || porcentaje < 0 || porcentaje > 100) {
+          throw new BadRequestException(
+            `El porcentaje de descuento para la matrícula '${id}' debe estar entre 0 y 100`,
+          );
+        }
+
+        const matricula = await tx.matricula.findUnique({
+          where: { id },
+          include: {
+            anio_escolar: { select: { activo: true } },
+            obligacion_pago: { select: { id: true } },
+          },
+        });
+        if (!matricula) {
+          throw new NotFoundException(`Matrícula con ID '${id}' no encontrada`);
+        }
+        if (matricula.anio_escolar.activo !== estado_anio_escolar.POR_ABRIR) {
+          throw new UnprocessableEntityException(
+            `La matrícula '${id}' no pertenece a un año escolar POR_ABRIR`,
+          );
+        }
+        if (matricula.estado !== estado_matricula.PENDIENTE) {
+          throw new UnprocessableEntityException(
+            `La matrícula '${id}' no está en estado PENDIENTE`,
+          );
+        }
+        if (matricula.fecha_conformidad === null) {
+          throw new UnprocessableEntityException(
+            `La matrícula '${id}' no cuenta con conformidad de ficha (aún no está en etapa PENDIENTE_VALIDACION_DESCUENTO)`,
+          );
+        }
+        if (matricula.obligacion_pago.length > 0) {
+          throw new UnprocessableEntityException(
+            `La matrícula '${id}' ya tiene obligaciones de pago generadas`,
+          );
+        }
+
+        const actualizada = await tx.matricula.update({
+          where: { id },
+          data: {
+            porcentaje_descuento: porcentaje,
+            fecha_modificacion: new Date(),
+          },
+          include: MATRICULA_INCLUDE,
+        });
+
+        matriculasActualizadas.push(MatriculaEntity.fromPrisma(actualizada));
+      }
+    }, OPCIONES_TRANSACCION);
+
+    this.logger.log(`Descuentos masivos actualizados para ${matriculasActualizadas.length} matrícula(s)`);
+    return {
+      actualizados: matriculasActualizadas.length,
+      matriculas: matriculasActualizadas,
+    };
+  }
+
+  /**
+   * Endpoint POST /matriculas/aprobar-descuentos (Admin)
+   * Asigna automáticamente la sección con mayor cantidad de vacantes libres (si aún no tiene sección),
+   * genera sus registros en obligacion_pago aplicando el descuento final y avanza a PENDIENTE_PAGO.
+   */
+  async aprobarDescuentos(matriculaIds?: string[]): Promise<{
+    procesadas: number;
+    matriculas: MatriculaEntity[];
+  }> {
+    const where: Prisma.matriculaWhereInput = {
+      estado: estado_matricula.PENDIENTE,
+      fecha_conformidad: { not: null },
+      obligacion_pago: { none: {} },
+      anio_escolar: { activo: estado_anio_escolar.POR_ABRIR },
+    };
+
+    if (matriculaIds && matriculaIds.length > 0) {
+      where.id = { in: matriculaIds };
+    }
+
+    const candidatos = await this.prisma.matricula.findMany({
+      where,
+      include: {
+        anio_escolar: true,
+      },
+    });
+
+    if (matriculaIds && matriculaIds.length > 0 && candidatos.length !== matriculaIds.length) {
+      const encontrados = new Set(candidatos.map((c) => c.id));
+      const faltantes = matriculaIds.filter((id) => !encontrados.has(id));
+      throw new UnprocessableEntityException(
+        `Las siguientes matrículas no existen o no están en etapa PENDIENTE_VALIDACION_DESCUENTO: ${faltantes.join(', ')}`,
+      );
+    }
+
+    const matriculasProcesadas: MatriculaEntity[] = [];
+
+    for (const matricula of candidatos) {
+      const anio = matricula.anio_escolar;
+      const hoy = fechaDeHoy();
+      const tarifas = await this.reglas.obtenerTarifas(anio.id, anio.anio);
+      const fechaLimite = calcularFechaLimiteMatricula(
+        anio.fecha_inicio,
+        fechaDeHoy(),
+        DIAS_PLAZO_PAGO_MATRICULA,
+      );
+      const obligaciones = generarObligacionesMatricula(
+        tarifas,
+        Number(matricula.porcentaje_descuento),
+        fechaLimite,
+        hoy,
+      );
+
+      // Determinar grado destino para asignar la sección más libre si aún no tiene sección
+      let gradoDestinoId: string | null = null;
+      if (!matricula.seccion_grado_anio_id) {
+        const solicitud = await this.solicitudes.obtenerUltimaSolicitud(matricula.id);
+        if (solicitud?.gradoDestinoId) {
+          gradoDestinoId = solicitud.gradoDestinoId;
+        } else {
+          const [origen] = await this.reglas.buscarOrigenesContinuidad(anio, [
+            matricula.estudiante_id,
+          ]);
+          gradoDestinoId = origen?.gradoDestino?.id ?? null;
+        }
+      }
+
+      const actualizada = await this.prisma.$transaction(async (tx) => {
+        let seccionAsignadaId = matricula.seccion_grado_anio_id;
+        if (!seccionAsignadaId && gradoDestinoId) {
+          const equilibrada = await this.reglas.asignarSeccionEquilibrada(
+            tx,
+            anio.id,
+            gradoDestinoId,
+          );
+          seccionAsignadaId = equilibrada.id;
+        }
+
+        await tx.obligacion_pago.createMany({
+          data: obligaciones.map((o) => ({
+            matricula_id: matricula.id,
+            anio_escolar_id: anio.id,
+            concepto: o.concepto,
+            tipo_pago: o.tipoPago,
+            numero_cuota: o.numeroCuota,
+            monto_base: o.montoBase,
+            descuento_aplicado: o.descuento,
+            mora_calculada: 0,
+            monto_total: o.montoTotal,
+            fecha_limite_pago: o.fechaLimitePago,
+          })),
+        });
+
+        return tx.matricula.update({
+          where: { id: matricula.id },
+          data: {
+            ...(seccionAsignadaId ? { seccion_grado_anio_id: seccionAsignadaId } : {}),
+            monto_total: obligaciones[0].montoTotal,
+            fecha_modificacion: new Date(),
+          },
+          include: MATRICULA_INCLUDE,
+        });
+      }, OPCIONES_TRANSACCION);
+
+      matriculasProcesadas.push(MatriculaEntity.fromPrisma(actualizada));
+    }
+
+    this.logger.log(
+      `Aprobación de descuentos ejecutada: ${matriculasProcesadas.length} matrícula(s) avanzan a PENDIENTE_PAGO`,
+    );
+    return {
+      procesadas: matriculasProcesadas.length,
+      matriculas: matriculasProcesadas,
+    };
   }
 }

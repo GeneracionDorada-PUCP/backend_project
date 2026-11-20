@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { anio_escolar, estado_transaccion, Prisma, tipo_pago } from '@prisma/client';
+import { anio_escolar, estado_matricula, estado_transaccion, Prisma, tipo_pago } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
   determinarEstadoProceso,
@@ -52,12 +52,6 @@ export interface OpcionesListarProceso {
   textoBusqueda?: string;
 }
 
-/**
- * @description Arma la situación de cada estudiante en el proceso de matrícula de un año:
- * quiénes pueden continuar y aún no inician, cuyas fichas esperan validación, quiénes deben
- * pagar y quiénes ya están matriculados. La usan el panel del administrador y el portal del
- * apoderado.
- */
 @Injectable()
 export class ProcesoMatriculaService {
   constructor(
@@ -66,14 +60,6 @@ export class ProcesoMatriculaService {
     private readonly solicitudes: RepositorioSolicitudes,
   ) {}
 
-  /**
-   * Lista la situación de los estudiantes en el proceso de matrícula del año indicado
-   *
-   * @param anio año escolar del proceso
-   * @param estudianteIds limita la consulta a estos estudiantes (portal del apoderado)
-   * @param opciones filtros aplicables en base de datos para optimizar rendimiento
-   * @returns una fila por estudiante, ordenada por apellidos
-   */
   async listar(
     anio: anio_escolar,
     estudianteIds?: string[],
@@ -82,7 +68,12 @@ export class ProcesoMatriculaService {
     const whereMatricula: Prisma.matriculaWhereInput = {
       anio_escolar_id: anio.id,
       estudiante: { fecha_eliminacion: null },
-      ...(estudianteIds ? { estudiante_id: { in: estudianteIds } } : {}),
+      ...(estudianteIds
+        ? {
+            estudiante_id: { in: estudianteIds },
+            resultado_promocion: { is: null },
+          }
+        : {}),
       ...(opciones?.seccionGradoAnioId
         ? { seccion_grado_anio_id: opciones.seccionGradoAnioId }
         : {}),
@@ -113,7 +104,6 @@ export class ProcesoMatriculaService {
       include: MATRICULA_PROCESO_INCLUDE,
     });
 
-    // Si solo nos interesan las matrículas existentes o pendientes, acotamos la búsqueda de continuidad a esos IDs
     const idsParaOrigen =
       estudianteIds ??
       (opciones?.soloPendientesValidacion || opciones?.soloConMatricula
@@ -141,7 +131,40 @@ export class ProcesoMatriculaService {
       return this.aFila(m, tipo, gradoDestino, origen, solicitud);
     });
 
-    // Si solo nos interesan los que tienen matrícula o pendientes de validación, no consultamos los sin iniciar
+    // Si es el portal del apoderado y algún hijo no tiene matrícula en el año POR_ABRIR
+    // porque fue RETIRADO en el año anterior, incluir su fila RETIRADO para mostrar el aviso
+    if (estudianteIds && estudianteIds.length > 0) {
+      const yaIncluidos = new Set(filas.map((f) => f.estudianteId));
+      const faltantes = estudianteIds.filter((id) => !yaIncluidos.has(id));
+      if (faltantes.length > 0) {
+        const retiradasPrevias = await this.prisma.matricula.findMany({
+          where: {
+            estudiante_id: { in: faltantes },
+            estado: estado_matricula.RETIRADO,
+            anio_escolar: { anio: { lt: anio.anio } },
+          },
+          orderBy: { anio_escolar: { anio: 'desc' } },
+          include: MATRICULA_PROCESO_INCLUDE,
+        });
+        const vistos = new Set<string>();
+        for (const ret of retiradasPrevias) {
+          if (vistos.has(ret.estudiante_id)) {
+          continue;
+        }
+          vistos.add(ret.estudiante_id);
+          filas.push(
+            this.aFila(
+              ret,
+              TipoSolicitudMatricula.CONTINUIDAD,
+              ret.seccion_grado_anio?.grado ?? null,
+              null,
+              null,
+            ),
+          );
+        }
+      }
+    }
+
     if (opciones?.soloPendientesValidacion || opciones?.soloConMatricula) {
       return filas.sort(
         (a, b) =>
@@ -151,13 +174,20 @@ export class ProcesoMatriculaService {
       );
     }
 
-    // Estudiantes que pueden continuar y todavía no inician la matrícula del año
+    if (anio.activo === 'POR_ABRIR') {
+      return filas.sort(
+        (a, b) =>
+          a.apellidoPaterno.localeCompare(b.apellidoPaterno, 'es') ||
+          (a.apellidoMaterno ?? '').localeCompare(b.apellidoMaterno ?? '', 'es') ||
+          a.nombres.localeCompare(b.nombres, 'es'),
+      );
+    }
+
     const conMatricula = new Set(matriculas.map((m) => m.estudiante_id));
     const pendientes = origenes.filter(
       (o) => !conMatricula.has(o.estudianteId) && o.gradoDestino !== null,
     );
     if (pendientes.length > 0) {
-      // La búsqueda también aplica a quienes aún no inician la matrícula del año
       const estudiantes = await this.prisma.estudiante.findMany({
         where: {
           id: { in: pendientes.map((o) => o.estudianteId) },
@@ -210,12 +240,6 @@ export class ProcesoMatriculaService {
     );
   }
 
-  /**
-   * Datos vigentes de la ficha del estudiante: ficha complementaria, teléfono de contacto y el
-   * último contacto de emergencia aprobado. Devuelve null si el colegio aún no tiene datos.
-   *
-   * @param estudianteId id del estudiante
-   */
   async obtenerFichaVigente(estudianteId: string): Promise<DatosFichaSolicitud | null> {
     const estudiante = await this.prisma.estudiante.findUnique({
       where: { id: estudianteId },
@@ -263,14 +287,6 @@ export class ProcesoMatriculaService {
     };
   }
 
-  /**
-   * Aplica los datos aprobados a la ficha complementaria y al teléfono de contacto del
-   * estudiante. El contacto de emergencia queda en la decisión aprobada (no hay columna en la BD).
-   *
-   * @param tx transacción en curso
-   * @param estudianteId id del estudiante
-   * @param datos datos aprobados
-   */
   async aplicarFicha(
     tx: Prisma.TransactionClient,
     estudianteId: string,
@@ -334,27 +350,30 @@ export class ProcesoMatriculaService {
     const decisionObj = (solicitud as { decision?: { tipo?: string; fecha?: Date | string } })
       ?.decision;
 
-    // 1. Obtener el estado base
+    const esConformeSinCambios =
+      m.estado === 'PENDIENTE' &&
+      m.fecha_conformidad !== null &&
+      m._count.obligacion_pago === 0 &&
+      !solicitud;
+
     let estado = determinarEstadoProceso({
       estado: m.estado,
       fechaConformidad: m.fecha_conformidad,
       cantidadObligaciones: m._count.obligacion_pago,
       ultimaDecisionTipo: decisionObj?.tipo ?? null,
     });
-    if (solicitud && !m.fecha_conformidad) {
+
+    if (!esConformeSinCambios && solicitud && !m.fecha_conformidad) {
       estado = EstadoProcesoMatricula.OBSERVADA;
     }
 
-    // 2. Si la última decisión fue 'OBSERVADA', comparar fechas para saber si ya reenvió
     if (decisionObj?.tipo === 'OBSERVADA') {
       const fechaDecision = decisionObj.fecha ? new Date(decisionObj.fecha).getTime() : 0;
       const fechaEnvio = m.fecha_conformidad ? new Date(m.fecha_conformidad).getTime() : 0;
 
       if (fechaEnvio > fechaDecision) {
-        // La familia ya reenvió las correcciones
         estado = EstadoProcesoMatricula.PENDIENTE_VALIDACION;
       } else {
-        // La ficha sigue observada esperando corrección
         estado = EstadoProcesoMatricula.OBSERVADA;
       }
     }
@@ -394,6 +413,9 @@ export class ProcesoMatriculaService {
       bloqueoAcademico: origen?.bloqueoAcademico ?? null,
       fechaRetiro: m.fecha_retiro,
       motivoRetiro: m.motivo_retiro,
-    };
+      ...(esConformeSinCambios
+        ? { etapaContinuidad: 'PENDIENTE_VALIDACION_DESCUENTO' }
+        : {}),
+    } as FilaProcesoMatriculaEntity;
   }
 }

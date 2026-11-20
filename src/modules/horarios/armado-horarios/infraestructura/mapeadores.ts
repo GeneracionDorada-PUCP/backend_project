@@ -47,6 +47,7 @@ export function aHorario(registro: HorarioConRelaciones): HorarioEntity {
                 aDiaSemana(bloque.dia_semana),
                 bloque.franja_horaria_id,
                 bloque.id,
+                bloque.espacio_id ?? null,
               ),
           ),
           asignacion.id,

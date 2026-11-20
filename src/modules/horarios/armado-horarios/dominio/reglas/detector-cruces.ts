@@ -1,6 +1,6 @@
 import type { BloqueHorarioEntity } from '../modelo/bloque-horario.entity.js';
 import { DiaSemana } from '../modelo/dia-semana.js';
-import type { Cruce, OcupacionDocente } from '../tipos/horario.types.js';
+import type { Cruce, OcupacionDocente, OcupacionEspacio } from '../tipos/horario.types.js';
 import { TipoCruce } from '../modelo/tipo-cruce.js';
 
 /**
@@ -63,6 +63,40 @@ export class DetectorCruces {
       );
       if (otraSeccion) {
         cruces.push({ tipo: TipoCruce.DOCENTE, dia, franjaId, seccionId: otraSeccion.seccionId });
+      }
+    }
+    return cruces;
+  }
+
+  /**
+   * Franjas de un día en las que el espacio ya está ocupado por otra sección. Sin espacio no hay
+   * nada que revisar.
+   */
+  detectarDeEspacio(
+    espacioId: string | null,
+    dia: DiaSemana,
+    franjaIds: readonly string[],
+    ocupacionEspacio: readonly OcupacionEspacio[],
+  ): Cruce[] {
+    if (espacioId === null) {
+      return [];
+    }
+    const cruces: Cruce[] = [];
+    for (const franjaId of franjaIds) {
+      const ocupada = ocupacionEspacio.find(
+        (ocupacion) =>
+          ocupacion.espacioId === espacioId &&
+          ocupacion.dia === dia &&
+          ocupacion.franjaId === franjaId,
+      );
+      if (ocupada) {
+        cruces.push({
+          tipo: TipoCruce.ESPACIO,
+          dia,
+          franjaId,
+          seccionId: ocupada.seccionId,
+          espacioId,
+        });
       }
     }
     return cruces;

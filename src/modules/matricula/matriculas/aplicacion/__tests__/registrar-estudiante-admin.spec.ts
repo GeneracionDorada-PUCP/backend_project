@@ -73,7 +73,9 @@ function crearServicio(opciones: { anio?: unknown; apoderadoExistente?: unknown 
   };
   const servicio = new GestionMatriculasService(
     prisma as unknown as PrismaService,
-    {} as ReglasMatriculaService,
+    {
+      asignarSeccionEquilibrada: vi.fn().mockResolvedValue({ id: 'seccion-a' }),
+    } as unknown as ReglasMatriculaService,
     {} as ProcesoMatriculaService,
     {} as RepositorioSolicitudes,
     {} as AlmacenDocumentos,

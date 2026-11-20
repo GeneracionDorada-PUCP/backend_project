@@ -56,8 +56,6 @@ const CAMPOS_ARCHIVO = FileFieldsInterceptor(
     { name: 'certificado', maxCount: 1 },
     { name: 'documentos', maxCount: MAXIMO_DOCUMENTOS_POR_CARGA },
   ],
-  // multer corta los archivos muy grandes sin un mensaje en español; con margen, el servicio
-  // es quien rechaza los que pasan de 5 MB y explica el motivo
   { limits: { fileSize: TAMANO_MAXIMO_DOCUMENTO_BYTES * 2 } },
 );
 
@@ -84,11 +82,6 @@ const ESQUEMA_MULTIPART = (descripcionDatos: string) => ({
 
 type ArchivosFormulario = { certificado?: ArchivoSubido[]; documentos?: ArchivoSubido[] };
 
-/**
- * @description Portal del apoderado: matrícula de sus hijos (AD-H05, inicio de AD-H01 y
- * AD-H02) y "Pagos y pensiones" (estado de cuenta y detalle de cada cobro). Solo accede el rol
- * Apoderado y únicamente a los estudiantes vinculados a su cuenta.
- */
 @ApiTags('portal-apoderado')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({ description: 'No autenticado o token inválido' })
@@ -154,8 +147,9 @@ export class PortalApoderadoController {
   obtenerFormulario(
     @CurrentUser() usuario: UsuarioAutenticado,
     @Param('estudianteId', ParseUUIDPipe) estudianteId: string,
+    @Query('anioEscolarId') anioEscolarId?: string,
   ): Promise<FormularioFichaEntity> {
-    return this.solicitudesService.obtenerFormulario(usuario.id, estudianteId);
+    return this.solicitudesService.obtenerFormulario(usuario.id, estudianteId, anioEscolarId);
   }
 
   @Post('estudiantes/:estudianteId/solicitud')

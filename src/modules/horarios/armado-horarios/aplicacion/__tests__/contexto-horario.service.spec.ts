@@ -16,6 +16,15 @@ function crearServicio() {
 }
 
 describe('ContextoHorarioService.cargar', () => {
+  it('pide los cursos del grado de la sección para el año de la sección', async () => {
+    const { servicio, estructura } = crearServicio();
+    const pedirCursos = vi.spyOn(estructura, 'cursosDelGrado');
+
+    await servicio.cargar('s1');
+
+    expect(pedirCursos).toHaveBeenCalledWith('g1', 'a1');
+  });
+
   it('pide la jornada, el horario y los cursos a la vez, sin esperar a que termine uno', async () => {
     const { servicio, horarios, jornadas, estructura } = crearServicio();
     const liberadores: Array<() => void> = [];

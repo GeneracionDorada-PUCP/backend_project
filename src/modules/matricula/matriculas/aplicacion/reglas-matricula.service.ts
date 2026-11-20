@@ -14,17 +14,11 @@ import { ESTADOS_MATRICULA_SIN_VACANTE } from '../matriculas.constants.js';
 import { fechaDeHoy, TarifasMatricula } from '../dominio/obligaciones-matricula.js';
 import { SeccionVacantesEntity } from '../dominio/seccion-vacantes.entity.js';
 
-/**
- * @description Grado vigente con su posición en la secuencia de la secundaria
- */
 export interface GradoOrdenado {
   id: string;
   nombre: string;
 }
 
-/**
- * @description Matrícula del año anterior desde la que un estudiante continúa (AD-H01)
- */
 export interface OrigenContinuidad {
   matriculaOrigenId: string;
   estudianteId: string;
@@ -32,30 +26,19 @@ export interface OrigenContinuidad {
   gradoOrigen: GradoOrdenado | null;
   seccionOrigenNombre: string | null;
   porcentajeDescuento: number;
-  /** Repite el grado porque el módulo Académico registró PERMANECE (o NO_PROMOVIDO). */
   repite: boolean;
-  /** Resultado de promoción del año de origen (AC-H27); null si aún no se registró. */
   resultadoPromocion: tipo_resultado_promocion | null;
-  /** Motivo académico por el que todavía no puede continuar; null si puede hacerlo. */
   bloqueoAcademico: string | null;
-  /** Grado que le corresponde en el año del proceso; null si culminó la secundaria. */
   gradoDestino: GradoOrdenado | null;
 }
 
-/**
- * @description Reglas de negocio compartidas por los procesos y consultas de matrícula:
- * años escolares matriculables, tarifas vigentes, vacantes por sección, secuencia de grados e
- * impedimentos administrativos para la continuidad.
- */
 @Injectable()
 export class ReglasMatriculaService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Año escolar del proceso de matrícula. Si no se indica uno, se toma el año activo (en el que el
-   * colegio registra a los alumnos) y, si no hay, el próximo año por abrir.
-   *
-   * @param anioEscolarId año elegido por el usuario, opcional
+   * Año escolar del proceso de matrícula. Si no se indica uno, se toma el año ACTIVO (año en curso)
+   * y, si no hay ninguno activo, el próximo año POR_ABRIR.
    */
   async obtenerAnioProceso(anioEscolarId?: string): Promise<anio_escolar> {
     if (anioEscolarId) {
@@ -76,10 +59,6 @@ export class ReglasMatriculaService {
     return anio;
   }
 
-  /**
-   * Año escolar inmediatamente anterior al del proceso, del que vienen los estudiantes que
-   * continúan. Devuelve null si no existe (por ejemplo, el primer año del sistema).
-   */
   async obtenerAnioOrigen(destino: anio_escolar): Promise<anio_escolar | null> {
     return this.prisma.anio_escolar.findFirst({
       where: { institucion_id: destino.institucion_id, anio: { lt: destino.anio } },
@@ -87,13 +66,6 @@ export class ReglasMatriculaService {
     });
   }
 
-  /**
-   * Matrículas del año anterior desde las que los estudiantes pueden continuar, con el grado
-   * que les corresponde en el año del proceso (el siguiente, o el mismo si no fue promovido).
-   *
-   * @param destino año escolar del proceso
-   * @param estudianteIds limita la búsqueda a estos estudiantes (portal del apoderado)
-   */
   async buscarOrigenesContinuidad(
     destino: anio_escolar,
     estudianteIds?: string[],
@@ -106,7 +78,6 @@ export class ReglasMatriculaService {
     const matriculas = await this.prisma.matricula.findMany({
       where: {
         anio_escolar_id: origen.id,
-        // Un estudiante retirado o con matrícula anulada no continúa al año siguiente
         estado: { notIn: ESTADOS_MATRICULA_SIN_VACANTE },
         estudiante: { fecha_eliminacion: null },
         ...(estudianteIds ? { estudiante_id: { in: estudianteIds } } : {}),
@@ -143,13 +114,6 @@ export class ReglasMatriculaService {
     });
   }
 
-  /**
-   * Secciones de un año escolar con aforo, matriculados y vacantes (AD-H02 criterio 2). Las
-   * solicitudes que aún no tienen sección no ocupan vacante.
-   *
-   * @param anioEscolarId id del año escolar
-   * @param gradoId filtra por grado si se indica
-   */
   async listarSeccionesConVacantes(
     anioEscolarId: string,
     gradoId?: string,
@@ -176,11 +140,6 @@ export class ReglasMatriculaService {
     }));
   }
 
-  /**
-   * Devuelve el año escolar si admite matrículas (por abrir o activo)
-   *
-   * @param anioEscolarId id del año escolar
-   */
   async obtenerAnioMatriculable(anioEscolarId: string): Promise<anio_escolar> {
     const anio = await this.prisma.anio_escolar.findUnique({ where: { id: anioEscolarId } });
     if (!anio) {
@@ -194,13 +153,6 @@ export class ReglasMatriculaService {
     return anio;
   }
 
-  /**
-   * Lee las tarifas vigentes del año (monto de matrícula, pensión y cronograma). Sin ellas no se
-   * puede liquidar la matrícula, por eso su ausencia es un error de negocio.
-   *
-   * @param anioEscolarId id del año escolar
-   * @param anio año lectivo, usado en el concepto de la cuota
-   */
   async obtenerTarifas(anioEscolarId: string, anio: number): Promise<TarifasMatricula> {
     const configuracion = await this.prisma.configuracion_pensiones.findUnique({
       where: { anio_escolar_id: anioEscolarId },
@@ -223,9 +175,6 @@ export class ReglasMatriculaService {
     };
   }
 
-  /**
-   * Devuelve la sección si pertenece al año escolar indicado
-   */
   async obtenerSeccionDelAnio(
     seccionGradoAnioId: string,
     anioEscolarId: string,
@@ -244,15 +193,6 @@ export class ReglasMatriculaService {
     return seccion;
   }
 
-  /**
-   * Bloquea la fila de la sección hasta que termine la transacción y verifica que quede al
-   * menos una vacante. El bloqueo evita que dos matrículas simultáneas ocupen la última vacante.
-   * La vacante se descuenta (-1) al insertar la matrícula, porque las vacantes se calculan
-   * como aforo menos matrículas vigentes.
-   *
-   * @param tx cliente de la transacción en curso
-   * @param seccionGradoAnioId id de la sección
-   */
   async reservarVacante(tx: Prisma.TransactionClient, seccionGradoAnioId: string): Promise<void> {
     const filas = await tx.$queryRaw<Array<{ aforo: number }>>`
       SELECT aforo FROM seccion_grado_anio WHERE id = ${seccionGradoAnioId}::uuid FOR UPDATE`;
@@ -274,8 +214,64 @@ export class ReglasMatriculaService {
   }
 
   /**
-   * Grados vigentes ordenados de menor a mayor según la edad de ingreso
+   * Asigna automáticamente la sección con mayor cantidad de vacantes libres dentro de un grado
+   * y año escolar, bloqueando las filas con FOR UPDATE para evitar sobrepasar el aforo.
+   * Si todas las secciones tienen igual cantidad de vacantes libres, elige la primera alfabéticamente.
    */
+  async asignarSeccionEquilibrada(
+    tx: Prisma.TransactionClient,
+    anioEscolarId: string,
+    gradoId: string,
+  ): Promise<{ id: string; nombre: string }> {
+    const secciones = await tx.$queryRaw<Array<{ id: string; nombre: string; aforo: number }>>`
+      SELECT id, nombre, aforo
+      FROM seccion_grado_anio
+      WHERE anio_escolar_id = ${anioEscolarId}::uuid
+        AND grado_id = ${gradoId}::uuid
+      ORDER BY nombre ASC
+      FOR UPDATE`;
+
+    if (secciones.length === 0) {
+      throw new UnprocessableEntityException(
+        'El grado seleccionado no tiene secciones configuradas para este año escolar',
+      );
+    }
+
+    const conteos = await tx.matricula.groupBy({
+      by: ['seccion_grado_anio_id'],
+      where: {
+        seccion_grado_anio_id: { in: secciones.map((s) => s.id) },
+        estado: { notIn: ESTADOS_MATRICULA_SIN_VACANTE },
+      },
+      _count: { _all: true },
+    });
+
+    const ocupadasPorSeccion = new Map(
+      conteos
+        .filter((c): c is typeof c & { seccion_grado_anio_id: string } =>
+          Boolean(c.seccion_grado_anio_id),
+        )
+        .map((c) => [c.seccion_grado_anio_id, c._count._all]),
+    );
+
+    const candidatas = secciones
+      .map((s) => ({
+        id: s.id,
+        nombre: s.nombre,
+        vacantes: Number(s.aforo) - (ocupadasPorSeccion.get(s.id) ?? 0),
+      }))
+      .filter((s) => s.vacantes > 0)
+      .sort((a, b) => b.vacantes - a.vacantes || a.nombre.localeCompare(b.nombre));
+
+    if (candidatas.length === 0) {
+      throw new UnprocessableEntityException(
+        'No quedan vacantes disponibles en ninguna sección del grado seleccionado',
+      );
+    }
+
+    return { id: candidatas[0].id, nombre: candidatas[0].nombre };
+  }
+
   async obtenerGradosOrdenados(): Promise<GradoOrdenado[]> {
     return this.prisma.grado.findMany({
       where: { vigente: true, fecha_eliminacion: null },
@@ -284,25 +280,16 @@ export class ReglasMatriculaService {
     });
   }
 
-  /**
-   * Devuelve un grado vigente por su id, o null si no existe
-   */
   async obtenerGrado(gradoId: string): Promise<GradoOrdenado | null> {
     const grados = await this.obtenerGradosOrdenados();
     return grados.find((g) => g.id === gradoId) ?? null;
   }
 
-  /**
-   * Devuelve el grado siguiente en la secuencia, o null si es el último (culmina la secundaria)
-   */
   async obtenerGradoSiguiente(gradoId: string): Promise<GradoOrdenado | null> {
     const grados = await this.obtenerGradosOrdenados();
     return this.siguienteEn(grados, gradoId);
   }
 
-  /**
-   * Busca el grado siguiente dentro de una lista ya ordenada
-   */
   siguienteEn(grados: GradoOrdenado[], gradoId: string): GradoOrdenado | null {
     const indice = grados.findIndex((g) => g.id === gradoId);
     if (indice < 0 || indice === grados.length - 1) {
@@ -311,15 +298,6 @@ export class ReglasMatriculaService {
     return grados[indice + 1];
   }
 
-  /**
-   * Impedimentos administrativos críticos que bloquean la continuidad (AD-H01 criterio 3):
-   * matrícula de origen sin pagar o retirada, deudas vencidas del estudiante y un resultado de
-   * promoción (AC-H27) que todavía no permite continuar.
-   *
-   * @param estudianteId id del estudiante
-   * @param origen matrícula del año de origen
-   * @returns lista de impedimentos en lenguaje del usuario; vacía si no hay ninguno
-   */
   async buscarImpedimentos(
     estudianteId: string,
     origen: { id: string; estado: estado_matricula },
@@ -359,7 +337,6 @@ export class ReglasMatriculaService {
     });
 
     if (vencidas.length > 0) {
-      // monto_total ya incluye la mora calculada (base - descuento + mora)
       const deuda = vencidas.reduce((total, o) => total + Number(o.monto_total), 0);
       impedimentos.push(
         `Tiene ${vencidas.length} pago(s) vencido(s) por S/ ${deuda.toFixed(2)} en total`,
