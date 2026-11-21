@@ -56,7 +56,11 @@ export class ConsolidacionAnualService {
   async consolidar(anioEscolarId: string, usuarioId: string) {
     return this.prisma.$transaction(
       async (tx) => this.consolidarAutomaticamente(tx, anioEscolarId, usuarioId),
-      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 5000, timeout: 120000 },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+        maxWait: 5000,
+        timeout: 120000,
+      },
     );
   }
 
@@ -109,7 +113,9 @@ export class ConsolidacionAnualService {
     let creadas = 0;
     let actualizadas = 0;
     let exoneradas = 0;
-    const competenciasIds = [...new Set(resultado.resultados.map((item) => item.competenciaId).filter(Boolean))];
+    const competenciasIds = [
+      ...new Set(resultado.resultados.map((item) => item.competenciaId).filter(Boolean)),
+    ];
     const matriculasIds = [...new Set(resultado.resultados.map((item) => item.matriculaId))];
     const niveles = await tx.nivel_logro.findMany({
       where: { nombre: { in: ['AD', 'A', 'B', 'C'] } },
@@ -329,9 +335,20 @@ export class ConsolidacionAnualService {
               },
             },
           },
-          select: { componente_curricular_id: true },
+          select: {
+            componente_curricular_id: true,
+            horario: { select: { seccion_grado_anio_id: true } },
+          },
         })
       : [];
+    const componentesAsignadosPorSeccion = new Map<string, Set<string>>();
+    for (const asignacion of componentesAsignados) {
+      const componentes =
+        componentesAsignadosPorSeccion.get(asignacion.horario.seccion_grado_anio_id) ??
+        new Set<string>();
+      componentes.add(asignacion.componente_curricular_id);
+      componentesAsignadosPorSeccion.set(asignacion.horario.seccion_grado_anio_id, componentes);
+    }
     const componentesAsignadosIds = [
       ...new Set(componentesAsignados.map((item) => item.componente_curricular_id)),
     ];
@@ -357,6 +374,7 @@ export class ConsolidacionAnualService {
           },
           select: {
             grado_id: true,
+            componente_curricular_id: true,
             competencia: {
               select: {
                 id: true,
@@ -369,16 +387,25 @@ export class ConsolidacionAnualService {
         })
       : [];
 
-    const competenciasPorGrado = new Map<
+    const competenciasPorSeccion = new Map<
       string,
       Map<string, (typeof curriculares)[number]['competencia']>
     >();
-    for (const gradoId of gradoIds) {
+    for (const seccion of matriculas
+      .map((matricula) => matricula.seccion_grado_anio)
+      .filter((item): item is NonNullable<typeof item> => item !== null)) {
+      const componentesDeSeccion = componentesAsignadosPorSeccion.get(seccion.id) ?? new Set();
       const delGrado = competenciasUnicas(
-        curriculares.filter((item) => item.grado_id === gradoId).map((item) => item.competencia),
+        curriculares
+          .filter(
+            (item) =>
+              item.grado_id === seccion.grado_id &&
+              componentesDeSeccion.has(item.componente_curricular_id),
+          )
+          .map((item) => item.competencia),
       );
-      competenciasPorGrado.set(
-        gradoId,
+      competenciasPorSeccion.set(
+        seccion.id,
         new Map(delGrado.map((competencia) => [competencia.id, competencia])),
       );
     }
@@ -464,7 +491,7 @@ export class ConsolidacionAnualService {
         continue;
       }
 
-      const competenciasDeGrado = [...(competenciasPorGrado.get(seccion.grado_id)?.values() ?? [])];
+      const competenciasDeGrado = [...(competenciasPorSeccion.get(seccion.id)?.values() ?? [])];
       if (!competenciasDeGrado.length) {
         resultados.push({
           matriculaId: matricula.id,

@@ -1,7 +1,13 @@
-import { Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Prisma, tipo_resultado_promocion } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { MatriculaPromocionService } from './matricula-promocion.service.js';
+import { ConsolidacionAnualService } from '../../consolidacion-anual/aplicacion/consolidacion-anual.service.js';
 import {
   determinarPromocion,
   type AreaAnual,
@@ -29,6 +35,7 @@ export class PromocionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly matriculaPromocion: MatriculaPromocionService,
+    private readonly consolidacionAnual: ConsolidacionAnualService,
   ) {}
 
   async calcular(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
@@ -60,7 +67,12 @@ export class PromocionService {
       this.logger.warn(`Error al disparar matrícula siguiente: ${err}`);
     });
 
-    return this.respuesta(matricula, evaluacion.situacion, evaluacion.detalle, guardado.fecha_calculo);
+    return this.respuesta(
+      matricula,
+      evaluacion.situacion,
+      evaluacion.detalle,
+      guardado.fecha_calculo,
+    );
   }
 
   async consultar(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
@@ -113,23 +125,54 @@ export class PromocionService {
         componente_grado: { componente_curricular: { area_curricular_id: { not: null } } },
       },
       select: {
-        competencia: { select: { id: true, nombre: true, area_curricular: { select: { id: true, nombre: true } } } },
+        competencia: {
+          select: {
+            id: true,
+            nombre: true,
+            area_curricular: { select: { id: true, nombre: true } },
+          },
+        },
       },
     });
     const unicas = new Map(esperadas.map((fila) => [fila.competencia.id, fila.competencia]));
     const notas = new Map(
-      matricula.nota_competencia_anual.map((nota) => [nota.competencia_id, nota.nivel_logro.nombre]),
+      matricula.nota_competencia_anual.map((nota) => [
+        nota.competencia_id,
+        nota.nivel_logro.nombre,
+      ]),
     );
-    const faltantes = [...unicas.values()]
+    let faltantes = [...unicas.values()]
       .filter((competencia) => !notas.has(competencia.id))
       .map((competencia) => `Falta el resultado anual de ${competencia.nombre}.`);
     if (!matricula.seccion_grado_anio) {
       faltantes.push('La matrícula no tiene una sección y grado asignados.');
     }
+    if (faltantes.length && matricula.seccion_grado_anio) {
+      const anual = await this.consolidacionAnual.previsualizar(matricula.anio_escolar.id, {
+        matriculaId: matricula.id,
+      });
+      if (anual.estado === 'LISTA') {
+        const recomendaciones = new Map(
+          anual.resultados
+            .filter((item) => item.estado === 'CONSOLIDABLE' && item.nivelRecomendado)
+            .map((item) => [item.competenciaId, item.nivelRecomendado]),
+        );
+        for (const competencia of unicas.values()) {
+          const nivel = recomendaciones.get(competencia.id);
+          if (nivel && ['AD', 'A', 'B', 'C'].includes(nivel)) {
+            notas.set(competencia.id, nivel);
+          }
+        }
+        faltantes = [...unicas.values()]
+          .filter((competencia) => !notas.has(competencia.id))
+          .map((competencia) => `Falta el resultado anual de ${competencia.nombre}.`);
+      }
+    }
     const agrupadas = new Map<string, AreaAnual>();
     for (const competencia of unicas.values()) {
       const nivel = notas.get(competencia.id);
-      const nivelFinal = nivel && ['AD', 'A', 'B', 'C'].includes(nivel) ? (nivel as NivelPromocion) : 'FALTA';
+      const nivelFinal =
+        nivel && ['AD', 'A', 'B', 'C'].includes(nivel) ? (nivel as NivelPromocion) : 'FALTA';
       const area = agrupadas.get(competencia.area_curricular.id) ?? {
         areaId: competencia.area_curricular.id,
         area: competencia.area_curricular.nombre,
@@ -188,7 +231,9 @@ export class PromocionService {
     return {
       matriculaId: matricula.id,
       estudiante: {
-        nombre: [persona.apellido_paterno, persona.apellido_materno, persona.nombres].filter(Boolean).join(' '),
+        nombre: [persona.apellido_paterno, persona.apellido_materno, persona.nombres]
+          .filter(Boolean)
+          .join(' '),
         codigo: matricula.estudiante.codigo_estudiante,
         dni: persona.dni,
       },
