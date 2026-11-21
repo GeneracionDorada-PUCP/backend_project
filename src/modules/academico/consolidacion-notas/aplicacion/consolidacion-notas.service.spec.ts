@@ -197,9 +197,13 @@ describe('ConsolidacionNotasService', () => {
 
   it('recupera la confirmación propia al recargar sin heredar la de otro curso', async () => {
     const { servicio, base } = crearServicio();
-    vi.spyOn(servicio as any, 'leerPersistidos').mockResolvedValue({ completo: true });
-    base.log_auditoria.findFirst.mockImplementation(async ({ where }: any) =>
-      where.entidad_id === ASIGNACION ? { id: 'confirmacion' } : null,
+    vi.spyOn(
+      servicio as unknown as { leerPersistidos: () => Promise<{ completo: boolean }> },
+      'leerPersistidos',
+    ).mockResolvedValue({ completo: true });
+    base.log_auditoria.findFirst.mockImplementation(
+      async ({ where }: { where: { entidad_id: string } }) =>
+        where.entidad_id === ASIGNACION ? { id: 'confirmacion' } : null,
     );
     expect((await servicio.consultar(ASIGNACION, PERIODO, CUENTA)).consolidacionConfirmada).toBe(true);
     expect((await servicio.consultar('otro-curso', PERIODO, CUENTA)).consolidacionConfirmada).toBe(false);

@@ -79,7 +79,9 @@ export class CierreGeneralService {
       await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
       await tx.$executeRaw`SELECT id FROM anio_escolar WHERE id = ${periodo.anio_escolar_id}::uuid FOR UPDATE`;
       const anio = await tx.anio_escolar.findUnique({ where: { id: periodo.anio_escolar_id } });
-      if (anio?.activo !== 'ACTIVO') throw new ConflictException('El año escolar debe estar activo');
+      if (anio?.activo !== 'ACTIVO') {
+        throw new ConflictException('El año escolar debe estar activo');
+      }
       const periodos = await tx.periodo_academico.findMany({
         where: { anio_escolar_id: periodo.anio_escolar_id }, orderBy: { orden: 'asc' },
       });
