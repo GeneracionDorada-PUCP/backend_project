@@ -246,6 +246,16 @@ export class EntregablesController {
     return await this.coberturaService.consultarCobertura(dto);
   }
 
+  @Get('advertencias-cobertura-minima')
+  @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR, Rol.DOCENTE)
+  @ApiOperation({ summary: 'Consultar advertencias de cobertura mínima anual por competencia' })
+  async consultarAdvertenciasCoberturaMinima(@Query() dto: ConsultarCoberturaDto) {
+    return await this.entregableService.advertenciasCoberturaMinima(
+      dto.asignacionCursoId,
+      dto.periodoAcademicoId,
+    );
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Obtener detalle de un entregable por ID' })
   @ApiParam({ name: 'id', description: 'ID del entregable (UUID)' })

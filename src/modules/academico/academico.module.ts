@@ -9,6 +9,7 @@ import { ExoneracionesModule } from './exoneraciones/exoneraciones.module.js';
 import { ConsolidacionNotasModule } from './consolidacion-notas/consolidacion-notas.module.js';
 import { LibretaNotasModule } from './libreta-notas/libreta-notas.module.js';
 import { CierreGeneralModule } from './cierre-general/cierre-general.module.js';
+import { EvaluacionTutoriaModule } from './evaluacion-tutoria/evaluacion-tutoria.module.js';
 import { PromocionModule } from './promocion/promocion.module.js';
 
 /**
@@ -25,6 +26,7 @@ import { PromocionModule } from './promocion/promocion.module.js';
     NivelesLogroModule,
     ExoneracionesModule,
     LibretaNotasModule,
+    EvaluacionTutoriaModule,
     CierreGeneralModule,
     PromocionModule,
   ],
@@ -36,6 +38,7 @@ import { PromocionModule } from './promocion/promocion.module.js';
     FinalizacionAsignacionPeriodoModule,
     ExoneracionesModule,
     ConsolidacionNotasModule,
+    EvaluacionTutoriaModule,
     PromocionModule,
   ],
 })

@@ -64,7 +64,8 @@ export class LibretaNotasController {
   consultar(
     @Param('matriculaId', ParseUUIDPipe) matriculaId: string,
     @CurrentUser() usuario: UsuarioAutenticado,
+    @Query('asignacionCursoId', new ParseUUIDPipe({ optional: true })) asignacionCursoId?: string,
   ): Promise<LibretaNotasRespuesta> {
-    return this.service.consultar(usuario, matriculaId);
+    return this.service.consultar(usuario, matriculaId, asignacionCursoId);
   }
 }

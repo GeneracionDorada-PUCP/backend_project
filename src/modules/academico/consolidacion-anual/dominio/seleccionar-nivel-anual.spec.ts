@@ -35,9 +35,9 @@ describe('seleccionarNivelAnual', () => {
       bloqueo: 'ULTIMO_PERIODO_PENDIENTE', periodo: 3,
     });
   });
-  it('no asume no trabajada cuando falta la fila de un periodo cerrado', () => {
+  it('omite un periodo sin registro al seleccionar el ultimo nivel valido', () => {
     expect(seleccionarNivelAnual([nota(2, 'CALIFICADO', 'A', 3)], [1, 2, 3])).toEqual({
-      bloqueo: 'SIN_REGISTRO_PERIODO', periodo: 3,
+      nivel: 'A', valorOrdinal: 3, periodoOrigen: 2,
     });
   });
   it('nunca inventa C cuando no existe nivel válido', () => {

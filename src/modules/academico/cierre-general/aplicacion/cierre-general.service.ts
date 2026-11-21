@@ -73,6 +73,38 @@ export class CierreGeneralService {
     private readonly consolidacionAnual: ConsolidacionAnualService,
   ) {}
 
+  async abrir(periodoAcademicoId: string, usuarioId: string) {
+    const periodo = await this.periodo(this.prisma, periodoAcademicoId);
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
+      await tx.$executeRaw`SELECT id FROM anio_escolar WHERE id = ${periodo.anio_escolar_id}::uuid FOR UPDATE`;
+      const anio = await tx.anio_escolar.findUnique({ where: { id: periodo.anio_escolar_id } });
+      if (anio?.activo !== 'ACTIVO') {
+        throw new ConflictException('El año escolar debe estar activo');
+      }
+      const periodos = await tx.periodo_academico.findMany({
+        where: { anio_escolar_id: periodo.anio_escolar_id }, orderBy: { orden: 'asc' },
+      });
+      const actual = periodos.find(p => p.id === periodoAcademicoId);
+      if (!actual || actual.estado !== estado_periodo.POR_ABRIR) {
+        throw new ConflictException('Solo se puede abrir un periodo POR_ABRIR');
+      }
+      if (periodos.some(p => p.estado === estado_periodo.ABIERTO) ||
+          periodos.some(p => p.orden < actual.orden && p.estado !== estado_periodo.CERRADO)) {
+        throw new ConflictException('Cierra los periodos anteriores antes de abrir el siguiente');
+      }
+      const abierto = await tx.periodo_academico.update({
+        where: { id: actual.id }, data: { estado: estado_periodo.ABIERTO, fecha_cierre: null },
+      });
+      await tx.log_auditoria.create({ data: {
+        cuenta_usuario_id: usuarioId, accion: 'ABRIR_PERIODO_ACADEMICO',
+        entidad_afectada: 'periodo_academico', entidad_id: actual.id,
+        datos_antes: { estado: actual.estado }, datos_despues: { estado: abierto.estado }, resultado: 'EXITO',
+      } });
+      return abierto;
+    });
+  }
+
   /** Vista previa de solo lectura: qué asignaciones impiden cerrar el bimestre. */
   async verificar(
     periodoAcademicoId: string,
@@ -147,7 +179,7 @@ export class CierreGeneralService {
         {
           isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
           maxWait: 5000,
-          timeout: 60000,
+          timeout: 120000,
         },
       );
     } catch (error) {
@@ -214,7 +246,29 @@ export class CierreGeneralService {
       ? evaluarCierreGeneral(asignacionesVisibles)
       : evaluacionGlobal;
     const asignacionesDetalladas = await Promise.all(
-      evaluacion.asignaciones.map(async (fila): Promise<FilaCierreGeneralDetallada> => {
+      evaluacionGlobal.asignaciones.map(async (fila): Promise<FilaCierreGeneralDetallada> => {
+        if (!fila.bloquea && fila.configuracion === 'CONFIGURADA') {
+          const oficiales = await this.consolidacionNotas.consultarPersistidos(
+            cliente, fila.asignacionCursoId, periodoAcademicoId,
+          );
+          const pendientes = oficiales.resultados.filter((item) => !item.completo);
+          const sinConsolidacionRequerida = oficiales.sinCompetenciasEvaluables === true;
+          return {
+            ...fila,
+            bloquea: !sinConsolidacionRequerida && !oficiales.completo,
+            motivo:
+              sinConsolidacionRequerida || oficiales.completo
+                ? null
+                : 'Falta guardar la consolidación oficial por competencias',
+            detalleBloqueos: sinConsolidacionRequerida
+              ? []
+              : pendientes.map((item) => ({
+              matriculaId: item.matriculaId, estudiante: item.estudiante,
+              competenciaId: item.competenciaId, competencia: item.competencia,
+              estado: item.estado, entregables: [],
+              })),
+          };
+        }
         if (!fila.bloquea || fila.configuracion !== 'CONFIGURADA') {
           return { ...fila, detalleBloqueos: [] };
         }
@@ -287,8 +341,12 @@ export class CierreGeneralService {
       ...evaluacion,
       // El filtro solo limita la información mostrada; el permiso de cierre siempre se evalúa
       // contra todos los cursos del bimestre.
-      puedeCerrar: evaluacionGlobal.puedeCerrar && bloqueosAnuales.length === 0,
-      asignaciones: asignacionesDetalladas,
+      puedeCerrar: evaluacionGlobal.puedeCerrar &&
+        asignacionesDetalladas.every((fila) => !fila.bloquea) && bloqueosAnuales.length === 0,
+      asignaciones: seccionGradoAnioId
+        ? asignacionesDetalladas.filter((fila) =>
+            configuraciones.get(fila.asignacionCursoId)?.seccionGradoAnioId === seccionGradoAnioId)
+        : asignacionesDetalladas,
       bloqueosAnuales,
       periodosAnio,
       periodoAcademicoId,

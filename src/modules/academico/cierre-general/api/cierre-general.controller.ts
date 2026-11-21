@@ -34,6 +34,16 @@ import {
 export class CierreGeneralController {
   constructor(private readonly service: CierreGeneralService) {}
 
+  @Post(':periodoAcademicoId/abrir')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Abrir el siguiente periodo sin cambiar las fechas configuradas' })
+  abrir(
+    @Param('periodoAcademicoId', ParseUUIDPipe) periodoAcademicoId: string,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ) {
+    return this.service.abrir(periodoAcademicoId, usuario.id);
+  }
+
   @Get(':periodoAcademicoId')
   @ApiOperation({ summary: 'Verificar qué cursos impiden cerrar un bimestre' })
   @ApiParam({ name: 'periodoAcademicoId', description: 'ID del periodo académico' })

@@ -61,8 +61,12 @@ describe('motor de consolidación cuantitativa', () => {
   });
 
   it('deriva la frontera superior del siguiente umbral', () => {
+    expect(clasificarPromedio('10.98', equivalencias)?.nombre).toBe('C');
+    expect(clasificarPromedio('10.99', equivalencias)?.nombre).toBe('C');
     expect(clasificarPromedio('10.999', equivalencias)?.nombre).toBe('C');
     expect(clasificarPromedio('11', equivalencias)?.nombre).toBe('B');
+    expect(clasificarPromedio('17.99', equivalencias)?.nombre).toBe('A');
+    expect(clasificarPromedio('18', equivalencias)?.nombre).toBe('AD');
     expect(clasificarPromedio('20', equivalencias)?.nombre).toBe('AD');
   });
 });

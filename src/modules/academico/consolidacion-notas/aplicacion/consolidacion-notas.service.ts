@@ -17,6 +17,7 @@ import {
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { bloquearAsignacionPeriodo } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 import {
+  clasificarPromedio,
   consolidarPromedioNumericoPonderado,
   consolidarPromedioCualitativoPonderado,
   evidenciaCalificada,
@@ -62,6 +63,7 @@ export type EstadoConsolidacion =
 export interface AporteEvidenciaConsolidacion {
   cursoId: string;
   cursoNombre: string;
+  docenteNombre?: string | null;
   entregableId: string;
   entregableTitulo: string;
   notaNumerica: number | null;
@@ -130,6 +132,7 @@ export interface ResultadoConsolidacion {
 export type OrigenConsolidacion = 'CALCULADO' | 'PERSISTIDO';
 
 export interface ConsolidacionNotasRespuesta {
+  consolidacionConfirmada?: boolean;
   asignacionCursoId: string;
   periodoAcademicoId: string;
   anioEscolarId: string;
@@ -139,12 +142,15 @@ export interface ConsolidacionNotasRespuesta {
   resultados: ResultadoConsolidacion[];
   notasPersistidas: number;
   completo: boolean;
+  /** El curso no tiene hojas del periodo asociadas a ninguna competencia. */
+  sinCompetenciasEvaluables?: boolean;
   observaciones: string[];
   origen: OrigenConsolidacion;
   cursosArea?: Array<{
     id: string;
     nombre: string;
     codigo?: string;
+    docente?: string | null;
     estadoContenido: estado_asignacion_periodo_enum;
   }>;
   contenidoAreaCompleto?: boolean;
@@ -195,7 +201,16 @@ export class ConsolidacionNotasService {
       periodoAcademicoId,
       cuentaUsuarioId,
     );
-    return this.leerPersistidos(this.prisma, contexto);
+    const respuesta = await this.leerPersistidos(this.prisma, contexto);
+    const confirmacion = await this.prisma.log_auditoria.findFirst({
+      where: {
+        accion: 'CONFIRMAR_CONSOLIDACION_CURSO',
+        entidad_afectada: 'asignacion_curso',
+        entidad_id: asignacionCursoId,
+        datos_despues: { path: ['periodoAcademicoId'], equals: periodoAcademicoId },
+      },
+    });
+    return { ...respuesta, consolidacionConfirmada: Boolean(confirmacion) };
   }
 
   async previsualizar(
@@ -236,6 +251,15 @@ export class ConsolidacionNotasService {
       return this.leerPersistidos(cliente, contexto);
     }
     return this.calcular(cliente, contexto);
+  }
+
+  async consultarPersistidos(
+    cliente: Cliente,
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+  ): Promise<ConsolidacionNotasRespuesta> {
+    const contexto = await this.construirContexto(cliente, asignacionCursoId, periodoAcademicoId);
+    return this.leerPersistidos(cliente, contexto);
   }
 
   /**
@@ -292,7 +316,13 @@ export class ConsolidacionNotasService {
           respuesta.tipoRegistro === tipo_registro.CUANTITATIVO && item.promedioExacto
             ? new Prisma.Decimal(item.promedioExacto)
             : null,
-        estado: this.estadoPersistido(item.estado),
+        // Un CALIFICADO sin nivel no es un resultado oficial válido. Puede aparecer cuando
+        // el cálculo queda en empate o no encuentra una equivalencia numérica; debe quedar
+        // pendiente para que el docente lo resuelva.
+        estado:
+          item.estado === 'CALIFICADO' && !item.nivelLogro
+            ? estado_resultado_competencia.PENDIENTE
+            : this.estadoPersistido(item.estado),
       };
       await tx.nota_competencia_periodo.upsert({
         where: {
@@ -360,6 +390,18 @@ export class ConsolidacionNotasService {
               (r) => r.matriculaId === val.matriculaId && r.competenciaId === val.competenciaId,
             );
 
+            // El cliente puede reenviar una fila ya validada al guardar o finalizar la matriz.
+            // No debe crear una nueva auditoría ni cambiar el docente visible si el nivel y la
+            // observación manuales no cambiaron realmente.
+            const observacionNueva = val.observacion ?? null;
+            const esMismaValidacion =
+              Boolean(item?.esValidacionManual) &&
+              item?.nivelLogro?.nombre === nivelObj.nombre &&
+              (item?.observacion ?? null) === observacionNueva;
+            if (esMismaValidacion) {
+              continue;
+            }
+
             const valores = {
               nivel_logro_id: nivelObj.id,
               promedio_ordinal:
@@ -402,7 +444,7 @@ export class ConsolidacionNotasService {
                 },
                 datos_despues: {
                   nivelValidado: nivelObj.nombre,
-                  observacion: val.observacion ?? null,
+                  observacion: observacionNueva,
                   matriculaId: val.matriculaId,
                   competenciaId: val.competenciaId,
                   periodoAcademicoId: contexto.periodoAcademicoId,
@@ -426,7 +468,20 @@ export class ConsolidacionNotasService {
         }
 
         const notasPersistidas = await this.persistirResultadosOficiales(tx, resultado);
-        return { ...resultado, notasPersistidas };
+        const consolidacionConfirmada = resultado.resultados.every((item) => item.completo);
+        if (consolidacionConfirmada) {
+          await tx.log_auditoria.create({
+            data: {
+              cuenta_usuario_id: cuentaUsuarioId,
+              accion: 'CONFIRMAR_CONSOLIDACION_CURSO',
+              entidad_afectada: 'asignacion_curso',
+              entidad_id: asignacionCursoId,
+              datos_despues: { periodoAcademicoId },
+              resultado: 'EXITO',
+            },
+          });
+        }
+        return { ...resultado, notasPersistidas, consolidacionConfirmada };
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
@@ -477,6 +532,15 @@ export class ConsolidacionNotasService {
     }
 
     const exigibles = await this.competenciasExigibles.consultar(contexto.asignacionCursoId);
+    const hojasConCompetencia = await prisma.entregable.count({
+      where: {
+        asignacion_curso_id: contexto.asignacionCursoId,
+        periodo_academico_id: contexto.periodoAcademicoId,
+        fecha_eliminacion: null,
+        competencia_id: { not: null },
+      },
+    });
+    const sinCompetenciasEvaluables = hojasConCompetencia === 0;
     const porClave = new Map(
       filas.map((fila) => [`${fila.matricula_id}:${fila.competencia_id}`, fila]),
     );
@@ -532,6 +596,8 @@ export class ConsolidacionNotasService {
           estudiante: matricula.estudiante,
           competenciaId: fila.competencia_id,
           competencia: fila.competencia.nombre,
+          // PENDIENTE conserva el resultado pendiente de resolver; NO_TRABAJADA
+          // solo se asigna mediante la accion explicita de marcar la competencia.
           estado: this.estadoRespuesta(fila.estado),
           entregablesAplicables: 0,
           evidenciasCalificadas: 0,
@@ -560,7 +626,8 @@ export class ConsolidacionNotasService {
           fechaValidacion,
           completo:
             fila.estado === estado_resultado_competencia.CALIFICADO ||
-            fila.estado === estado_resultado_competencia.EXONERADO_SIN_NOTA,
+            fila.estado === estado_resultado_competencia.EXONERADO_SIN_NOTA ||
+            fila.estado === estado_resultado_competencia.NO_TRABAJADA,
           faltantes: [],
           hojasPendientes: [],
           hojasNoVerificables: [],
@@ -585,6 +652,11 @@ export class ConsolidacionNotasService {
             componente_curricular: {
               select: { id: true, nombre: true, codigo: true },
             },
+            docente: {
+              select: {
+                persona: { select: { nombres: true, apellido_paterno: true } },
+              },
+            },
           },
         },
       },
@@ -604,6 +676,9 @@ export class ConsolidacionNotasService {
       id: a.id,
       nombre: a.docente_componente?.componente_curricular?.nombre ?? 'Curso',
       codigo: a.docente_componente?.componente_curricular?.codigo ?? '',
+      docente: a.docente_componente?.docente?.persona
+        ? `${a.docente_componente.docente.persona.nombres} ${a.docente_componente.docente.persona.apellido_paterno}`
+        : null,
       estadoContenido:
         mapaEstadosContenido.get(a.id) ?? estado_asignacion_periodo_enum.EN_PROCESO,
     }));
@@ -617,9 +692,13 @@ export class ConsolidacionNotasService {
       periodoEstado: contexto.periodoEstado,
       resultados,
       notasPersistidas: filas.length,
+      // Si el curso no aporta ninguna competencia en este periodo, cerrar contenidos
+      // es suficiente: no existe una consolidación colegiada que guardar para esta asignación.
       completo:
-        exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
-        resultados.every((resultado) => resultado.completo),
+        sinCompetenciasEvaluables ||
+        (exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
+          resultados.every((resultado) => resultado.completo)),
+      sinCompetenciasEvaluables,
       observaciones: exigibles.observaciones,
       origen: 'PERSISTIDO',
       cursosArea,
@@ -813,6 +892,11 @@ export class ConsolidacionNotasService {
               componente_curricular: {
                 select: { id: true, nombre: true, codigo: true },
               },
+            docente: {
+              select: {
+                persona: { select: { nombres: true, apellido_paterno: true } },
+              },
+            },
             },
           },
         },
@@ -824,6 +908,14 @@ export class ConsolidacionNotasService {
       asignacionesArea.length > 0
         ? asignacionesArea.map((a) => a.id)
         : [contexto.asignacionCursoId];
+    const docentesPorAsignacion = new Map(
+      asignacionesArea.map((asignacion) => [
+        asignacion.id,
+        asignacion.docente_componente?.docente?.persona
+          ? `${asignacion.docente_componente.docente.persona.nombres} ${asignacion.docente_componente.docente.persona.apellido_paterno}`
+          : null,
+      ]),
+    );
 
     const [nodos, notasExistentes] = await Promise.all([
       prisma.entregable.findMany({
@@ -874,6 +966,15 @@ export class ConsolidacionNotasService {
         include: { nivel_logro: true },
       }),
     ]);
+    // La respuesta de Prisma siempre trae la asignación de cada hoja. El fallback conserva
+    // compatibilidad con clientes de prueba/lecturas antiguas que no incluyen ese campo.
+    const nodosTienenAsignacion = nodos.some((nodo) => nodo.asignacion_curso_id !== undefined);
+    const sinCompetenciasEvaluables = nodosTienenAsignacion
+      ? !nodos.some(
+          (nodo) =>
+            nodo.asignacion_curso_id === contexto.asignacionCursoId && nodo.competencia_id !== null,
+        )
+      : false;
 
     const notaIds = notasExistentes.map((n) => n.id).filter(Boolean);
     const auditLogs =
@@ -982,13 +1083,15 @@ export class ConsolidacionNotasService {
               ),
           )
           .map(({ hoja }) => ({ id: hoja.id, titulo: hoja.titulo, estado: hoja.estado }));
-        const faltantes = entregables.length === 0 ? ['SIN_HOJAS_EVALUABLES'] : [];
+        const faltantes: string[] = [];
         const estado: EstadoConsolidacion = noVerificables.length
           ? 'NO_VERIFICABLE'
           : aplicables.length === 0 && entregables.length > 0
             ? 'EXONERADO_SIN_NOTA'
-            : hojasPendientes.length > 0 || !entregables.length
+            : hojasPendientes.length > 0
               ? 'PENDIENTE'
+              : !entregables.length
+                ? 'NO_TRABAJADA'
               : 'CALIFICADO';
         const calculo =
           contexto.tipoRegistro === tipo_registro.CUANTITATIVO && estado === 'CALIFICADO'
@@ -1058,13 +1161,7 @@ export class ConsolidacionNotasService {
                 ev.nota_original !== undefined
               ) {
                 const notaNum = Number(ev.nota_original);
-                const eq = contexto.equivalencias.find(
-                  (e) =>
-                    e.valorMinimo !== null &&
-                    e.valorMaximo !== null &&
-                    notaNum >= Number(e.valorMinimo) &&
-                    notaNum <= Number(e.valorMaximo),
-                );
+                const eq = clasificarPromedio(notaNum, contexto.equivalencias);
                 lvlNombre =
                   eq?.nombre?.toUpperCase() ?? ev.nivel_logro?.nombre?.toUpperCase() ?? null;
               } else if (ev.nivel_logro?.nombre) {
@@ -1073,6 +1170,7 @@ export class ConsolidacionNotasService {
               aportes.push({
                 cursoId: hoja.asignacion_curso_id ?? '',
                 cursoNombre: cursoNom,
+                docenteNombre: docentesPorAsignacion.get(hoja.asignacion_curso_id ?? '') ?? null,
                 entregableId: hoja.id,
                 entregableTitulo: hoja.titulo,
                 notaNumerica:
@@ -1108,13 +1206,16 @@ export class ConsolidacionNotasService {
         const esEmpateBimodal = totalEvidenciasConNivel > 1 && empatados.length > 1;
 
         let estadoFinal: EstadoConsolidacion = estado;
-        let nivelOficial = notaExistente?.nivel_logro
-          ? {
-              id: notaExistente.nivel_logro_id!,
-              nombre: notaExistente.nivel_logro.nombre,
-              valorOrdinal: notaExistente.nivel_logro.valor_ordinal,
-            }
-          : nivelSugerido;
+        let nivelOficial =
+          estado === 'PENDIENTE'
+            ? null
+            : notaExistente?.nivel_logro
+              ? {
+                  id: notaExistente.nivel_logro_id!,
+                  nombre: notaExistente.nivel_logro.nombre,
+                  valorOrdinal: notaExistente.nivel_logro.valor_ordinal,
+                }
+              : nivelSugerido;
 
         if (esEmpateBimodal) {
           if (notaExistente?.nivel_logro) {
@@ -1129,8 +1230,6 @@ export class ConsolidacionNotasService {
             nivelOficial = nivelSugerido;
             faltantes.push('EMPATE_SIN_RESOLVER');
           }
-        } else if (notaExistente?.nivel_logro && estado === 'PENDIENTE') {
-          estadoFinal = 'CALIFICADO';
         }
 
         const esValidacionManual =
@@ -1165,7 +1264,9 @@ export class ConsolidacionNotasService {
           docenteValidador,
           fechaValidacion,
           completo:
-            (estadoFinal === 'CALIFICADO' || estadoFinal === 'EXONERADO_SIN_NOTA') &&
+            (estadoFinal === 'CALIFICADO' ||
+              estadoFinal === 'EXONERADO_SIN_NOTA' ||
+              estadoFinal === 'NO_TRABAJADA') &&
             !faltantes.length,
           faltantes,
           hojasPendientes,
@@ -1193,6 +1294,9 @@ export class ConsolidacionNotasService {
       id: a.id,
       nombre: a.docente_componente?.componente_curricular?.nombre ?? 'Curso',
       codigo: a.docente_componente?.componente_curricular?.codigo ?? '',
+      docente: a.docente_componente?.docente?.persona
+        ? `${a.docente_componente.docente.persona.nombres} ${a.docente_componente.docente.persona.apellido_paterno}`
+        : null,
       estadoContenido:
         mapaEstadosContenido.get(a.id) ?? estado_asignacion_periodo_enum.EN_PROCESO,
     }));
@@ -1207,8 +1311,10 @@ export class ConsolidacionNotasService {
       resultados,
       notasPersistidas: 0,
       completo:
-        exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
-        resultados.every((resultado) => resultado.completo),
+        sinCompetenciasEvaluables ||
+        (exigibles.estadoConfiguracion !== 'INCOMPLETA' &&
+          resultados.every((resultado) => resultado.completo)),
+      sinCompetenciasEvaluables,
       observaciones: [
         ...exigibles.observaciones,
         ...(exigibles.estadoConfiguracion === 'NO_EVALUABLE'

@@ -7,6 +7,7 @@ import { RepositorioSeccionTutor } from '../../../asistencia/compartido/dominio/
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
 import {
   ConsolidacionNotasService,
+  type ResultadoConsolidacion,
   type ResultadoOficialPeriodo,
 } from '../../consolidacion-notas/aplicacion/consolidacion-notas.service.js';
 import { evidenciaCalificada } from '../../consolidacion-notas/dominio/consolidacion-notas.js';
@@ -99,7 +100,10 @@ export class LibretaNotasService {
     asignacionCursoId?: string,
     seccionGradoAnioId?: string,
   ): Promise<EstudianteLibreta[]> {
-    const { filtro } = await this.accesoDe(usuario);
+    const { filtro, asignacionesPropias } = await this.accesoDe(usuario, Boolean(asignacionCursoId));
+    if (asignacionCursoId && asignacionesPropias !== null && !asignacionesPropias.has(asignacionCursoId)) {
+      throw new NotFoundException('Asignación de curso no accesible');
+    }
     let seccionId: string | undefined;
     if (asignacionCursoId) {
       const asignacion = await this.prisma.asignacion_curso.findUnique({
@@ -111,7 +115,7 @@ export class LibretaNotasService {
       }
       seccionId = asignacion.horario.seccion_grado_anio_id;
     }
-    const seccionFiltrada = seccionGradoAnioId ?? seccionId;
+    const seccionFiltrada = seccionId ?? seccionGradoAnioId;
     const matriculas = await this.prisma.matricula.findMany({
       where: {
         anio_escolar_id: anioEscolarId,
@@ -187,8 +191,12 @@ export class LibretaNotasService {
   async consultar(
     usuario: UsuarioAutenticado,
     matriculaId: string,
+    asignacionCursoId?: string,
   ): Promise<LibretaNotasRespuesta> {
-    const acceso = await this.accesoDe(usuario);
+    const acceso = await this.accesoDe(usuario, Boolean(asignacionCursoId));
+    if (asignacionCursoId && acceso.asignacionesPropias !== null && !acceso.asignacionesPropias.has(asignacionCursoId)) {
+      throw new NotFoundException('Asignación de curso no accesible');
+    }
     const matricula = await this.prisma.matricula.findFirst({
       where: { id: matriculaId, estado: estado_matricula.CONFIRMADA, ...acceso.filtro },
       select: {
@@ -279,7 +287,11 @@ export class LibretaNotasService {
     }));
     const tipoRegistro = anio.configuracion_evaluacion?.tipo_registro ?? null;
     const seccion = matricula.seccion_grado_anio;
-    const asignaciones = seccion?.horario?.asignacion_curso ?? [];
+    const asignaciones = (seccion?.horario?.asignacion_curso ?? [])
+      .filter((item) => !asignacionCursoId || item.id === asignacionCursoId);
+    if (asignacionCursoId && !asignaciones.length) {
+      throw new NotFoundException('El estudiante no pertenece al curso solicitado');
+    }
     const persona = matricula.estudiante.persona;
     const base = {
       matriculaId: matricula.id,
@@ -299,11 +311,40 @@ export class LibretaNotasService {
       periodos,
       resultadoAnualOficial: null,
     } as const;
+    const evaluacionesTutoria = await this.prisma.evaluacion_tutoria.findMany({
+      where: {
+        matricula_id: matricula.id,
+        periodo_academico_id: { in: periodos.map((p) => p.id) },
+      },
+    });
+    const evalPorPeriodo = new Map(evaluacionesTutoria.map((e) => [e.periodo_academico_id, e]));
+
+    const comportamiento = periodos.map((periodo) => {
+      const evalItem = evalPorPeriodo.get(periodo.id);
+      return {
+        periodoAcademicoId: periodo.id,
+        orden: periodo.orden,
+        nota: (evalItem?.conducta as 'AD' | 'A' | 'B' | 'C') ?? null,
+        observacion: null,
+      };
+    });
+
+    const apreciaciones = periodos.map((periodo) => {
+      const evalItem = evalPorPeriodo.get(periodo.id);
+      return {
+        periodoAcademicoId: periodo.id,
+        orden: periodo.orden,
+        texto: evalItem?.apreciacion ?? null,
+      };
+    });
+
     if (!tipoRegistro) {
       return {
         ...base,
         cursos: [],
         competencias: [],
+        comportamiento,
+        apreciaciones,
         observaciones: ['El año escolar no tiene configurado su régimen de evaluación'],
       };
     }
@@ -431,6 +472,8 @@ export class LibretaNotasService {
       ...base,
       cursos: cursos.sort((a, b) => a.curso.localeCompare(b.curso)),
       competencias,
+      comportamiento,
+      apreciaciones,
       observaciones: [],
     };
   }
@@ -448,11 +491,7 @@ export class LibretaNotasService {
           consulta: await this.competenciasExigibles.consultar(curso.asignacionCursoId),
         })),
       ),
-      this.consolidacion.listarOficialesDeMatricula(
-        this.prisma,
-        matriculaId,
-        periodos.map((periodo) => periodo.id),
-      ),
+      this.resultadosCompetenciasVigentes(matriculaId, periodos, cursos),
       this.prisma.nota_competencia_anual.findMany({
         where: { matricula_id: matriculaId },
         select: { competencia_id: true, nivel_logro: { select: { nombre: true } } },
@@ -508,6 +547,142 @@ export class LibretaNotasService {
         };
       })
       .sort((a, b) => a.competencia.localeCompare(b.competencia));
+  }
+
+  /**
+   * Usa el cálculo actual para periodos abiertos y la fotografía persistida para periodos
+   * cerrados. Así, retirar una evidencia en B2 no deja visible en la libreta el nivel anterior
+   * guardado en nota_competencia_periodo; en cambio, B1 conserva exactamente su resultado oficial.
+   */
+  private async resultadosCompetenciasVigentes(
+    matriculaId: string,
+    periodos: PeriodoLibreta[],
+    cursos: CursoLibreta[],
+  ): Promise<ResultadoOficialPeriodo[]> {
+    const abiertos = periodos.filter((periodo) => periodo.estado === estado_periodo.ABIERTO);
+    const persistidos = periodos.length
+      ? await this.consolidacion.listarOficialesDeMatricula(
+          this.prisma,
+          matriculaId,
+          periodos.map((periodo) => periodo.id),
+        )
+      : [];
+    const idsAbiertos = new Set(abiertos.map((periodo) => periodo.id));
+    const oficiales = persistidos.filter((fila) => !idsAbiertos.has(fila.periodoAcademicoId));
+    const oficialesAbiertos = persistidos.filter((fila) => idsAbiertos.has(fila.periodoAcademicoId));
+    if (!abiertos.length || typeof this.consolidacion.consultarResultadosOficiales !== 'function') {
+      return [...oficiales, ...oficialesAbiertos];
+    }
+
+    const resultados = await Promise.all(
+      cursos.flatMap((curso) =>
+        abiertos.map((periodo) =>
+          this.consolidacion.consultarResultadosOficiales(
+            this.prisma,
+            curso.asignacionCursoId,
+            periodo.id,
+          ),
+        ),
+      ),
+    );
+    const vigentes = new Map<
+      string,
+      { resultado: ResultadoConsolidacion; periodoAcademicoId: string }
+    >();
+    // Una consolidación explícita de A3 es el resultado oficial que debe ver la libreta,
+    // incluso mientras el bimestre siga abierto. El cálculo dinámico sirve como vista previa
+    // únicamente para competencias que todavía no fueron consolidadas.
+    const clavesOficialesAbiertos = new Set(
+      oficialesAbiertos.map((fila) => `${fila.competenciaId}:${fila.periodoAcademicoId}`),
+    );
+    // NO_TRABAJADA es una decisión explícita del docente y debe conservarse también mientras
+    // el periodo está abierto. Las demás filas persistidas ya están protegidas por
+    // clavesOficialesAbiertos.
+    for (const fila of persistidos.filter(
+      (item) => idsAbiertos.has(item.periodoAcademicoId) && item.estado === 'NO_TRABAJADA',
+    )) {
+      vigentes.set(`${fila.competenciaId}:${fila.periodoAcademicoId}`, {
+        resultado: {
+          matriculaId,
+          estudiante: '',
+          competenciaId: fila.competenciaId,
+          competencia: '',
+          estado: 'NO_TRABAJADA',
+          entregablesAplicables: 0,
+          evidenciasCalificadas: 0,
+          evidenciasPendientes: 0,
+          exoneraciones: 0,
+          promedioExacto: null,
+          promedioMostrado: null,
+          nivelLogro: null,
+          completo: true,
+          faltantes: [],
+          hojasPendientes: [],
+          hojasNoVerificables: [],
+        },
+        periodoAcademicoId: fila.periodoAcademicoId,
+      });
+    }
+    for (const respuesta of resultados) {
+      // Cada respuesta contiene una fila por competencia del estudiante. Si se toma solo la
+      // primera, las demás competencias quedan ausentes y la libreta las muestra como pendientes.
+      for (const resultado of respuesta.resultados.filter(
+        (item) => item.matriculaId === matriculaId,
+      )) {
+        const clave = `${resultado.competenciaId}:${respuesta.periodoAcademicoId}`;
+        if (clavesOficialesAbiertos.has(clave)) {
+          continue;
+        }
+        const anterior = vigentes.get(clave);
+        if (!anterior || this.debePreferirse(resultado, anterior.resultado)) {
+          vigentes.set(clave, { resultado, periodoAcademicoId: respuesta.periodoAcademicoId });
+        }
+      }
+    }
+    return [
+      ...oficiales,
+      ...oficialesAbiertos,
+      ...[...vigentes.values()].map(({ resultado, periodoAcademicoId }) =>
+        this.aResultadoOficial(periodoAcademicoId, resultado),
+      ),
+    ];
+  }
+
+  /** Evita que una consulta sin hojas sobrescriba el aporte real de otro curso del área. */
+  private debePreferirse(
+    candidato: ResultadoConsolidacion,
+    anterior: ResultadoConsolidacion,
+  ): boolean {
+    if (candidato.entregablesAplicables !== anterior.entregablesAplicables) {
+      return candidato.entregablesAplicables > anterior.entregablesAplicables;
+    }
+    if (candidato.evidenciasCalificadas !== anterior.evidenciasCalificadas) {
+      return candidato.evidenciasCalificadas > anterior.evidenciasCalificadas;
+    }
+    if (candidato.entregablesAplicables === 0) {
+      return candidato.estado === 'NO_TRABAJADA' && anterior.estado !== 'NO_TRABAJADA';
+    }
+    const prioridad = {
+      CALIFICADO: 4,
+      EXONERADO_SIN_NOTA: 3,
+      NO_VERIFICABLE: 2,
+      PENDIENTE: 1,
+      NO_TRABAJADA: 0,
+    } as const;
+    return prioridad[candidato.estado] > prioridad[anterior.estado];
+  }
+
+  private aResultadoOficial(
+    periodoAcademicoId: string,
+    resultado: ResultadoConsolidacion,
+  ): ResultadoOficialPeriodo {
+    return {
+      competenciaId: resultado.competenciaId,
+      periodoAcademicoId,
+      estado: resultado.estado,
+      promedioMostrado: resultado.promedioMostrado,
+      nivelLogro: resultado.nivelLogro?.nombre ?? null,
+    };
   }
 
   private celdaCompetencia(
@@ -575,7 +750,7 @@ export class LibretaNotasService {
    * sus representados; el tutor, su sección; el docente, las secciones donde enseña, pero solo el
    * detalle de sus propios cursos. El permiso se decide siempre con datos del servidor.
    */
-  private async accesoDe(usuario: UsuarioAutenticado): Promise<AccesoLibreta> {
+  private async accesoDe(usuario: UsuarioAutenticado, modoCurso = false): Promise<AccesoLibreta> {
     const seccionesTutoradas = new Set<string>();
     const representados = new Set<string>();
     if (usuario.roles.includes(Rol.DIRECTOR) || usuario.roles.includes(Rol.ADMINISTRADOR)) {
@@ -613,7 +788,8 @@ export class LibretaNotasService {
         seccionesTutoradas.add(seccion.id);
       }
     }
-    if (usuario.roles.includes(Rol.DOCENTE) && !usuario.roles.includes(Rol.TUTOR)) {
+    if ((usuario.roles.includes(Rol.DOCENTE) && !usuario.roles.includes(Rol.TUTOR)) ||
+        (modoCurso && (usuario.roles.includes(Rol.DOCENTE) || usuario.roles.includes(Rol.TUTOR)))) {
       const docente = await this.prisma.docente.findFirst({
         where: { persona_id: cuenta.persona_id, activo: true },
         select: {

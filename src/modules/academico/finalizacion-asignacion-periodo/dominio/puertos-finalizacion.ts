@@ -64,6 +64,8 @@ export interface ResultadoEstudianteCompetencia {
   competenciaId: string;
   competencia: string;
   estado: EstadoResultadoCompetencia;
+  /** Nivel calculado en el periodo actual; puede no estar persistido todavía durante B4. */
+  nivelLogroId?: string | null;
   hojasPendientes: HojaPendiente[];
   hojasNoVerificables: HojaNoVerificable[];
 }

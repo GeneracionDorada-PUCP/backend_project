@@ -88,6 +88,19 @@ export interface PeriodoLibreta {
   estado: estado_periodo;
 }
 
+export interface ComportamientoPeriodoLibreta {
+  periodoAcademicoId: string;
+  orden: number;
+  nota: 'AD' | 'A' | 'B' | 'C' | null;
+  observacion?: string | null;
+}
+
+export interface ApreciacionTutorLibreta {
+  periodoAcademicoId: string;
+  orden: number;
+  texto: string | null;
+}
+
 export interface LibretaNotasRespuesta {
   matriculaId: string;
   estudiante: {
@@ -106,6 +119,8 @@ export interface LibretaNotasRespuesta {
   periodos: PeriodoLibreta[];
   cursos: CursoLibreta[];
   competencias: CompetenciaLibreta[];
+  comportamiento?: ComportamientoPeriodoLibreta[];
+  apreciaciones?: ApreciacionTutorLibreta[];
   /** No existe regla institucional cerrada: nunca se genera nota anual ni promoción oficial. */
   resultadoAnualOficial: null;
   observaciones: string[];
