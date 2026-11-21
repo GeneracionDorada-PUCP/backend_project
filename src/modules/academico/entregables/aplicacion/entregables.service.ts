@@ -589,7 +589,9 @@ export class EntregablesService {
       select: { horario: { select: { seccion_grado_anio: { select: { id: true, anio_escolar_id: true } } } } },
     });
     const seccion = asignacion?.horario.seccion_grado_anio;
-    if (!seccion) throw new NotFoundException('Asignación de curso no encontrada');
+    if (!seccion) {
+      throw new NotFoundException('Asignación de curso no encontrada');
+    }
 
     const [periodo, periodos, contexto] = await Promise.all([
       this.prisma.periodo_academico.findUnique({ where: { id: periodoAcademicoId }, select: { id: true, orden: true, anio_escolar_id: true } }),
@@ -609,7 +611,9 @@ export class EntregablesService {
       where: { seccion_grado_anio_id: seccion.id, anio_escolar_id: seccion.anio_escolar_id, estado: { in: [estado_matricula.PENDIENTE, estado_matricula.CONFIRMADA] } },
       select: { id: true },
     });
-    if (!matriculas.length) return { aplica, periodoOrden: periodo.orden, totalPeriodos, advertencias: [] };
+    if (!matriculas.length) {
+      return { aplica, periodoOrden: periodo.orden, totalPeriodos, advertencias: [] };
+    }
     const notas = await this.prisma.nota_competencia_periodo.findMany({
       where: {
         matricula_id: { in: matriculas.map((m) => m.id) },
@@ -629,7 +633,9 @@ export class EntregablesService {
     const advertencias = contexto.competencias.flatMap((competencia) => {
       const conteos = matriculas.map((m) => periodosPorClave.get(`${m.id}:${competencia.id}`)?.size ?? 0);
       const estudiantesAfectados = conteos.filter((n) => n < 2).length;
-      if (!estudiantesAfectados) return [];
+      if (!estudiantesAfectados) {
+        return [];
+      }
       const minimo = Math.min(2, ...conteos);
       const faltantes = 2 - minimo;
       return [{

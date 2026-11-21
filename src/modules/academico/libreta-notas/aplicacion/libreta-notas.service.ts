@@ -630,7 +630,9 @@ export class LibretaNotasService {
         (item) => item.matriculaId === matriculaId,
       )) {
         const clave = `${resultado.competenciaId}:${respuesta.periodoAcademicoId}`;
-        if (clavesOficialesAbiertos.has(clave)) continue;
+        if (clavesOficialesAbiertos.has(clave)) {
+          continue;
+        }
         const anterior = vigentes.get(clave);
         if (!anterior || this.debePreferirse(resultado, anterior.resultado)) {
           vigentes.set(clave, { resultado, periodoAcademicoId: respuesta.periodoAcademicoId });

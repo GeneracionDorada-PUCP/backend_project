@@ -240,7 +240,15 @@ describe('LibretaNotasService', () => {
       ],
     });
 
-    const vigentes = await (service as any).resultadosCompetenciasVigentes(
+    const vigentes = await (
+      service as unknown as {
+        resultadosCompetenciasVigentes: (
+          matriculaId: string,
+          periodos: typeof matricula.anio_escolar.periodo_academico,
+          cursos: Array<{ asignacionCursoId: string }>,
+        ) => Promise<Array<{ competenciaId: string; periodoAcademicoId: string }>>;
+      }
+    ).resultadosCompetenciasVigentes(
       'matricula',
       matricula.anio_escolar.periodo_academico,
       [{ asignacionCursoId: 'propio' }],
