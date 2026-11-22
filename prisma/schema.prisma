@@ -87,6 +87,7 @@ model bloque_horario {
   @@unique([horario_id, dia_semana, franja_horaria_id], map: "uq_bloque_horario_horario_dia_franja")
   @@unique([espacio_id, dia_semana, franja_horaria_id], map: "uq_bloque_horario_espacio_dia_franja")
   @@index([asignacion_curso_id], map: "ix_bloque_horario_asignacion_curso_id")
+  @@index([espacio_id], map: "ix_bloque_horario_espacio_id")
   @@index([franja_horaria_id], map: "ix_bloque_horario_franja_horaria_id")
   @@index([espacio_id], map: "ix_bloque_horario_espacio_id")
 }
@@ -237,6 +238,7 @@ model docente {
   evaluacion_tutoria evaluacion_tutoria[]
   justificacion      justificacion[]
   seccion_grado_anio seccion_grado_anio[]
+  evaluacion_tutoria evaluacion_tutoria[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -280,6 +282,21 @@ model equivalencia_nivel_logro {
 
   @@index([configuracion_evaluacion_id], map: "ix_equivalencia_nivel_logro_configuracion_evaluacion_id")
   @@index([nivel_logro_id], map: "ix_equivalencia_nivel_logro_nivel_logro_id")
+}
+
+/// Aula o sala física del colegio (aula, laboratorio, sala de música…). Una sección tiene un aula base y cada clase
+/// del horario puede usar otro espacio. This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model espacio {
+  id                 String               @id(map: "pk_espacio") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre             String               @unique(map: "uq_espacio_nombre") @db.VarChar(100)
+  tipo               tipo_espacio
+  descripcion        String?
+  capacidad          Int
+  activo             Boolean              @default(true)
+  fecha_creacion     DateTime             @default(now()) @db.Timestamptz(6)
+  fecha_modificacion DateTime             @default(now()) @db.Timestamptz(6)
+  bloque_horario     bloque_horario[]
+  seccion_grado_anio seccion_grado_anio[]
 }
 
 model estudiante {
@@ -416,7 +433,6 @@ model matricula {
   fecha_modificacion       DateTime                   @default(now()) @db.Timestamptz(6)
   fecha_retiro             DateTime?                  @db.Date
   motivo_retiro            String?                    @db.VarChar(250)
-  evaluacion_tutoria       evaluacion_tutoria[]
   evidencia                evidencia[]
   exoneracion              exoneracion[]
   anio_escolar             anio_escolar               @relation(fields: [anio_escolar_id], references: [id], onUpdate: NoAction, map: "fk_matricula_anio_escolar")
@@ -427,6 +443,7 @@ model matricula {
   obligacion_pago          obligacion_pago[]
   registro_asistencia      registro_asistencia[]
   resultado_promocion      resultado_promocion?
+  evaluacion_tutoria       evaluacion_tutoria[]
 
   @@unique([estudiante_id, anio_escolar_id], map: "uq_matricula_estudiante_id_anio_escolar_id")
   @@index([anio_escolar_id], map: "ix_matricula_anio_escolar_id")
@@ -583,6 +600,7 @@ model periodo_academico {
   estado_asignacion_periodo estado_asignacion_periodo[]
   evaluacion_tutoria        evaluacion_tutoria[]
   nota_competencia_periodo  nota_competencia_periodo[]
+  evaluacion_tutoria        evaluacion_tutoria[]
   anio_escolar              anio_escolar                @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_periodo_academico_anio_escolar")
 
   @@unique([anio_escolar_id, orden], map: "uq_periodo_academico_anio_escolar_id_orden")
@@ -680,6 +698,7 @@ model seccion_grado_anio {
   cobro_seccion    cobro_seccion[]
   horario          horario?
   matricula        matricula[]
+  espacio          espacio?        @relation(fields: [espacio_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_seccion_grado_anio_espacio")
   anio_escolar     anio_escolar    @relation(fields: [anio_escolar_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_seccion_grado_anio_anio_escolar")
   espacio          espacio?        @relation(fields: [espacio_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_seccion_grado_anio_espacio")
   grado            grado           @relation(fields: [grado_id], references: [id], onUpdate: NoAction, map: "fk_seccion_grado_anio_grado")
@@ -688,6 +707,7 @@ model seccion_grado_anio {
   @@unique([anio_escolar_id, grado_id, nombre], map: "uq_seccion_grado_anio_anio_escolar_id_grado_id_nombre")
   @@unique([anio_escolar_id, tutor_docente_id], map: "uq_seccion_grado_anio_anio_escolar_id_tutor_docente_id")
   @@unique([anio_escolar_id, espacio_id], map: "uq_seccion_grado_anio_anio_escolar_id_espacio_id")
+  @@index([espacio_id], map: "ix_seccion_grado_anio_espacio_id")
   @@index([grado_id], map: "ix_seccion_grado_anio_grado_id")
   @@index([tutor_docente_id], map: "ix_seccion_grado_anio_tutor_docente_id")
   @@index([espacio_id], map: "ix_seccion_grado_anio_espacio_id")
@@ -826,20 +846,6 @@ model resultado_promocion {
   @@index([politica_promocion_id], map: "ix_resultado_promocion_politica_promocion_id")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-model espacio {
-  id                 String               @id(map: "pk_espacio") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  nombre             String               @unique(map: "uq_espacio_nombre") @db.VarChar(100)
-  tipo               tipo_espacio
-  descripcion        String?
-  capacidad          Int
-  activo             Boolean              @default(true)
-  fecha_creacion     DateTime             @default(now()) @db.Timestamptz(6)
-  fecha_modificacion DateTime             @default(now()) @db.Timestamptz(6)
-  bloque_horario     bloque_horario[]
-  seccion_grado_anio seccion_grado_anio[]
-}
-
 model evaluacion_tutoria {
   id                   String            @id(map: "pk_evaluacion_tutoria") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   matricula_id         String            @db.Uuid
@@ -849,7 +855,7 @@ model evaluacion_tutoria {
   apreciacion          String?
   fecha_registro       DateTime          @default(now()) @db.Timestamptz(6)
   fecha_modificacion   DateTime          @default(now()) @db.Timestamptz(6)
-  docente              docente           @relation(fields: [docente_tutor_id], references: [id], onUpdate: NoAction, map: "fk_evaluacion_tutoria_docente")
+  docente              docente           @relation(fields: [docente_tutor_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_evaluacion_tutoria_docente")
   matricula            matricula         @relation(fields: [matricula_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_evaluacion_tutoria_matricula")
   periodo_academico    periodo_academico @relation(fields: [periodo_academico_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_evaluacion_tutoria_periodo_academico")
 

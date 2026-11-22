@@ -7,9 +7,10 @@ import type { estado_entregable, estado_periodo, tipo_registro } from '@prisma/c
  * - VACIO: falta resultado en un bimestre cerrado o no iniciado; se muestra vacío.
  * - EXONERADO: exoneración válida; no tiene nota y no se reemplaza por cero.
  * - NO_VERIFICABLE: la exoneración no se puede comprobar; no cuenta como válida.
+ * - NO_TRABAJADA: la competencia no se trabajó en el periodo.
  */
 export type EstadoCeldaLibreta =
-  'CALIFICADO' | 'PENDIENTE' | 'VACIO' | 'EXONERADO' | 'NO_VERIFICABLE';
+  'CALIFICADO' | 'PENDIENTE' | 'VACIO' | 'EXONERADO' | 'NO_VERIFICABLE' | 'NO_TRABAJADA';
 
 export interface HojaLibreta {
   id: string;
@@ -87,6 +88,19 @@ export interface PeriodoLibreta {
   estado: estado_periodo;
 }
 
+export interface ComportamientoPeriodoLibreta {
+  periodoAcademicoId: string;
+  orden: number;
+  nota: 'AD' | 'A' | 'B' | 'C' | null;
+  observacion?: string | null;
+}
+
+export interface ApreciacionTutorLibreta {
+  periodoAcademicoId: string;
+  orden: number;
+  texto: string | null;
+}
+
 export interface LibretaNotasRespuesta {
   matriculaId: string;
   estudiante: {
@@ -105,6 +119,8 @@ export interface LibretaNotasRespuesta {
   periodos: PeriodoLibreta[];
   cursos: CursoLibreta[];
   competencias: CompetenciaLibreta[];
+  comportamiento?: ComportamientoPeriodoLibreta[];
+  apreciaciones?: ApreciacionTutorLibreta[];
   /** No existe regla institucional cerrada: nunca se genera nota anual ni promoción oficial. */
   resultadoAnualOficial: null;
   observaciones: string[];

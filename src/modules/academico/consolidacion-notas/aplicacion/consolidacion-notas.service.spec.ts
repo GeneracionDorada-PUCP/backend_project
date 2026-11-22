@@ -14,6 +14,7 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
     id: 'padre',
     titulo: 'Unidad 1',
     estado: 'HABILITADO',
+    peso_componente: 100,
     entregable_padre_id: null,
     competencia_id: 'competencia',
     competencia: { id: 'competencia', nombre: 'Matemática' },
@@ -24,6 +25,7 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
     id: 'hoja',
     titulo: 'Práctica 1',
     estado: 'HABILITADO',
+    peso_componente: 100,
     entregable_padre_id: 'padre',
     competencia_id: null,
     competencia: null,
@@ -82,6 +84,12 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
               nivel_logro: { nombre: 'C', valor_ordinal: 1 },
             },
             {
+              nivel_logro_id: 'nivel-b',
+              valor_minimo: 11,
+              valor_maximo: 13,
+              nivel_logro: { nombre: 'B', valor_ordinal: 2 },
+            },
+            {
               nivel_logro_id: 'nivel-a',
               valor_minimo: 14,
               valor_maximo: 17,
@@ -101,13 +109,20 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
         },
       ]),
     },
-    entregable: { findMany: vi.fn().mockResolvedValue([padre, hoja]) },
-    estado_asignacion_periodo: { findUnique: vi.fn().mockResolvedValue(null) },
+    entregable: {
+      findMany: vi.fn().mockResolvedValue([padre, hoja]),
+      count: vi.fn().mockResolvedValue(1),
+    },
+    estado_asignacion_periodo: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     nota_competencia_periodo: {
       upsert: vi.fn().mockResolvedValue({ id: 'nota-1' }),
       findMany: vi.fn().mockResolvedValue([]),
     },
     log_auditoria: {
+      findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({ id: 'audit-1' }),
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -165,6 +180,34 @@ function crearServicio(estado: estado_periodo = estado_periodo.ABIERTO) {
 }
 
 describe('ConsolidacionNotasService', () => {
+  it('confirma únicamente la asignación y el periodo guardados', async () => {
+    const { servicio, base } = crearServicio();
+    await servicio.guardar(ASIGNACION, PERIODO, CUENTA);
+    expect(base.log_auditoria.create).toHaveBeenCalledWith({
+      data: {
+        cuenta_usuario_id: CUENTA,
+        accion: 'CONFIRMAR_CONSOLIDACION_CURSO',
+        entidad_afectada: 'asignacion_curso',
+        entidad_id: ASIGNACION,
+        datos_despues: { periodoAcademicoId: PERIODO },
+        resultado: 'EXITO',
+      },
+    });
+  });
+
+  it('recupera la confirmación propia al recargar sin heredar la de otro curso', async () => {
+    const { servicio, base } = crearServicio();
+    vi.spyOn(
+      servicio as unknown as { leerPersistidos: () => Promise<{ completo: boolean }> },
+      'leerPersistidos',
+    ).mockResolvedValue({ completo: true });
+    base.log_auditoria.findFirst.mockImplementation(
+      async ({ where }: { where: { entidad_id: string } }) =>
+        where.entidad_id === ASIGNACION ? { id: 'confirmacion' } : null,
+    );
+    expect((await servicio.consultar(ASIGNACION, PERIODO, CUENTA)).consolidacionConfirmada).toBe(true);
+    expect((await servicio.consultar('otro-curso', PERIODO, CUENTA)).consolidacionConfirmada).toBe(false);
+  });
   it('hereda la competencia del padre y no cuenta el padre como evidencia adicional', async () => {
     const { servicio } = crearServicio();
     const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
@@ -207,11 +250,48 @@ describe('ConsolidacionNotasService', () => {
   it('permite consultar con ausencia de fila de finalización, que equivale a EN_PROCESO', async () => {
     const { servicio, base } = crearServicio();
     const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
-    expect(base.estado_asignacion_periodo.findUnique).toHaveBeenCalled();
+    expect(base.estado_asignacion_periodo.findUnique).not.toHaveBeenCalled();
     expect(respuesta.resultados[0].estado).toBe('CALIFICADO');
   });
 
-  it('mantiene pendiente una competencia exigible sin hojas evaluables', async () => {
+  it('mantiene la consolidaciÃ³n editable despuÃ©s del cierre de contenidos del curso', async () => {
+    const { servicio, base } = crearServicio();
+    base.estado_asignacion_periodo.findUnique.mockResolvedValue({ estado: 'FINALIZADO' });
+
+    const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+
+    expect(respuesta.origen).toBe('CALCULADO');
+    expect(base.entregable.findMany).toHaveBeenCalled();
+  });
+
+  it('considera todos los cursos del area aunque alguno no tenga entregables en el periodo actual', async () => {
+    const { servicio, base } = crearServicio();
+    base.asignacion_curso.findMany.mockResolvedValue([
+      {
+        id: 'asig',
+        docente_componente: {
+          componente_curricular: { id: 'comp', nombre: 'Biologia', codigo: 'BIO' },
+        },
+      },
+      {
+        id: 'asig-sin-hojas',
+        docente_componente: {
+          componente_curricular: { id: 'comp-otro', nombre: 'Quimica', codigo: 'QUI' },
+        },
+      },
+    ]);
+    base.estado_asignacion_periodo.findMany.mockResolvedValue([
+      { asignacion_curso_id: 'asig', estado: 'FINALIZADO' },
+      { asignacion_curso_id: 'asig-sin-hojas', estado: 'FINALIZADO' },
+    ]);
+
+    const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+
+    expect(respuesta.cursosArea).toHaveLength(2);
+    expect(respuesta.contenidoAreaCompleto).toBe(true);
+  });
+
+  it('marca como no trabajada una competencia exigible sin hojas evaluables', async () => {
     const { servicio, base, competencias } = crearServicio();
     base.entregable.findMany.mockResolvedValue([]);
     competencias.consultar.mockResolvedValue({
@@ -221,10 +301,20 @@ describe('ConsolidacionNotasService', () => {
     });
     const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
     expect(respuesta.resultados[0]).toMatchObject({
-      estado: 'PENDIENTE',
-      faltantes: ['SIN_HOJAS_EVALUABLES'],
+      estado: 'NO_TRABAJADA',
+      faltantes: [],
     });
-    expect(respuesta.completo).toBe(false);
+    expect(respuesta.completo).toBe(true);
+  });
+
+  it('no exige confirmacion oficial cuando el curso no aporta competencias en el periodo', async () => {
+    const { servicio, base } = crearServicio();
+    base.entregable.count.mockResolvedValue(0);
+
+    const respuesta = await servicio.consultarPersistidos(base as never, ASIGNACION, PERIODO);
+
+    expect(respuesta.sinCompetenciasEvaluables).toBe(true);
+    expect(respuesta.completo).toBe(true);
   });
 
   it('excluye una evidencia con exoneración autorizada y guarda SIN_NOTA si todas aplican', async () => {
@@ -353,7 +443,7 @@ describe('ConsolidacionNotasService', () => {
     });
 
     it('lee lo persistido cuando la asignación está FINALIZADA', async () => {
-      const { servicio, base } = crearServicio();
+      const { servicio, base } = crearServicio(estado_periodo.CERRADO);
       base.estado_asignacion_periodo.findUnique.mockResolvedValue({ estado: 'FINALIZADO' });
       base.nota_competencia_periodo.findMany.mockResolvedValue([
         {
@@ -401,6 +491,40 @@ describe('ConsolidacionNotasService', () => {
           origen: 'PERSISTIDO',
         }),
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('degrada un CALIFICADO sin nivel a PENDIENTE para evitar un resultado oficial inválido', async () => {
+      const { servicio, base } = crearServicio();
+      const calculado = await servicio.consultarResultadosOficiales(
+        base as never,
+        ASIGNACION,
+        PERIODO,
+      );
+      const resultadoSinNivel = {
+        ...calculado,
+        resultados: calculado.resultados.map((resultado) => ({
+          ...resultado,
+          estado: 'CALIFICADO' as const,
+          nivelLogro: null,
+          completo: false,
+        })),
+      };
+      base.nota_competencia_periodo.upsert.mockClear();
+
+      await servicio.persistirResultadosOficiales(base as never, resultadoSinNivel as never);
+
+      expect(base.nota_competencia_periodo.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            estado: 'PENDIENTE',
+            nivel_logro_id: null,
+          }),
+          update: expect.objectContaining({
+            estado: 'PENDIENTE',
+            nivel_logro_id: null,
+          }),
+        }),
+      );
     });
   });
 
@@ -464,6 +588,54 @@ describe('ConsolidacionNotasService', () => {
           resultado: 'EXITO',
         }),
       });
+    });
+
+    it('no reatribuye una validación manual sin cambios al docente que vuelve a guardar', async () => {
+      const { servicio, base } = crearServicio();
+      base.nota_competencia_periodo.findMany.mockResolvedValue([
+        {
+          id: 'nota-uuid-1',
+          matricula_id: MATRICULA,
+          competencia_id: 'competencia',
+          periodo_academico_id: PERIODO,
+          nivel_logro_id: 'nivel-ad',
+          nivel_logro: { id: 'nivel-ad', nombre: 'AD', valor_ordinal: 4 },
+          estado: 'CALIFICADO',
+          valor_numerico: 18,
+          promedio_ordinal: null,
+          competencia: { id: 'competencia', nombre: 'Matemática' },
+        },
+      ]);
+      base.log_auditoria.findMany.mockResolvedValue([
+        {
+          id: 'audit-1',
+          entidad_id: 'nota-uuid-1',
+          accion: 'VALIDAR_NOTA_COMPETENCIA',
+          fecha_hora: new Date('2026-11-12T10:00:00Z'),
+          datos_despues: {
+            nivelValidado: 'AD',
+            observacion: 'Validación original',
+          },
+          cuenta_usuario: {
+            persona: { nombres: 'Docente', apellido_paterno: 'Original', apellido_materno: '' },
+          },
+        },
+      ]);
+
+      await servicio.guardar(ASIGNACION, PERIODO, CUENTA, [
+        {
+          matriculaId: MATRICULA,
+          competenciaId: 'competencia',
+          nivel: 'AD',
+          observacion: 'Validación original',
+        },
+      ]);
+
+      expect(
+        base.log_auditoria.create.mock.calls.filter(
+          ([llamada]) => llamada.data.accion === 'VALIDAR_NOTA_COMPETENCIA',
+        ),
+      ).toHaveLength(0);
     });
 
     it('P0-01 / Paso 1: la validación manual sobrevive al reload (previsualizar) y separa la sugerencia', async () => {
@@ -581,6 +753,7 @@ describe('ConsolidacionNotasService', () => {
           id: 'hoja-1',
           titulo: 'Hoja 1',
           estado: 'HABILITADO',
+          peso_componente: 1,
           entregable_padre_id: null,
           competencia_id: 'competencia',
           competencia: { id: 'competencia', nombre: 'Competencia' },
@@ -600,6 +773,7 @@ describe('ConsolidacionNotasService', () => {
           id: 'hoja-2',
           titulo: 'Hoja 2',
           estado: 'HABILITADO',
+          peso_componente: 1,
           entregable_padre_id: null,
           competencia_id: 'competencia',
           competencia: { id: 'competencia', nombre: 'Competencia' },

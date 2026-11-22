@@ -36,15 +36,15 @@ function crear(prisma: Record<string, unknown>) {
 
 describe('ConsultaMiHorarioPrisma', () => {
   describe('docenteDeLaCuenta', () => {
-    it('busca el docente de la persona dueña de la cuenta y devuelve su id', async () => {
-      const findFirst = vi.fn().mockResolvedValue({ id: 'doc-1' });
+    it('busca el docente de la persona dueña de la cuenta y devuelve su id y si está activo', async () => {
+      const findFirst = vi.fn().mockResolvedValue({ id: 'doc-1', activo: false });
 
-      const id = await crear({ docente: { findFirst } }).docenteDeLaCuenta('cuenta-1');
+      const docente = await crear({ docente: { findFirst } }).docenteDeLaCuenta('cuenta-1');
 
-      expect(id).toBe('doc-1');
+      expect(docente).toEqual({ id: 'doc-1', activo: false });
       expect(findFirst).toHaveBeenCalledWith({
         where: { persona: { cuenta_usuario: { id: 'cuenta-1' } } },
-        select: { id: true },
+        select: { id: true, activo: true },
       });
     });
 
@@ -117,6 +117,39 @@ describe('ConsultaMiHorarioPrisma', () => {
       });
     });
 
+    it('trae el aula base de la sección y el espacio propio de cada hora', async () => {
+      const registro = fila('c1', 'Matemática', SECCION_A, null, [
+        {
+          dia_semana: DiaSemana.LUNES,
+          franja_horaria_id: 'f1',
+          espacio: { id: 'lab', nombre: 'Laboratorio' },
+        } as never,
+        { dia_semana: DiaSemana.LUNES, franja_horaria_id: 'f2' },
+      ]);
+      registro.horario.seccion_grado_anio = {
+        ...registro.horario.seccion_grado_anio,
+        espacio: { id: 'base', nombre: 'Aula 101' },
+      } as never;
+      const findMany = vi.fn().mockResolvedValue([registro]);
+
+      const resultado = await crear({ asignacion_curso: { findMany } }).clasesAprobadas(
+        'doc-1',
+        'a26',
+      );
+
+      expect(resultado.clases).toEqual([
+        {
+          seccionId: 's1',
+          componenteId: 'c1',
+          aulaBase: { id: 'base', nombre: 'Aula 101' },
+          bloques: [
+            { dia: DiaSemana.LUNES, franjaId: 'f1', espacio: { id: 'lab', nombre: 'Laboratorio' } },
+            { dia: DiaSemana.LUNES, franjaId: 'f2', espacio: null },
+          ],
+        },
+      ]);
+    });
+
     it('mapea clases, cursos y secciones sin repetir, y toma la fecha de aprobación más reciente', async () => {
       const antigua = new Date('2026-11-01T10:00:00Z');
       const reciente = new Date('2026-11-12T10:00:00Z');
@@ -142,20 +175,23 @@ describe('ConsultaMiHorarioPrisma', () => {
         {
           seccionId: 's1',
           componenteId: 'c1',
+          aulaBase: null,
           bloques: [
-            { dia: DiaSemana.LUNES, franjaId: 'f1' },
-            { dia: DiaSemana.LUNES, franjaId: 'f2' },
+            { dia: DiaSemana.LUNES, franjaId: 'f1', espacio: null },
+            { dia: DiaSemana.LUNES, franjaId: 'f2', espacio: null },
           ],
         },
         {
           seccionId: 's2',
           componenteId: 'c1',
-          bloques: [{ dia: DiaSemana.MARTES, franjaId: 'f1' }],
+          aulaBase: null,
+          bloques: [{ dia: DiaSemana.MARTES, franjaId: 'f1', espacio: null }],
         },
         {
           seccionId: 's1',
           componenteId: 'c2',
-          bloques: [{ dia: DiaSemana.JUEVES, franjaId: 'f3' }],
+          aulaBase: null,
+          bloques: [{ dia: DiaSemana.JUEVES, franjaId: 'f3', espacio: null }],
         },
       ]);
       expect(resultado.cursos).toEqual([

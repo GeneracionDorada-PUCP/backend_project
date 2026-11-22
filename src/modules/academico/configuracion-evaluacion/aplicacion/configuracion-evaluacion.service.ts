@@ -133,9 +133,6 @@ export class ConfiguracionEvaluacionService {
         }
       }
 
-      if (datos.idStep === 4) {
-        await this.vincularComponentesConGrados(tx, anioEscolarId);
-      }
     });
 
     return this.obtenerPorAnioEscolar(anioEscolarId);

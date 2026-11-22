@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { parentesco } from '@prisma/client';
+import { EstadoPersona } from '../../dominio/estado-persona.js';
 import { PersonaEstudianteEntity } from './persona-estudiante.entity.js';
 import { ApoderadoEstudianteEntity } from './apoderado-estudiante.entity.js';
 
@@ -54,6 +55,15 @@ export class EstudianteEntity {
 
   @ApiProperty({ description: 'Indica si el estudiante se encuentra activo en el sistema' })
   activo: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Estado que se muestra del estudiante: Activo si tiene una matrícula vigente (pendiente o confirmada) en el año escolar activo; Inactivo si no. Es null cuando no hay año activo. Solo viene si quien consulta es Director o Administrador',
+    enum: EstadoPersona,
+    enumName: 'EstadoPersona',
+    nullable: true,
+  })
+  estado?: EstadoPersona | null;
 
   @ApiProperty({ description: 'Fecha de creación del registro' })
   fechaCreacion: Date;

@@ -8,6 +8,7 @@ import type { CursoDelGrado } from '../dominio/tipos/horario.types.js';
 const INCLUDE_SECCION = {
   grado: { select: { nombre: true } },
   anio_escolar: { select: { activo: true } },
+  espacio: { select: { id: true, nombre: true, capacidad: true } },
 } satisfies Prisma.seccion_grado_anioInclude;
 
 type SeccionConRelaciones = Prisma.seccion_grado_anioGetPayload<{
@@ -23,6 +24,7 @@ function aSeccionResumen(seccion: SeccionConRelaciones): SeccionResumen {
     anioEscolarId: seccion.anio_escolar_id,
     estadoAnio: seccion.anio_escolar.activo,
     aforo: seccion.aforo,
+    aulaBase: seccion.espacio,
   };
 }
 
@@ -51,19 +53,31 @@ export class ConsultaEstructuraPrisma implements ConsultaEstructura {
     return secciones.map(aSeccionResumen);
   }
 
-  async cursosDelGrado(gradoId: string): Promise<CursoDelGrado[]> {
-    const registros = await this.prisma.componente_grado.findMany({
-      where: { grado_id: gradoId },
-      include: {
-        componente_curricular: { select: { id: true, nombre: true, horas_semanas: true } },
-      },
-      orderBy: { componente_curricular: { nombre: 'asc' } },
-    });
+  /**
+   * Los cursos del grado vigentes en el año, con la misma regla del catálogo de Configuración
+   * académica: en un año cerrado cuentan los que seguían vigentes entonces; en los demás, solo los
+   * que no se han eliminado ni terminado.
+   */
+  async cursosDelGrado(gradoId: string, anioEscolarId: string): Promise<CursoDelGrado[]> {
+    const registros = await this.prisma.$queryRaw<
+      Array<{ id: string; nombre: string; horas_semanas: number }>
+    >`
+      SELECT cc.id, cc.nombre, cc.horas_semanas
+      FROM componente_grado cg
+      JOIN componente_curricular cc ON cc.id = cg.componente_curricular_id
+      JOIN anio_escolar a ON a.id = ${anioEscolarId}::uuid
+      WHERE cg.grado_id = ${gradoId}::uuid
+        AND cc.anio_inicio <= a.anio
+        AND (
+          (a.activo::text = 'CERRADO' AND (cc.anio_fin IS NULL OR cc.anio_fin >= a.anio))
+          OR (a.activo::text <> 'CERRADO' AND cc.anio_fin IS NULL AND cc.fecha_eliminacion IS NULL)
+        )
+      ORDER BY cc.nombre ASC`;
 
     return registros.map((registro) => ({
-      componenteId: registro.componente_curricular.id,
-      nombre: registro.componente_curricular.nombre,
-      horasSemanales: registro.componente_curricular.horas_semanas,
+      componenteId: registro.id,
+      nombre: registro.nombre,
+      horasSemanales: registro.horas_semanas,
     }));
   }
 

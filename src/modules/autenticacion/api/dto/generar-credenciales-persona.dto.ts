@@ -1,9 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
-import { RolSistema } from '../../../../common/constants/roles.constants.js';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Rol } from '../../../../common/constants/roles.constants.js';
 
 /**
- * @description DTO para la generación de credenciales temporales de cualquier persona
+ * Roles que este flujo puede crear. Director y Administrador se dan por la gestión de roles y el alta
+ * de personal administrativo, Tutor por la tutoría y Estudiante por la matrícula.
+ */
+const ROLES_DE_CREDENCIALES = [Rol.DOCENTE, Rol.APODERADO] as const;
+
+/**
+ * @description DTO para la generación de credenciales temporales de un docente o un apoderado
  */
 export class GenerarCredencialesPersonaDto {
   @ApiProperty({
@@ -24,12 +30,12 @@ export class GenerarCredencialesPersonaDto {
 
   @ApiProperty({
     description: 'Rol que se le asignará en la cuenta de usuario',
-    enum: RolSistema,
-    example: RolSistema.DOCENTE,
+    enum: ROLES_DE_CREDENCIALES,
+    example: Rol.DOCENTE,
   })
   @IsNotEmpty({ message: 'El rol es obligatorio' })
-  @IsEnum(RolSistema, { message: 'El rol especificado no es válido' })
-  rol: RolSistema;
+  @IsIn(ROLES_DE_CREDENCIALES, { message: 'El rol especificado no es válido' })
+  rol: (typeof ROLES_DE_CREDENCIALES)[number];
 
   @ApiProperty({
     description: 'Nombre completo para personalizar el correo de bienvenida',

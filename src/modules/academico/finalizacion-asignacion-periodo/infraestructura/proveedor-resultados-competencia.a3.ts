@@ -35,12 +35,10 @@ export class ProveedorResultadosCompetenciaA3 implements ProveedorResultadosComp
         competenciaId: resultado.competenciaId,
         competencia: resultado.competencia,
         estado: resultado.estado,
+        nivelLogroId: resultado.nivelLogro?.id ?? null,
         hojasPendientes: resultado.hojasPendientes,
         hojasNoVerificables: resultado.hojasNoVerificables,
       })),
-      registrarComoOficiales: async () => {
-        await this.consolidacion.persistirResultadosOficiales(tx, oficial);
-      },
     };
   }
 }

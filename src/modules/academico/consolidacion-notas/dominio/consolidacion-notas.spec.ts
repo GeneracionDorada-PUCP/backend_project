@@ -2,9 +2,11 @@ import { Prisma } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 import {
   calcularPromedioNumerico,
+  consolidarPromedioNumericoPonderado,
   clasificarPromedio,
   consolidarPromedioNumerico,
   consolidarPromedioCualitativo,
+  consolidarPromedioCualitativoPonderado,
   normalizarNotaCuantitativa,
   type EquivalenciaConNivel,
 } from './consolidacion-notas.js';
@@ -21,6 +23,20 @@ describe('motor de consolidación cuantitativa', () => {
     const resultado = consolidarPromedioNumerico([16, 18, 19], equivalencias);
     expect(resultado?.promedioExacto.toString()).toBe('17.666666666666666667');
     expect(resultado?.promedioMostrado).toBe('17.67');
+    expect(resultado?.equivalencia.nombre).toBe('A');
+  });
+
+  it('calcula el resultado ponderado de las hojas del contenido', () => {
+    const resultado = consolidarPromedioNumericoPonderado(
+      [
+        { valor: 12, peso: 1 },
+        { valor: 13, peso: 1 },
+        { valor: 19, peso: 8 },
+      ],
+      equivalencias,
+    );
+    expect(resultado?.promedioExacto.toString()).toBe('17.7');
+    expect(resultado?.promedioMostrado).toBe('17.70');
     expect(resultado?.equivalencia.nombre).toBe('A');
   });
 
@@ -45,8 +61,12 @@ describe('motor de consolidación cuantitativa', () => {
   });
 
   it('deriva la frontera superior del siguiente umbral', () => {
+    expect(clasificarPromedio('10.98', equivalencias)?.nombre).toBe('C');
+    expect(clasificarPromedio('10.99', equivalencias)?.nombre).toBe('C');
     expect(clasificarPromedio('10.999', equivalencias)?.nombre).toBe('C');
     expect(clasificarPromedio('11', equivalencias)?.nombre).toBe('B');
+    expect(clasificarPromedio('17.99', equivalencias)?.nombre).toBe('A');
+    expect(clasificarPromedio('18', equivalencias)?.nombre).toBe('AD');
     expect(clasificarPromedio('20', equivalencias)?.nombre).toBe('AD');
   });
 });
@@ -62,6 +82,15 @@ describe('motor de consolidación cualitativa', () => {
 
   it('consolida AD cuando el promedio ordinal es tres', () => {
     const resultado = consolidarPromedioCualitativo([{ id: 'ad', nombre: 'AD' }]);
+    expect(resultado).toMatchObject({ valorOrdinal: 3, nivel: { nombre: 'AD' } });
+  });
+
+  it('pondera niveles cualitativos antes de convertir el resultado', () => {
+    const resultado = consolidarPromedioCualitativoPonderado([
+      { nivel: { id: 'b', nombre: 'B' }, peso: 1 },
+      { nivel: { id: 'b', nombre: 'B' }, peso: 1 },
+      { nivel: { id: 'ad', nombre: 'AD' }, peso: 8 },
+    ]);
     expect(resultado).toMatchObject({ valorOrdinal: 3, nivel: { nombre: 'AD' } });
   });
 });

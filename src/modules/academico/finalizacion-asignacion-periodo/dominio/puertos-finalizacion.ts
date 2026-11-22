@@ -44,7 +44,7 @@ export interface CoberturaHojas {
  * motor de consolidación de A3 (ConsolidacionNotasService).
  */
 export type EstadoResultadoCompetencia =
-  'CALIFICADO' | 'PENDIENTE' | 'EXONERADO_SIN_NOTA' | 'NO_VERIFICABLE';
+  'CALIFICADO' | 'PENDIENTE' | 'EXONERADO_SIN_NOTA' | 'NO_VERIFICABLE' | 'NO_TRABAJADA';
 
 export interface HojaPendiente {
   id: string;
@@ -64,6 +64,8 @@ export interface ResultadoEstudianteCompetencia {
   competenciaId: string;
   competencia: string;
   estado: EstadoResultadoCompetencia;
+  /** Nivel calculado en el periodo actual; puede no estar persistido todavía durante B4. */
+  nivelLogroId?: string | null;
   hojasPendientes: HojaPendiente[];
   hojasNoVerificables: HojaNoVerificable[];
 }
@@ -76,11 +78,6 @@ export interface ContextoResultados {
 /** Resultados oficiales de A3 para la asignación y el periodo, leídos dentro de la transacción. */
 export interface ResultadosOficiales {
   resultados: ResultadoEstudianteCompetencia[];
-  /**
-   * Persiste como oficiales exactamente estos resultados (A3), en la misma transacción en la
-   * que se validaron, para que lo FINALIZADO coincida con lo guardado.
-   */
-  registrarComoOficiales(): Promise<void>;
 }
 
 export const PROVEEDOR_COMPETENCIAS_EXIGIBLES = 'PROVEEDOR_COMPETENCIAS_EXIGIBLES';

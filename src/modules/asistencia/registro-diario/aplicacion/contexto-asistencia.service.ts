@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ErrorAsistencia } from '../../compartido/dominio/errores/error-asistencia.js';
+import { exigirSeccionDelTutor } from '../../compartido/dominio/exigir-seccion-del-tutor.js';
 import { RepositorioSeccionTutor } from '../../compartido/dominio/puertos/repositorio-seccion-tutor.js';
 import { RepositorioAsistencia } from '../dominio/puertos/repositorio-asistencia.js';
 import type {
@@ -22,15 +22,12 @@ export class ContextoAsistenciaService {
   /**
    * Busca la sección que tutorea la cuenta.
    *
-   * @throws ErrorAsistencia `SIN_SECCION_TUTOR` si la cuenta no tutorea una sección.
+   * @throws ErrorAsistencia `SIN_SECCION_TUTOR` si la cuenta no tutorea una sección y `TUTOR_INACTIVO` si su
+   * perfil de docente está inactivo.
    */
   async exigirSeccion(cuentaId: string): Promise<SeccionDelTutor> {
-    const seccion = await this.seccionTutor.buscarSeccionDelTutor(cuentaId);
-    if (!seccion) {
-      // Sin sección asignada y sin año activo dan la misma respuesta vacía en la consulta.
-      throw ErrorAsistencia.sinSeccionTutor();
-    }
-    return seccion;
+    // Sin sección asignada y sin año activo dan la misma respuesta vacía en la consulta.
+    return exigirSeccionDelTutor(await this.seccionTutor.buscarSeccionDelTutor(cuentaId));
   }
 
   /** Alumnos y registros no dependen entre sí: se leen en paralelo. */

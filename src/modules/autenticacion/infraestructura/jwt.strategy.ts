@@ -5,6 +5,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { estado_cuenta } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { RevocacionTokens } from '../aplicacion/revocacion-tokens.js';
+import { CODIGO_CUENTA_BLOQUEADA, MENSAJE_CUENTA_BLOQUEADA } from '../autenticacion.constants.js';
 import { JwtPayload, UsuarioAutenticado } from '../dominio/autenticacion.types.js';
 
 /** Fila que devuelve la consulta única de la validación: cuenta, persona y roles ya agrupados. */
@@ -113,8 +114,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Cuenta no encontrada o token inválido');
     }
 
-    if (cuenta.estado !== estado_cuenta.ACTIVA && cuenta.estado !== estado_cuenta.PENDIENTE) {
-      throw new UnauthorizedException('La cuenta no se encuentra habilitada para acceder');
+    if (cuenta.estado === estado_cuenta.BLOQUEADA) {
+      throw new UnauthorizedException({
+        message: MENSAJE_CUENTA_BLOQUEADA,
+        codigo: CODIGO_CUENTA_BLOQUEADA,
+      });
     }
 
     const ahora = new Date();

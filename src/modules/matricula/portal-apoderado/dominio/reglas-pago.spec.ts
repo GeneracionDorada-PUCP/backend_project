@@ -58,6 +58,18 @@ describe('evaluarCobro', () => {
       ),
     ).toMatchObject({ estado: 'PAGADO', pagable: false });
   });
+
+  it('un estudiante retirado puede liquidar sus pensiones pendientes', () => {
+    expect(
+      evaluarCobro(cobro(tipo_pago.PENSION, '2027-02-20'), estado_matricula.RETIRADO, hoy),
+    ).toMatchObject({ estado: 'VENCIDO', pagable: true });
+  });
+
+  it('a un estudiante retirado ya no le aplican las actividades', () => {
+    expect(
+      evaluarCobro(cobro(tipo_pago.COBRO_ADICIONAL, '2027-03-20'), estado_matricula.RETIRADO, hoy),
+    ).toMatchObject({ estado: 'NO_PARTICIPANTE', pagable: false });
+  });
 });
 
 describe('diasRestantes', () => {

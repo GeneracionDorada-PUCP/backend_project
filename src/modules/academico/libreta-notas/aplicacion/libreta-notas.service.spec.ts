@@ -122,7 +122,9 @@ function crear(encontrada: unknown = matricula) {
     },
     exoneracion: { count: vi.fn().mockResolvedValue(0) },
     nota_competencia_anual: { findMany: vi.fn().mockResolvedValue([]) },
+    evaluacion_tutoria: { findMany: vi.fn().mockResolvedValue([]) },
   };
+  const seccionTutor = { buscarSeccionDelTutor: vi.fn().mockResolvedValue(null) };
   const consolidacion = {
     listarOficialesDeMatricula: vi.fn().mockResolvedValue([
       {
@@ -143,11 +145,49 @@ function crear(encontrada: unknown = matricula) {
     consolidacion as never,
     competencias as never,
     exoneraciones as never,
+    seccionTutor as never,
   );
-  return { service, prisma, consolidacion, exoneraciones };
+  return { service, prisma, consolidacion, exoneraciones, seccionTutor };
 }
 
 describe('LibretaNotasService', () => {
+  it('permite a un tutor consultar su curso fuera de su tutoría sin mostrar otros cursos', async () => {
+    const { service, seccionTutor } = crear();
+    seccionTutor.buscarSeccionDelTutor.mockResolvedValue(null);
+    const libreta = await service.consultar(usuario('Tutor', 'Docente'), 'matricula', 'propio');
+    expect(libreta.cursos.map(c => c.asignacionCursoId)).toEqual(['propio']);
+    expect(libreta.cursos[0].detalleDisponible).toBe(true);
+    expect(libreta.competencias[0].bimestres[0].nivelLogro).toBe('A');
+  });
+
+  it('rechaza un curso ajeno aunque el usuario también sea tutor', async () => {
+    const { service } = crear();
+    await expect(service.consultar(usuario('Tutor', 'Docente'), 'matricula', 'ajeno'))
+      .rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('para Tutor limita las matrículas a la única sección resuelta por asistencia', async () => {
+    const { service, prisma, seccionTutor } = crear();
+    seccionTutor.buscarSeccionDelTutor.mockResolvedValue({
+      id: 'seccion-1',
+      nombre: 'A',
+      grado: '1.º',
+      anioInicio: '2026-03-01',
+      anioFin: '2026-12-18',
+    });
+    prisma.matricula.findMany.mockResolvedValue([]);
+
+    await service.listarAnios(usuario('Tutor', 'Docente'));
+
+    expect(seccionTutor.buscarSeccionDelTutor).toHaveBeenCalledWith('cuenta');
+    expect(prisma.matricula.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [{ seccion_grado_anio_id: { in: ['seccion-1'] } }],
+        }),
+      }),
+    );
+  });
+
   it('muestra los resultados por curso y bimestre, con final solo si están todos', async () => {
     const { service } = crear();
 
@@ -172,6 +212,71 @@ describe('LibretaNotasService', () => {
       expect.objectContaining({ orden: 2, estado: 'PENDIENTE', nivelLogro: null }),
     ]);
     expect(libreta.competencias[0].completo).toBe(false);
+  });
+
+  it('conserva todas las competencias calculadas del bimestre abierto', async () => {
+    const { service, consolidacion } = crear();
+    consolidacion.consultarResultadosOficiales = vi.fn().mockResolvedValue({
+      periodoAcademicoId: 'p2',
+      resultados: [
+        {
+          matriculaId: 'matricula',
+          competenciaId: 'c1',
+          estado: 'CALIFICADO',
+          promedioMostrado: '18.00',
+          nivelLogro: { nombre: 'A' },
+          entregablesAplicables: 1,
+          evidenciasCalificadas: 1,
+        },
+        {
+          matriculaId: 'matricula',
+          competenciaId: 'c2',
+          estado: 'NO_TRABAJADA',
+          promedioMostrado: null,
+          nivelLogro: null,
+          entregablesAplicables: 0,
+          evidenciasCalificadas: 0,
+        },
+      ],
+    });
+
+    const vigentes = await (
+      service as unknown as {
+        resultadosCompetenciasVigentes: (
+          matriculaId: string,
+          periodos: typeof matricula.anio_escolar.periodo_academico,
+          cursos: Array<{ asignacionCursoId: string }>,
+        ) => Promise<Array<{ competenciaId: string; periodoAcademicoId: string }>>;
+      }
+    ).resultadosCompetenciasVigentes(
+      'matricula',
+      matricula.anio_escolar.periodo_academico,
+      [{ asignacionCursoId: 'propio' }],
+    );
+
+    expect(vigentes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ competenciaId: 'c1', periodoAcademicoId: 'p2' }),
+        expect.objectContaining({ competenciaId: 'c2', periodoAcademicoId: 'p2' }),
+      ]),
+    );
+  });
+
+  it('mantiene NO_TRABAJADA distinta de una celda vacía en la libreta', async () => {
+    const { service, consolidacion } = crear();
+    vi.spyOn(consolidacion, 'listarOficialesDeMatricula').mockResolvedValue([
+      {
+        competenciaId: 'c1',
+        periodoAcademicoId: 'p1',
+        estado: 'NO_TRABAJADA',
+        promedioMostrado: null,
+        nivelLogro: null,
+      },
+    ]);
+
+    const libreta = await service.consultar(usuario('Director'), 'matricula');
+
+    expect(libreta.competencias[0].bimestres[0]?.estado).toBe('NO_TRABAJADA');
   });
 
   it('no genera una nota anual oficial', async () => {

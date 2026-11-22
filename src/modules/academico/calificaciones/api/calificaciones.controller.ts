@@ -32,7 +32,7 @@ import { ResumenCursosQueryDto } from './dto/resumen-cursos-query.dto.js';
 @ApiTags('calificaciones')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Rol.DOCENTE)
+@Roles(Rol.DOCENTE, Rol.TUTOR)
 @Controller('calificaciones')
 export class CalificacionesController {
   constructor(
@@ -77,6 +77,7 @@ export class CalificacionesController {
   }
 
   @Put('entregable/:id')
+  @Roles(Rol.DOCENTE)
   @ApiOperation({ summary: 'Registrar o modificar resultados de una sección' })
   async guardar(
     @Param('id', ParseUUIDPipe) id: string,

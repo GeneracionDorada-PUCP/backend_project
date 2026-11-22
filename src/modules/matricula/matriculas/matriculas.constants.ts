@@ -1,3 +1,5 @@
+import { estado_matricula } from '@prisma/client';
+
 /** Días de plazo para pagar el derecho de matrícula cuando el año escolar ya empezó. */
 export const DIAS_PLAZO_PAGO_MATRICULA = 7;
 
@@ -30,3 +32,15 @@ export const PREFIJO_CODIGO_SOLICITUD = 'SOL';
 
 /** Tiempo máximo de las transacciones de matrícula; la BD en RDS añade latencia por consulta. */
 export const OPCIONES_TRANSACCION = { timeout: 20000, maxWait: 10000 };
+
+/**
+ * Estados de matrícula que no ocupan vacante ni permiten continuar al año siguiente (AD-H01):
+ * la matrícula anulada y la del estudiante retirado.
+ */
+export const ESTADOS_MATRICULA_SIN_VACANTE: estado_matricula[] = [
+  estado_matricula.ANULADA,
+  estado_matricula.RETIRADO,
+];
+
+/** Máximo de caracteres del motivo de retiro (columna matricula.motivo_retiro). */
+export const LONGITUD_MAXIMA_MOTIVO_RETIRO = 250;

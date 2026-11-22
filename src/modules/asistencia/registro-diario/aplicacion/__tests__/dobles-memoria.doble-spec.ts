@@ -21,6 +21,7 @@ export const SECCION: SeccionDelTutor = {
   grado: '3.° de secundaria',
   anioInicio: '2026-03-01',
   anioFin: '2026-12-20',
+  tutorActivo: true,
 };
 export const ANIO_ESCOLAR = { inicio: '2026-03-01', fin: '2026-12-20' };
 

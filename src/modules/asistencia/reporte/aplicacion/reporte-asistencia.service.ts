@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { fechaEnLima } from '../../../../common/fechas/fecha-en-lima.js';
 import { traducirErrorAsistencia } from '../../compartido/aplicacion/traducir-error-asistencia.js';
 import { ErrorAsistencia } from '../../compartido/dominio/errores/error-asistencia.js';
+import { exigirSeccionDelTutor } from '../../compartido/dominio/exigir-seccion-del-tutor.js';
 import { RepositorioSeccionTutor } from '../../compartido/dominio/puertos/repositorio-seccion-tutor.js';
 import type { SeccionDelTutor } from '../../compartido/dominio/tipos/asistencia-comun.types.js';
 import { RepositorioReporteAsistencia } from '../dominio/puertos/repositorio-reporte-asistencia.js';
@@ -146,11 +147,7 @@ export class ReporteAsistenciaService {
   }
 
   private async exigirSeccion(cuentaId: string): Promise<SeccionDelTutor> {
-    const seccion = await this.seccionTutor.buscarSeccionDelTutor(cuentaId);
-    if (!seccion) {
-      throw ErrorAsistencia.sinSeccionTutor();
-    }
-    return seccion;
+    return exigirSeccionDelTutor(await this.seccionTutor.buscarSeccionDelTutor(cuentaId));
   }
 }
 

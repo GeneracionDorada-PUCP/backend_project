@@ -147,8 +147,8 @@ describe('AutenticacionService.cambiarContrasena', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('una cuenta bloqueada o inactiva no puede cambiar la contraseña', async () => {
-    const { servicio, guardarContrasena } = crearEntorno({ estado: estado_cuenta.INACTIVA });
+  it('una cuenta bloqueada no puede cambiar la contraseña', async () => {
+    const { servicio, guardarContrasena } = crearEntorno({ estado: estado_cuenta.BLOQUEADA });
 
     await expect(
       servicio.cambiarContrasena('cta-1', { contrasenaActual: ACTUAL, nuevaContrasena: NUEVA }),

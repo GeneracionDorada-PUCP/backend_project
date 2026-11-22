@@ -35,15 +35,37 @@ describe('RepositorioSeccionTutorPrisma.buscarSeccionDelTutor', () => {
     expect(sql).toContain('LIMIT 1');
   });
 
-  it('exige que el docente tutor esté activo', async () => {
+  it('trae si el docente tutor está activo en vez de descartar a los inactivos, para poder decírselo', async () => {
     const { prisma, repositorio } = crearEntorno();
 
     await repositorio.buscarSeccionDelTutor('cuenta-1');
 
-    expect(sqlDe(prisma.$queryRaw.mock.calls[0])).toContain(
-      'JOIN docente d ON d.id = s.tutor_docente_id AND d.activo = true',
-    );
+    const sql = sqlDe(prisma.$queryRaw.mock.calls[0]);
+    expect(sql).toContain('d.activo AS tutor_activo');
+    expect(sql).toContain('JOIN docente d ON d.id = s.tutor_docente_id JOIN');
+    expect(sql).not.toContain('d.activo = true');
   });
+
+  it.each([true, false])(
+    'devuelve tutorActivo = %s según el docente de la sección',
+    async (activo) => {
+      const { prisma, repositorio } = crearEntorno();
+      prisma.$queryRaw.mockResolvedValue([
+        {
+          id: SECCION_ID,
+          nombre: 'A',
+          grado: '3.° de secundaria',
+          anio_inicio: '2026-03-01',
+          anio_fin: '2026-12-20',
+          tutor_activo: activo,
+        },
+      ]);
+
+      const seccion = await repositorio.buscarSeccionDelTutor('cuenta-1');
+
+      expect(seccion?.tutorActivo).toBe(activo);
+    },
+  );
 
   it('ordena por año descendente antes de LIMIT 1 para elegir siempre la misma sección', async () => {
     const { prisma, repositorio } = crearEntorno();

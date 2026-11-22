@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsDateString,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -127,6 +128,7 @@ export class CreateEntregableDto implements DatosRegistroEntregable {
   @IsNotEmpty({ message: 'El pesoComponente es obligatorio' })
   @Type(() => Number)
   @IsNumber({}, { message: 'El pesoComponente debe ser un número' })
+  @IsInt({ message: 'El pesoComponente debe ser un número entero' })
   @Min(0, { message: 'El pesoComponente no puede ser menor a 0' })
   @Max(100, { message: 'El pesoComponente no puede ser mayor a 100' })
   pesoComponente: number;
@@ -139,6 +141,7 @@ export class CreateEntregableDto implements DatosRegistroEntregable {
   @IsNotEmpty({ message: 'El peso_componente es obligatorio' })
   @Type(() => Number)
   @IsNumber({}, { message: 'El peso_componente debe ser un número' })
+  @IsInt({ message: 'El peso_componente debe ser un número entero' })
   @Min(0, { message: 'El peso_componente no puede ser menor a 0' })
   @Max(100, { message: 'El peso_componente no puede ser mayor a 100' })
   peso_componente?: number;

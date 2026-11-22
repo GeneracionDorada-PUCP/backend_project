@@ -56,6 +56,7 @@ function crear(opciones: Opciones = {}) {
         })),
       ),
     },
+    nota_competencia_periodo: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const prisma = {
     ...tx,
@@ -69,11 +70,18 @@ function crear(opciones: Opciones = {}) {
       }),
     ),
   };
+  const persistidos = vi.fn().mockResolvedValue({ completo: true, resultados: [] });
   const service = new CierreGeneralService(
     prisma as unknown as PrismaService,
     competencias as never,
+    { consultarResultadosOficiales: vi.fn().mockResolvedValue({ resultados: [] }), consultarPersistidos: persistidos } as never,
+    { consultarCobertura: vi.fn().mockResolvedValue({ competenciasFaltantes: [] }) } as never,
+    {
+      validarParaCierre: vi.fn().mockResolvedValue([]),
+      consolidarAutomaticamente: vi.fn().mockResolvedValue({ estado: 'CONSOLIDADA' }),
+    } as never,
   );
-  return { service, tx, prisma };
+  return { service, tx, prisma, persistidos };
 }
 
 async function capturar(promesa: Promise<unknown>) {
@@ -87,10 +95,45 @@ async function capturar(promesa: Promise<unknown>) {
 }
 
 describe('CierreGeneralService', () => {
+  it.each([
+    ['CERRADO', 'POR_ABRIR', true],
+    ['ABIERTO', 'POR_ABRIR', false],
+    ['POR_ABRIR', 'POR_ABRIR', false],
+    ['CERRADO', 'CERRADO', false],
+  ])('apertura después de %s y destino %s: permitido=%s', async (previo, destino, permitido) => {
+    const { service, tx } = crear();
+    Object.assign(tx, {
+      anio_escolar: { findUnique: vi.fn().mockResolvedValue({ activo: 'ACTIVO' }) },
+      log_auditoria: { create: vi.fn().mockResolvedValue({}) },
+    });
+    Object.assign(tx.periodo_academico, {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'p1', orden: 1, estado: previo },
+        { id: 'p2', orden: 2, estado: destino },
+      ]),
+    });
+    tx.periodo_academico.update.mockResolvedValue({ estado: estado_periodo.ABIERTO, fecha_cierre: null });
+    if (permitido) {
+      await service.abrir('p2', 'director');
+      expect(tx.periodo_academico.update).toHaveBeenCalledWith({
+        where: { id: 'p2' }, data: { estado: 'ABIERTO', fecha_cierre: null },
+      });
+    } else {
+      await expect(service.abrir('p2', 'director')).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.periodo_academico.update).not.toHaveBeenCalled();
+    }
+  });
+  it('bloquea el cierre con contenidos finalizados pero sin notas oficiales', async () => {
+    const { service, tx, persistidos } = crear();
+    persistidos.mockResolvedValue({ completo: false, resultados: [] });
+    const error = await capturar(service.cerrar(PERIODO, 'director'));
+    expect(error.codigo).toBe(CODIGO_CIERRE_BLOQUEADO);
+    expect(tx.periodo_academico.update).not.toHaveBeenCalled();
+  });
   it('no permite el cierre si un curso evaluable está EN_PROCESO y muestra cuál falta', async () => {
     const { service, tx } = crear({ finalizadas: ['a1'] });
 
-    const error = await capturar(service.cerrar(PERIODO));
+    const error = await capturar(service.cerrar(PERIODO, 'director'));
 
     expect(error.codigo).toBe(CODIGO_CIERRE_BLOQUEADO);
     expect(error.detalle?.asignaciones.filter((fila) => fila.bloquea)).toEqual([
@@ -102,7 +145,7 @@ describe('CierreGeneralService', () => {
   it('permite el cierre cuando todos los cursos requeridos están finalizados', async () => {
     const { service, tx } = crear();
 
-    const respuesta = await service.cerrar(PERIODO);
+    const respuesta = await service.cerrar(PERIODO, 'director');
 
     expect(respuesta.estado).toBe(estado_periodo.CERRADO);
     expect(tx.periodo_academico.update).toHaveBeenCalledWith(
@@ -119,7 +162,7 @@ describe('CierreGeneralService', () => {
       configuraciones: { a2: 'NO_EVALUABLE' },
     });
 
-    await expect(service.cerrar(PERIODO)).resolves.toMatchObject({
+    await expect(service.cerrar(PERIODO, 'director')).resolves.toMatchObject({
       estado: estado_periodo.CERRADO,
     });
   });
@@ -127,7 +170,7 @@ describe('CierreGeneralService', () => {
   it('una configuración INCOMPLETA impide el cierre aunque esté finalizado', async () => {
     const { service } = crear({ configuraciones: { a1: 'INCOMPLETA' } });
 
-    const error = await capturar(service.cerrar(PERIODO));
+    const error = await capturar(service.cerrar(PERIODO, 'director'));
 
     expect(error.detalle?.asignaciones[0].motivo).toContain('Falta la oferta');
   });
@@ -135,7 +178,7 @@ describe('CierreGeneralService', () => {
   it('no modifica otros bimestres al cerrar uno', async () => {
     const { service, tx } = crear();
 
-    await service.cerrar(PERIODO);
+    await service.cerrar(PERIODO, 'director');
 
     expect(tx.periodo_academico.update).toHaveBeenCalledOnce();
     expect(tx.periodo_academico.updateMany).not.toHaveBeenCalled();
@@ -144,7 +187,7 @@ describe('CierreGeneralService', () => {
   it('vuelve a verificar bajo el bloqueo del periodo antes de cerrar', async () => {
     const { service, tx } = crear();
 
-    await service.cerrar(PERIODO);
+    await service.cerrar(PERIODO, 'director');
 
     const sentencias = tx.$executeRaw.mock.calls.map((llamada) => String(llamada[0]));
     expect(sentencias.some((sql) => sql.includes('FOR UPDATE'))).toBe(true);
@@ -156,7 +199,7 @@ describe('CierreGeneralService', () => {
   it('es idempotente: repetir sobre un bimestre CERRADO no cambia la fecha', async () => {
     const { service, tx } = crear({ estado: estado_periodo.CERRADO });
 
-    await expect(service.cerrar(PERIODO)).resolves.toMatchObject({
+    await expect(service.cerrar(PERIODO, 'director')).resolves.toMatchObject({
       estado: estado_periodo.CERRADO,
     });
     expect(tx.periodo_academico.update).not.toHaveBeenCalled();
@@ -165,14 +208,14 @@ describe('CierreGeneralService', () => {
   it('no cierra un bimestre POR_ABRIR', async () => {
     const { service, tx } = crear({ estado: estado_periodo.POR_ABRIR });
 
-    await expect(service.cerrar(PERIODO)).rejects.toThrow('ABIERTO');
+    await expect(service.cerrar(PERIODO, 'director')).rejects.toThrow('ABIERTO');
     expect(tx.periodo_academico.update).not.toHaveBeenCalled();
   });
 
   it('no cierra un bimestre sin cursos asignados', async () => {
     const { service } = crear({ asignaciones: [] });
 
-    const error = await capturar(service.cerrar(PERIODO));
+    const error = await capturar(service.cerrar(PERIODO, 'director'));
 
     expect(error.message).toContain('no tiene cursos');
   });
@@ -197,7 +240,7 @@ describe('CierreGeneralService', () => {
         meta: { code: '55P03' },
       }),
     );
-    await expect(vencido.service.cerrar(PERIODO)).rejects.toThrow('Otra operación');
+    await expect(vencido.service.cerrar(PERIODO, 'director')).rejects.toThrow('Otra operación');
 
     await expect(crear({ existe: false }).service.verificar(PERIODO)).rejects.toBeInstanceOf(
       NotFoundException,

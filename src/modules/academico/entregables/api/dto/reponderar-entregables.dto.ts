@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsArray, IsNotEmpty, IsNumber, IsUUID, Max, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsInt, IsNotEmpty, IsNumber, IsUUID, Max, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 /**
@@ -25,6 +25,7 @@ export class ItemReponderarEntregableDto {
   @IsNotEmpty({ message: 'El pesoComponente es obligatorio' })
   @Type(() => Number)
   @IsNumber({}, { message: 'El pesoComponente debe ser un número válido' })
+  @IsInt({ message: 'El pesoComponente debe ser un número entero' })
   @Min(0, { message: 'El pesoComponente no puede ser menor a 0' })
   @Max(100, { message: 'El pesoComponente no puede ser mayor a 100' })
   pesoComponente: number;

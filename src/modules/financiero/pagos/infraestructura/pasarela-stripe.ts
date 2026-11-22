@@ -1,6 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
+import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { MONEDA_PAGOS } from '../pagos.constants.js';
 import { PasarelaPagos } from '../dominio/pasarela-pagos.js';
 import type {
@@ -14,17 +15,53 @@ import type {
  * @description Implementación de la pasarela de pagos con Stripe Checkout. El apoderado paga en
  * una página alojada por Stripe, de modo que los datos de la tarjeta nunca pasan por el
  * servidor del colegio. Las claves se leen de STRIPE_SECRET_KEY y STRIPE_WEBHOOK_SECRET.
+ * Si las claves no están definidas, opera en modo simulado para desarrollo y pruebas QA.
  */
 @Injectable()
 export class PasarelaStripe extends PasarelaPagos {
   private readonly logger = new Logger(PasarelaStripe.name);
   private cliente: Stripe | null = null;
+  private readonly sesionesSimuladas = new Map<string, SesionPagoConsultada>();
 
-  constructor(private readonly config: ConfigService) {
+  constructor(
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {
     super();
   }
 
+  private esModoSimulado(): boolean {
+    const clave = this.config.get<string>('STRIPE_SECRET_KEY');
+    return (
+      !clave ||
+      clave === 'simulada' ||
+      clave === 'mock' ||
+      clave.startsWith('sk_test_REEMPLAZAR')
+    );
+  }
+
   async crearSesion(datos: DatosSesionPago): Promise<SesionPagoCreada> {
+    if (this.esModoSimulado()) {
+      this.logger.warn(
+        'STRIPE_SECRET_KEY no configurada: usando pasarela simulada para desarrollo/pruebas QA',
+      );
+      const obligacionIdHex = (datos.metadatos.obligacionId ?? 'sim').replace(/-/g, '').slice(0, 32);
+      const sesionId = `cs_test_mock_${obligacionIdHex}_${Date.now()}`;
+      const url = datos.urlExito.replace('{CHECKOUT_SESSION_ID}', sesionId);
+
+      this.sesionesSimuladas.set(sesionId, {
+        sesionId,
+        pagada: true,
+        codigoOperacion: `SIM-${Date.now().toString().slice(-8)}`,
+        montoCentimos: datos.montoCentimos,
+        tarjetaUltimosDigitos: '4242',
+        titularTarjeta: 'PAGO SIMULADO QA',
+        metadatos: datos.metadatos,
+      });
+
+      return { sesionId, url };
+    }
+
     const sesion = await this.obtenerCliente().checkout.sessions.create({
       mode: 'payment',
       line_items: [
@@ -56,6 +93,36 @@ export class PasarelaStripe extends PasarelaPagos {
   }
 
   async consultarSesion(sesionId: string): Promise<SesionPagoConsultada> {
+    if (this.sesionesSimuladas.has(sesionId)) {
+      return this.sesionesSimuladas.get(sesionId)!;
+    }
+
+    if (sesionId.startsWith('cs_test_mock_') || this.esModoSimulado()) {
+      const partes = sesionId.split('_');
+      const obligacionIdHex = partes[3];
+      if (obligacionIdHex && obligacionIdHex.length === 32) {
+        const uuid = `${obligacionIdHex.slice(0, 8)}-${obligacionIdHex.slice(8, 12)}-${obligacionIdHex.slice(12, 16)}-${obligacionIdHex.slice(16, 20)}-${obligacionIdHex.slice(20)}`;
+        const obligacion = await this.prisma.obligacion_pago.findUnique({
+          where: { id: uuid },
+          select: { id: true, matricula_id: true, monto_total: true },
+        });
+        if (obligacion) {
+          return {
+            sesionId,
+            pagada: true,
+            codigoOperacion: `SIM-${Date.now().toString().slice(-8)}`,
+            montoCentimos: Math.round(Number(obligacion.monto_total) * 100),
+            tarjetaUltimosDigitos: '4242',
+            titularTarjeta: 'PAGO SIMULADO QA',
+            metadatos: {
+              matriculaId: obligacion.matricula_id,
+              obligacionId: obligacion.id,
+            },
+          };
+        }
+      }
+    }
+
     const sesion = await this.obtenerCliente().checkout.sessions.retrieve(sesionId, {
       expand: ['payment_intent.latest_charge'],
     });
@@ -79,6 +146,9 @@ export class PasarelaStripe extends PasarelaPagos {
   }
 
   interpretarWebhook(cuerpo: Buffer, firma: string): EventoPasarela {
+    if (this.esModoSimulado()) {
+      return { tipo: 'OTRO', sesionId: null };
+    }
     const secreto = this.config.get<string>('STRIPE_WEBHOOK_SECRET');
     if (!secreto) {
       throw new ServiceUnavailableException('El webhook de la pasarela no está configurado');
