@@ -25,7 +25,10 @@ export interface SituacionAcademicaRespuesta {
 export class PromocionService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async calcular(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
+  async calcular(
+    matriculaId: string,
+    decisionManual?: 'PROMOVIDO' | 'NO_PROMOVIDO' | 'AUTOMATICO',
+  ): Promise<SituacionAcademicaRespuesta> {
     const matricula = await this.obtenerMatricula(matriculaId);
     const gradoNumero = Number.parseInt(matricula.seccion_grado_anio?.grado.nombre ?? '', 10);
     const esperadas = await this.prisma.componente_grado_competencia.findMany({
@@ -42,19 +45,62 @@ export class PromocionService {
     const notas = new Map(
       matricula.nota_competencia_anual.map((nota) => [nota.competencia_id, nota.nivel_logro.nombre]),
     );
+
+    const ficha = matricula.estudiante.ficha_complementaria;
+    const exoneracionesAutorizadas = matricula.exoneracion ?? [];
+
+    const esAreaExonerada = (area: { id: string; nombre: string }) => {
+      const norm = area.nombre
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      const porFicha =
+        (ficha?.exoneracion_educacion_fisica && (norm.includes('fisica') || norm.includes('deporte'))) ||
+        (ficha?.exoneracion_religion && norm.includes('religi'));
+      const porAutorizacion = exoneracionesAutorizadas.some(
+        (e) =>
+          e.estado === 'AUTORIZADA' &&
+          e.area_curricular_id === area.id &&
+          (e.alcance === 'AREA' || !e.competencia_id),
+      );
+      return Boolean(porFicha || porAutorizacion);
+    };
+
+    const esCompetenciaExonerada = (competencia: {
+      id: string;
+      area_curricular: { id: string; nombre: string };
+    }) => {
+      if (esAreaExonerada(competencia.area_curricular)) return true;
+      return exoneracionesAutorizadas.some(
+        (e) => e.estado === 'AUTORIZADA' && e.competencia_id === competencia.id,
+      );
+    };
+
     const faltantes = [...unicas.values()]
-      .filter((competencia) => !notas.has(competencia.id))
+      .filter((competencia) => !esCompetenciaExonerada(competencia) && !notas.has(competencia.id))
       .map((competencia) => `Falta el resultado anual de ${competencia.nombre}.`);
     if (!matricula.seccion_grado_anio) {
       faltantes.push('La matrícula no tiene una sección y grado asignados.');
     }
+
     const agrupadas = new Map<string, AreaAnual>();
     for (const competencia of unicas.values()) {
+      const areaExon = esAreaExonerada(competencia.area_curricular);
+      const compExon = areaExon || esCompetenciaExonerada(competencia);
       const nivel = notas.get(competencia.id);
-      const nivelFinal = nivel && ['AD', 'A', 'B', 'C'].includes(nivel) ? (nivel as NivelPromocion) : 'FALTA';
+      let nivelFinal: NivelPromocion;
+      if (compExon) {
+        nivelFinal = 'EXONERADO';
+      } else if (nivel && ['AD', 'A', 'B', 'C'].includes(nivel)) {
+        nivelFinal = nivel as NivelPromocion;
+      } else {
+        nivelFinal = 'FALTA';
+      }
+
       const area = agrupadas.get(competencia.area_curricular.id) ?? {
         areaId: competencia.area_curricular.id,
         area: competencia.area_curricular.nombre,
+        exonerada: areaExon,
         competencias: [],
       };
       area.competencias.push({
@@ -64,23 +110,75 @@ export class PromocionService {
       });
       agrupadas.set(area.areaId, area);
     }
+
     const evaluacion = determinarPromocion(gradoNumero, [...agrupadas.values()], faltantes);
+
+    let situacionFinal: SituacionPromocion = evaluacion.situacion;
+    let motivosFinal: string[] = [...evaluacion.detalle.motivos];
+    let determinadoPorDirector = false;
+
+    // Verificar si ya fue determinado previamente en base de datos
+    const previoDetalle = matricula.resultado_promocion?.detalle as Record<string, unknown> | null;
+    const previoDeterminado = Boolean(previoDetalle?.determinadoPorDirector);
+
+    if (decisionManual) {
+      // El director está decidiendo explícitamente ahora
+      determinadoPorDirector = true;
+      if (decisionManual === 'PROMOVIDO') {
+        situacionFinal = 'PROMOVIDO';
+        motivosFinal = ['El estudiante ha sido promovido por decisión de la dirección.'];
+      } else if (decisionManual === 'NO_PROMOVIDO') {
+        situacionFinal = 'NO_PROMOVIDO';
+        motivosFinal = ['El estudiante no ha sido promovido por decisión de la dirección.'];
+      } else if (decisionManual === 'AUTOMATICO') {
+        situacionFinal = evaluacion.situacion === 'PROMOVIDO' ? 'PROMOVIDO' : 'NO_PROMOVIDO';
+        motivosFinal =
+          situacionFinal === 'PROMOVIDO'
+            ? ['El estudiante cumple las condiciones de promoción según la evaluación de sus competencias.']
+            : ['El estudiante no cumple con las condiciones para ser promovido según sus competencias.'];
+      }
+    } else if (previoDeterminado && matricula.resultado_promocion) {
+      // Mantener la determinación previa del director si no hay faltantes
+      determinadoPorDirector = true;
+      situacionFinal = matricula.resultado_promocion.resultado as SituacionPromocion;
+      motivosFinal = (previoDetalle?.motivos as string[]) ?? motivosFinal;
+    } else if (!faltantes.length) {
+      // No hay faltantes, pero el director aún no ha decidido
+      situacionFinal = 'PENDIENTE_VALIDACION';
+      motivosFinal = ['Resultados anuales completos. Pendiente de decisión del director.'];
+    }
+
+    const detalleGuardar: DetallePromocion = {
+      ...evaluacion.detalle,
+      motivos: motivosFinal,
+      determinadoPorDirector,
+      decisionManual,
+    };
+
     const guardado = await this.prisma.resultado_promocion.upsert({
       where: { matricula_id: matriculaId },
       create: {
         matricula_id: matriculaId,
         politica_promocion_id: matricula.anio_escolar.politica_promocion_id,
-        resultado: evaluacion.situacion as tipo_resultado_promocion,
-        detalle: evaluacion.detalle as unknown as Prisma.InputJsonValue,
+        resultado: situacionFinal as tipo_resultado_promocion,
+        detalle: detalleGuardar as unknown as Prisma.InputJsonValue,
       },
       update: {
         politica_promocion_id: matricula.anio_escolar.politica_promocion_id,
-        resultado: evaluacion.situacion as tipo_resultado_promocion,
-        detalle: evaluacion.detalle as unknown as Prisma.InputJsonValue,
+        resultado: situacionFinal as tipo_resultado_promocion,
+        detalle: detalleGuardar as unknown as Prisma.InputJsonValue,
         fecha_calculo: new Date(),
       },
     });
-    return this.respuesta(matricula, evaluacion.situacion, evaluacion.detalle, guardado.fecha_calculo);
+
+    return this.respuesta(matricula, situacionFinal, detalleGuardar, guardado.fecha_calculo);
+  }
+
+  async decidir(
+    matriculaId: string,
+    decision?: 'PROMOVIDO' | 'NO_PROMOVIDO' | 'AUTOMATICO',
+  ): Promise<SituacionAcademicaRespuesta> {
+    return this.calcular(matriculaId, decision ?? 'AUTOMATICO');
   }
 
   async consultar(matriculaId: string): Promise<SituacionAcademicaRespuesta> {
@@ -128,11 +226,15 @@ export class PromocionService {
     const matricula = await this.prisma.matricula.findUnique({
       where: { id: matriculaId },
       include: {
-        estudiante: { include: { persona: true } },
+        estudiante: { include: { persona: true, ficha_complementaria: true } },
         seccion_grado_anio: { include: { grado: true } },
         anio_escolar: { include: { politica_promocion: true } },
         nota_competencia_anual: { include: { nivel_logro: true } },
         resultado_promocion: true,
+        exoneracion: {
+          where: { estado: 'AUTORIZADA' },
+          include: { area_curricular: true },
+        },
       },
     });
     if (!matricula) throw new NotFoundException('Matrícula no encontrada');
