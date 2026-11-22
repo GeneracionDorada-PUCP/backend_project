@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   Prisma,
@@ -13,6 +14,7 @@ import {
   type tipo_registro,
 } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { PromocionService } from '../../promocion/aplicacion/promocion.service.js';
 import {
   asegurarAsignacionPeriodoNoFinalizada,
   bloquearAsignacionPeriodo,
@@ -78,6 +80,8 @@ export class FinalizacionAsignacionPeriodoService {
     private readonly validadorCobertura: ValidadorCoberturaHojas,
     @Inject(PROVEEDOR_RESULTADOS_COMPETENCIA)
     private readonly proveedorResultados: ProveedorResultadosCompetencia,
+    @Optional()
+    private readonly promocionService?: PromocionService,
   ) {}
 
   async consultar(
@@ -228,7 +232,7 @@ export class FinalizacionAsignacionPeriodoService {
     cuentaUsuarioId: string,
   ): Promise<EstadoAsignacionPeriodoRespuesta> {
     try {
-      return await this.prisma.$transaction(
+      const respuestaFinalizacion = await this.prisma.$transaction(
         async (tx) => {
           // Serializa las solicitudes que compiten por la misma asignación y periodo, y las
           // escrituras de notas y entregables, que toman el mismo bloqueo.
@@ -283,6 +287,13 @@ export class FinalizacionAsignacionPeriodoService {
           timeout: 15000,
         },
       );
+
+      // Al cerrar el curso, recalcular la situación académica de los estudiantes
+      if (this.promocionService) {
+        await this.promocionService.recalcularPorAsignacionCurso(asignacionCursoId);
+      }
+
+      return respuestaFinalizacion;
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
