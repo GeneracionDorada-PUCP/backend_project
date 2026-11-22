@@ -484,6 +484,7 @@ export class LibretaNotasService {
     periodos: PeriodoLibreta[],
     cursos: CursoLibreta[],
   ): Promise<CompetenciaLibreta[]> {
+    const ultimoPeriodoCerrado = periodos.at(-1)?.estado === estado_periodo.CERRADO;
     const [exigibles, oficiales, notasAnuales] = await Promise.all([
       Promise.all(
         cursos.map(async (curso) => ({
@@ -492,10 +493,12 @@ export class LibretaNotasService {
         })),
       ),
       this.resultadosCompetenciasVigentes(matriculaId, periodos, cursos),
-      this.prisma.nota_competencia_anual.findMany({
-        where: { matricula_id: matriculaId },
-        select: { competencia_id: true, nivel_logro: { select: { nombre: true } } },
-      }),
+      ultimoPeriodoCerrado
+        ? this.prisma.nota_competencia_anual.findMany({
+            where: { matricula_id: matriculaId },
+            select: { competencia_id: true, nivel_logro: { select: { nombre: true } } },
+          })
+        : Promise.resolve([]),
     ]);
     const notasAnualesMap = new Map(
       notasAnuales.map((n) => [n.competencia_id, n.nivel_logro.nombre]),
