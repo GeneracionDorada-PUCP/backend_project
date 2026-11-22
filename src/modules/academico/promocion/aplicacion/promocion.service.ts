@@ -270,7 +270,7 @@ export class PromocionService {
       id: string;
       area_curricular: { id: string; nombre: string };
     }) => {
-      if (esAreaExonerada(competencia.area_curricular)) return true;
+      if (esAreaExonerada(competencia.area_curricular)) { return true; }
       return exoneracionesAutorizadas.some(
         (e) => e.estado === 'AUTORIZADA' && e.competencia_id === competencia.id,
       );
