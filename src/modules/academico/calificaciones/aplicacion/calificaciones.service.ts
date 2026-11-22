@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { estado_entregable, estado_evidencia, estado_periodo, tipo_registro } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
@@ -18,6 +19,7 @@ import {
   ExoneracionesService,
   claveCobertura,
 } from '../../exoneraciones/aplicacion/exoneraciones.service.js';
+import { PromocionService } from '../../promocion/aplicacion/promocion.service.js';
 import type { ResultadoCoberturaExoneracion } from '../../exoneraciones/dominio/exoneracion.types.js';
 
 interface CacheEntry<T> {
@@ -100,6 +102,8 @@ export class CalificacionesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly exoneraciones: ExoneracionesService,
+    @Optional()
+    private readonly promocionService?: PromocionService,
   ) {}
 
   /**
@@ -559,6 +563,12 @@ export class CalificacionesService {
     });
 
     this.invalidarCache(entregableId);
+
+    // Al actualizar notas de entregables, recalcular situación de los estudiantes
+    if (this.promocionService) {
+      const ids = [...registros.map((r) => r.matriculaId), ...eliminaciones];
+      await this.promocionService.recalcularPorMatriculas(ids);
+    }
 
     return {
       mensaje:
