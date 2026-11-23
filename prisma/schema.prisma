@@ -424,6 +424,7 @@ model matricula {
   anio_escolar_id          String                     @db.Uuid
   estudiante_id            String                     @db.Uuid
   porcentaje_descuento     Decimal                    @default(0) @db.Decimal(5, 2)
+  motivo_descuento         String?                    @db.VarChar(250)
   monto_total              Decimal                    @db.Decimal(10, 2)
   estado                   estado_matricula           @default(PENDIENTE)
   fecha_registro           DateTime                   @default(now()) @db.Timestamptz(6)

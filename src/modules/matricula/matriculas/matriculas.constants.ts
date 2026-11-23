@@ -42,5 +42,8 @@ export const ESTADOS_MATRICULA_SIN_VACANTE: estado_matricula[] = [
   estado_matricula.RETIRADO,
 ];
 
+/** Máximo de caracteres del motivo del descuento (columna matricula.motivo_descuento). */
+export const LONGITUD_MAXIMA_MOTIVO_DESCUENTO = 250;
+
 /** Máximo de caracteres del motivo de retiro (columna matricula.motivo_retiro). */
 export const LONGITUD_MAXIMA_MOTIVO_RETIRO = 250;

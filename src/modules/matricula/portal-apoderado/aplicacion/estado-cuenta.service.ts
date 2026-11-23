@@ -44,36 +44,6 @@ export interface CobroPagable {
 }
 
 /**
- * Determina si una pensión ya puede mostrarse y pagarse.
- *
- * Cada cuota se habilita el día 1 de su mes.
- */
-function pensionDisponible(obligacion: obligacion_pago, anio: number, hoy: Date): boolean {
-  // Matrículas y actividades no tienen restricción mensual
-  if (obligacion.tipo_pago !== tipo_pago.PENSION) {
-    return true;
-  }
-
-  // Las pensiones pagadas siempre pueden consultarse
-  if (obligacion.estado_obligacion === estado_obligacion.PAGADO) {
-    return true;
-  }
-
-  const cuota = obligacion.numero_cuota;
-
-  // Evitar habilitar pensiones sin una cuota válida
-  if (cuota === null || cuota < 1 || cuota > 10) {
-    return false;
-  }
-
-  // Primera cuota: marzo del año escolar
-  // Date.UTC utiliza meses comenzando desde cero
-  const fechaHabilitacion = new Date(Date.UTC(anio, cuota + 1, 1));
-
-  return hoy.getTime() >= fechaHabilitacion.getTime();
-}
-
-/**
  * @description "Pagos y pensiones" del portal del apoderado: estado de cuenta de cada hijo por
  * periodo (derecho de matrícula, pensiones y actividades) y detalle de un cobro antes de pagarlo.
  * También decide si un cobro se puede pagar en línea (AD-H06 y AD-H09).
@@ -137,15 +107,10 @@ export class EstadoCuentaService {
           return false;
         }
 
-        return pensionDisponible(
-          o,
-          seleccionada!.anio_escolar.anio,
-          hoy,
-        );
+        // Las pensiones se pueden pagar apenas se generan, sin esperar a su mes
+        return true;
       })
-      .map((o) =>
-        this.aCobro(o, seleccionada!.estado, hoy, configuracionMora),
-      );
+      .map((o) => this.aCobro(o, seleccionada!.estado, hoy, configuracionMora));
 
     return {
       estudianteId,
@@ -170,6 +135,7 @@ export class EstadoCuentaService {
       grado: seleccionada?.seccion_grado_anio?.grado.nombre ?? null,
       seccion: seleccionada?.seccion_grado_anio?.nombre ?? null,
       porcentajeDescuento: seleccionada ? Number(seleccionada.porcentaje_descuento) : 0,
+      motivoDescuento: seleccionada?.motivo_descuento ?? null,
       matricula: cobros.filter((c) => c.tipoPago === tipo_pago.MATRICULA),
       pensiones: cobros.filter((c) => c.tipoPago === tipo_pago.PENSION),
       actividades: cobros.filter((c) => c.tipoPago === tipo_pago.COBRO_ADICIONAL),
@@ -185,9 +151,6 @@ export class EstadoCuentaService {
   async obtenerCobro(cuentaUsuarioId: string, obligacionId: string): Promise<DetalleCobroEntity> {
     const obligacion = await this.buscarObligacionDelApoderado(cuentaUsuarioId, obligacionId);
     const matricula = obligacion.matricula;
-    if (!pensionDisponible(obligacion, matricula.anio_escolar.anio, fechaDeHoy())) {
-      throw new NotFoundException('Esta pensión todavía no está disponible');
-    }
     const persona = matricula.estudiante.persona;
     const hoy = fechaDeHoy();
     const configuracionMora = await this.obtenerConfiguracionMora(matricula.anio_escolar_id);
@@ -203,6 +166,7 @@ export class EstadoCuentaService {
       grado: matricula.seccion_grado_anio?.grado.nombre ?? null,
       seccion: matricula.seccion_grado_anio?.nombre ?? null,
       porcentajeDescuento: Number(matricula.porcentaje_descuento),
+      motivoDescuento: matricula.motivo_descuento,
       fechaRegistro: obligacion.fecha_creacion,
       diasRestantes: diasRestantes(obligacion.fecha_limite_pago, hoy),
     };
@@ -219,11 +183,6 @@ export class EstadoCuentaService {
   async obtenerCobroPagable(cuentaUsuarioId: string, obligacionId: string): Promise<CobroPagable> {
     const hoy = fechaDeHoy();
     const obligacion = await this.buscarObligacionDelApoderado(cuentaUsuarioId, obligacionId);
-    if (!pensionDisponible(obligacion, obligacion.matricula.anio_escolar.anio, hoy)) {
-      throw new UnprocessableEntityException(
-        'Esta pensión todavía no está habilitada para su pago',
-      );
-    }
 
     const evaluacion = evaluarCobro(
       {

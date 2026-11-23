@@ -133,6 +133,9 @@ export class RevisionSolicitudEntity {
   @ApiProperty({ description: 'Porcentaje de descuento registrado', example: 10 })
   porcentajeDescuento: number;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Motivo del descuento' })
+  motivoDescuento: string | null;
+
   @ApiPropertyOptional({ type: TarifasRevisionEntity, nullable: true })
   tarifas: TarifasRevisionEntity | null;
 

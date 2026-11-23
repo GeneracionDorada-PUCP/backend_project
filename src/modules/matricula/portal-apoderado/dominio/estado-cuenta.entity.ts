@@ -104,6 +104,9 @@ export class EstadoCuentaEntity {
   @ApiProperty({ example: 20 })
   porcentajeDescuento: number;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Motivo del descuento' })
+  motivoDescuento: string | null;
+
   @ApiProperty({ type: [CobroEntity] })
   matricula: CobroEntity[];
 
@@ -138,6 +141,9 @@ export class DetalleCobroEntity extends CobroEntity {
 
   @ApiProperty({ example: 20 })
   porcentajeDescuento: number;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Motivo del descuento' })
+  motivoDescuento: string | null;
 
   @ApiProperty({ description: 'Fecha en que se generó el cobro' })
   fechaRegistro: Date;

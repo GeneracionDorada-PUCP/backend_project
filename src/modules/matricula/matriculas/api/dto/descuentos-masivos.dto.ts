@@ -5,11 +5,14 @@ import {
   IsArray,
   IsNumber,
   IsOptional,
+  IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+import { LONGITUD_MAXIMA_MOTIVO_DESCUENTO } from '../../matriculas.constants.js';
 
 export class ItemDescuentoMasivoDto {
   @ApiPropertyOptional({ description: 'ID de la matrícula (snake_case)' })
@@ -35,6 +38,17 @@ export class ItemDescuentoMasivoDto {
   @Min(0, { message: 'El descuento no puede ser menor a 0' })
   @Max(100, { message: 'El descuento no puede ser mayor a 100' })
   porcentajeDescuento?: number;
+
+  @ApiPropertyOptional({
+    description: 'Motivo del descuento, visible para el apoderado',
+    example: 'Beca por rendimiento académico',
+  })
+  @IsOptional()
+  @IsString({ message: 'El motivo del descuento debe ser texto' })
+  @MaxLength(LONGITUD_MAXIMA_MOTIVO_DESCUENTO, {
+    message: `El motivo del descuento no debe superar los ${LONGITUD_MAXIMA_MOTIVO_DESCUENTO} caracteres`,
+  })
+  motivoDescuento?: string;
 }
 
 export class DescuentosMasivosDto {

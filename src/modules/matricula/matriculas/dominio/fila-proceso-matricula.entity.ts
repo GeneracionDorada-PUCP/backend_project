@@ -92,6 +92,9 @@ export class FilaProcesoMatriculaEntity {
   @ApiProperty({ example: 20 })
   porcentajeDescuento: number;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Motivo del descuento' })
+  motivoDescuento: string | null;
+
   @ApiPropertyOptional({ type: OrdenPagoEntity, nullable: true })
   ordenPago: OrdenPagoEntity | null;
 
