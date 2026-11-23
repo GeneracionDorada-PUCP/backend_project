@@ -364,6 +364,42 @@ describe('FinalizacionAsignacionPeriodoService', () => {
       });
     });
 
+    it('bloquea en B3 si la competencia nunca fue trabajada en periodos pasados ni en el actual', async () => {
+      const { service, tx } = crearServicio();
+      tx.periodo_academico.findUnique.mockResolvedValue({
+        estado: estado_periodo.ABIERTO,
+        anio_escolar_id: ANIO_ID,
+        orden: 3,
+      } as never);
+      vi.spyOn(tx.nota_competencia_periodo, 'findMany').mockResolvedValue([] as never);
+
+      await expect(service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID)).rejects.toThrow(
+        'debe ser evaluada en este periodo',
+      );
+    });
+
+    it('permite cerrar B3 si la competencia ya fue trabajada en al menos un periodo anterior', async () => {
+      const { service, tx } = crearServicio();
+      tx.periodo_academico.findUnique.mockResolvedValue({
+        estado: estado_periodo.ABIERTO,
+        anio_escolar_id: ANIO_ID,
+        orden: 3,
+      } as never);
+      vi.spyOn(tx.nota_competencia_periodo, 'findMany').mockResolvedValue([
+        {
+          matricula_id: 'm1',
+          competencia_id: COMPETENCIA.id,
+          estado: 'CALIFICADO',
+          nivel_logro_id: 'nivel-a',
+          periodo_academico_id: 'b1-id',
+          periodo_academico: { orden: 1 },
+        },
+      ] as never);
+
+      const res = await service.verificar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+      expect(res.validacion?.puedeFinalizar).toBe(true);
+    });
+
     it('no finaliza si una competencia exigible no tiene hojas en el bimestre', async () => {
       const { service, tx, proveedorResultados } = crearServicio({
         configuracion: {
