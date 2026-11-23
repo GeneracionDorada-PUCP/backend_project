@@ -63,6 +63,7 @@ export class CompetenciasExigiblesService {
         },
       },
       select: {
+        grado: { select: { nombre: true } },
         componente_grado_competencia: {
           where: { competencia: { fecha_eliminacion: null } },
           orderBy: { competencia: { nombre: 'asc' } },
@@ -103,9 +104,14 @@ export class CompetenciasExigiblesService {
         );
         return false;
       }
-      if (
-        fila.ciclo_aplicable.trim().toUpperCase() !== fila.competencia.ciclo.trim().toUpperCase()
-      ) {
+      const compCiclo = fila.competencia.ciclo.trim().toUpperCase();
+      const cicloAplicable = fila.ciclo_aplicable.trim().toUpperCase();
+      const coincide =
+        compCiclo === 'TODOS' ||
+        compCiclo === 'TODOS LOS GRADOS' ||
+        compCiclo === cicloAplicable ||
+        (oferta.grado && compCiclo === oferta.grado.nombre.trim().toUpperCase());
+      if (!coincide) {
         observaciones.push(
           `La competencia ${fila.competencia.id} no corresponde al ciclo aplicable`,
         );
@@ -160,7 +166,7 @@ export class CompetenciasExigiblesService {
             grado_id: datos.gradoId,
           },
         },
-        include: { componente_curricular: true },
+        include: { componente_curricular: true, grado: true },
       }),
       this.prisma.competencia.findFirst({
         where: { id: datos.competenciaId, fecha_eliminacion: null },
@@ -182,11 +188,14 @@ export class CompetenciasExigiblesService {
         'La competencia no pertenece al área curricular del componente',
       );
     }
-    const cicloAplicable = datos.cicloAplicable.trim();
-    if (
-      !cicloAplicable ||
-      cicloAplicable.toUpperCase() !== competencia.ciclo.trim().toUpperCase()
-    ) {
+    const cicloAplicable = datos.cicloAplicable.trim().toUpperCase();
+    const compCiclo = competencia.ciclo.trim().toUpperCase();
+    const coincide =
+      compCiclo === 'TODOS' ||
+      compCiclo === 'TODOS LOS GRADOS' ||
+      compCiclo === cicloAplicable ||
+      (oferta.grado && compCiclo === oferta.grado.nombre.trim().toUpperCase());
+    if (!cicloAplicable || !coincide) {
       throw new BadRequestException(
         'El ciclo aplicable debe coincidir con el ciclo de la competencia',
       );
