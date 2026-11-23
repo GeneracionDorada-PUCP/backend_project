@@ -34,4 +34,30 @@ describe('determinarPromocion', () => {
     expect(res.detalle.areas[0]?.requiereAtencion).toBe(true);
     expect(res.detalle.areas[0]?.competencias[1]?.nivel).toBe('FALTA');
   });
+
+  it('no marca requiereAtencion en área exonerada y no bloquea promoción', () => {
+    const listaAreas: AreaAnual[] = [
+      {
+        areaId: 'mat',
+        area: 'Matemática',
+        competencias: [
+          { competenciaId: 'c1', competencia: 'C1', nivel: 'A' },
+          { competenciaId: 'c2', competencia: 'C2', nivel: 'B' },
+        ],
+      },
+      {
+        areaId: 'ef',
+        area: 'Educación Física',
+        exonerada: true,
+        competencias: [
+          { competenciaId: 'ef1', competencia: 'EF1', nivel: 'EXONERADO' },
+          { competenciaId: 'ef2', competencia: 'EF2', nivel: 'EXONERADO' },
+        ],
+      },
+    ];
+    const res = determinarPromocion(1, listaAreas);
+    expect(res.situacion).toBe('PROMOVIDO');
+    const areaEf = res.detalle.areas.find((a) => a.areaId === 'ef');
+    expect(areaEf?.requiereAtencion).toBe(false);
+  });
 });

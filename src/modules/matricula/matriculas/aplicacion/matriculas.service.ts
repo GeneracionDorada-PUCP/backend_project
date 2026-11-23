@@ -46,6 +46,12 @@ const ESTADOS_RECALCULABLES: estado_obligacion[] = [
  * vacantes, tarifas, candidatos para continuidad, porcentaje de descuento (AD-H04) y
  * documentación PDF (AD-H02).
  */
+/** El motivo solo se guarda si hay descuento; sin descuento no hay nada que explicar. */
+function normalizarMotivoDescuento(porcentaje: number, motivo?: string | null): string | null {
+  const texto = motivo?.trim();
+  return porcentaje > 0 && texto ? texto : null;
+}
+
 @Injectable()
 export class MatriculasService {
   private readonly logger = new Logger(MatriculasService.name);
@@ -129,6 +135,7 @@ export class MatriculasService {
   async actualizarDescuento(
     id: string,
     porcentajeDescuento: number,
+    motivoDescuento?: string,
   ): Promise<ResultadoMatriculaEntity> {
     const matricula = await this.prisma.matricula.findUnique({
       where: { id },
@@ -170,7 +177,11 @@ export class MatriculasService {
 
       await tx.matricula.update({
         where: { id },
-        data: { porcentaje_descuento: porcentajeDescuento, monto_total: montoMatricula },
+        data: {
+          porcentaje_descuento: porcentajeDescuento,
+          motivo_descuento: normalizarMotivoDescuento(porcentajeDescuento, motivoDescuento),
+          monto_total: montoMatricula,
+        },
       });
     });
 
@@ -332,13 +343,19 @@ export class MatriculasService {
       );
     }
     if (matricula.estado !== estado_matricula.PENDIENTE) {
-      throw new UnprocessableEntityException('Solo se puede confirmar una matrícula en estado PENDIENTE');
+      throw new UnprocessableEntityException(
+        'Solo se puede confirmar una matrícula en estado PENDIENTE',
+      );
     }
     if (matricula.obligacion_pago.length > 0) {
-      throw new UnprocessableEntityException('La matrícula ya tiene obligaciones de pago generadas');
+      throw new UnprocessableEntityException(
+        'La matrícula ya tiene obligaciones de pago generadas',
+      );
     }
     if (matricula.fecha_conformidad !== null) {
-      throw new UnprocessableEntityException('La ficha de esta matrícula ya cuenta con conformidad');
+      throw new UnprocessableEntityException(
+        'La ficha de esta matrícula ya cuenta con conformidad',
+      );
     }
 
     const actualizada = await this.prisma.matricula.update({
@@ -350,7 +367,9 @@ export class MatriculasService {
       include: MATRICULA_INCLUDE,
     });
 
-    this.logger.log(`Ficha de matrícula ${id} confirmada por el apoderado (avanza a PENDIENTE_VALIDACION_DESCUENTO)`);
+    this.logger.log(
+      `Ficha de matrícula ${id} confirmada por el apoderado (avanza a PENDIENTE_VALIDACION_DESCUENTO)`,
+    );
     return MatriculaEntity.fromPrisma(actualizada);
   }
 
@@ -368,13 +387,19 @@ export class MatriculasService {
       );
     }
     if (matricula.estado !== estado_matricula.PENDIENTE) {
-      throw new UnprocessableEntityException('Solo se puede aprobar la ficha de una matrícula en estado PENDIENTE');
+      throw new UnprocessableEntityException(
+        'Solo se puede aprobar la ficha de una matrícula en estado PENDIENTE',
+      );
     }
     if (matricula.obligacion_pago.length > 0) {
-      throw new UnprocessableEntityException('La matrícula ya tiene obligaciones de pago generadas');
+      throw new UnprocessableEntityException(
+        'La matrícula ya tiene obligaciones de pago generadas',
+      );
     }
     if (matricula.fecha_conformidad !== null) {
-      throw new UnprocessableEntityException('La ficha de esta matrícula ya cuenta con aprobación o conformidad');
+      throw new UnprocessableEntityException(
+        'La ficha de esta matrícula ya cuenta con aprobación o conformidad',
+      );
     }
 
     const fichaModificacion = matricula.estudiante.ficha_complementaria?.fecha_modificacion;
@@ -398,7 +423,9 @@ export class MatriculasService {
       include: MATRICULA_INCLUDE,
     });
 
-    this.logger.log(`Ficha de matrícula ${id} aprobada por el admin (avanza a PENDIENTE_VALIDACION_DESCUENTO)`);
+    this.logger.log(
+      `Ficha de matrícula ${id} aprobada por el admin (avanza a PENDIENTE_VALIDACION_DESCUENTO)`,
+    );
     return MatriculaEntity.fromPrisma(actualizada);
   }
 
@@ -408,6 +435,7 @@ export class MatriculasService {
       matriculaId?: string;
       porcentaje_descuento?: number;
       porcentajeDescuento?: number;
+      motivoDescuento?: string;
     }>,
   ): Promise<{ actualizados: number; matriculas: MatriculaEntity[] }> {
     if (!items || items.length === 0) {
@@ -465,6 +493,7 @@ export class MatriculasService {
           where: { id },
           data: {
             porcentaje_descuento: porcentaje,
+            motivo_descuento: normalizarMotivoDescuento(porcentaje, item.motivoDescuento),
             fecha_modificacion: new Date(),
           },
           include: MATRICULA_INCLUDE,
@@ -474,7 +503,9 @@ export class MatriculasService {
       }
     }, OPCIONES_TRANSACCION);
 
-    this.logger.log(`Descuentos masivos actualizados para ${matriculasActualizadas.length} matrícula(s)`);
+    this.logger.log(
+      `Descuentos masivos actualizados para ${matriculasActualizadas.length} matrícula(s)`,
+    );
     return {
       actualizados: matriculasActualizadas.length,
       matriculas: matriculasActualizadas,

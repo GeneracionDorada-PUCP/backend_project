@@ -48,6 +48,12 @@ export class AreasCurricularesService {
 
     const records = await this.prisma.area_curricular.findMany({
       where,
+      include: {
+        competencia: {
+          where: { fecha_eliminacion: null },
+          orderBy: [{ ciclo: 'asc' }, { nombre: 'asc' }],
+        },
+      },
       orderBy: { nombre: 'asc' },
     });
     return records.map((record) => AreaCurricularEntity.fromPrisma(record));
@@ -61,6 +67,12 @@ export class AreasCurricularesService {
       where: {
         id,
         fecha_eliminacion: null,
+      },
+      include: {
+        competencia: {
+          where: { fecha_eliminacion: null },
+          orderBy: [{ ciclo: 'asc' }, { nombre: 'asc' }],
+        },
       },
     });
     if (!record) {
@@ -97,12 +109,18 @@ export class AreasCurricularesService {
     const updated = await this.prisma.area_curricular.update({
       where: { id },
       data,
+      include: {
+        competencia: {
+          where: { fecha_eliminacion: null },
+          orderBy: [{ ciclo: 'asc' }, { nombre: 'asc' }],
+        },
+      },
     });
     return AreaCurricularEntity.fromPrisma(updated);
   }
 
   /**
-   * Realiza un borrado lógico (soft-delete) estableciendo fecha_eliminacion
+   * Realiza un borrado lógico (soft-delete) estableciendo fecha_eliminacion y vigencia = false
    */
   async remove(id: string): Promise<AreaCurricularEntity> {
     const existing = await this.prisma.area_curricular.findFirst({
@@ -119,6 +137,13 @@ export class AreasCurricularesService {
       where: { id },
       data: {
         fecha_eliminacion: new Date(),
+        vigencia: false,
+      },
+      include: {
+        competencia: {
+          where: { fecha_eliminacion: null },
+          orderBy: [{ ciclo: 'asc' }, { nombre: 'asc' }],
+        },
       },
     });
     return AreaCurricularEntity.fromPrisma(updated);

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MatriculasController } from './api/matriculas.controller.js';
 import { ContinuidadMatriculasService } from './aplicacion/continuidad-matriculas.service.js';
 import { GestionMatriculasService } from './aplicacion/gestion-matriculas.service.js';
+import { MatriculaEstudianteService } from './aplicacion/matricula-estudiante.service.js';
 import { MatriculasService } from './aplicacion/matriculas.service.js';
 import { ProcesoMatriculaService } from './aplicacion/proceso-matricula.service.js';
 import { ReglasMatriculaService } from './aplicacion/reglas-matricula.service.js';
@@ -26,6 +27,7 @@ import { RepositorioSolicitudesAuditoria } from './infraestructura/repositorio-s
     ReglasMatriculaService,
     ContinuidadMatriculasService,
     RetirosMatriculaService,
+    MatriculaEstudianteService,
     { provide: AlmacenDocumentos, useClass: AlmacenDocumentosLocal },
     { provide: RepositorioSolicitudes, useClass: RepositorioSolicitudesAuditoria },
   ],

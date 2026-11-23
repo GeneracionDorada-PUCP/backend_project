@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   Prisma,
@@ -27,6 +28,7 @@ import {
   ExoneracionesService,
   claveCobertura,
 } from '../../exoneraciones/aplicacion/exoneraciones.service.js';
+import { PromocionService } from '../../promocion/aplicacion/promocion.service.js';
 
 type Cliente = PrismaService | Prisma.TransactionClient;
 
@@ -188,6 +190,8 @@ export class ConsolidacionNotasService {
     private readonly prisma: PrismaService,
     private readonly competenciasExigibles: CompetenciasExigiblesService,
     private readonly exoneraciones: ExoneracionesService,
+    @Optional()
+    private readonly promocionService?: PromocionService,
   ) {}
 
   async consultar(
@@ -352,7 +356,7 @@ export class ConsolidacionNotasService {
     cuentaUsuarioId: string,
     validaciones?: ValidacionManualEstudiante[],
   ): Promise<ConsolidacionNotasRespuesta> {
-    return this.prisma.$transaction(
+    const respuestaConsolidacion = await this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
         await bloquearAsignacionPeriodo(tx, asignacionCursoId, periodoAcademicoId, 'SHARE');
@@ -489,6 +493,14 @@ export class ConsolidacionNotasService {
         timeout: 15000,
       },
     );
+
+    // Al guardar o actualizar notas oficiales, recalcular la situación de promoción de los estudiantes
+    if (this.promocionService) {
+      const ids = respuestaConsolidacion.resultados.map((r) => r.matriculaId);
+      await this.promocionService.recalcularPorMatriculas(ids);
+    }
+
+    return respuestaConsolidacion;
   }
 
   private async leerPersistidos(

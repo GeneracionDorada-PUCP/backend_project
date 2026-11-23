@@ -1,5 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { area_curricular as PrismaAreaCurricular } from '@prisma/client';
+import {
+  area_curricular as PrismaAreaCurricular,
+  competencia as PrismaCompetencia,
+} from '@prisma/client';
+
+export interface CompetenciaResumen {
+  id: string;
+  nombre: string;
+  descripcion?: string | null;
+  ciclo: string;
+}
+
+export type PrismaAreaCurricularConCompetencias = PrismaAreaCurricular & {
+  competencia?: PrismaCompetencia[];
+};
 
 /**
  * @description Entidad de dominio que representa un área curricular
@@ -46,6 +60,11 @@ export class AreaCurricularEntity {
   })
   fechaEliminacion?: Date | null;
 
+  @ApiPropertyOptional({
+    description: 'Lista de competencias asignadas al área curricular',
+  })
+  competencias?: CompetenciaResumen[];
+
   constructor(partial?: Partial<AreaCurricularEntity>) {
     if (partial) {
       Object.assign(this, partial);
@@ -55,7 +74,7 @@ export class AreaCurricularEntity {
   /**
    * Mapea un registro Prisma a AreaCurricularEntity
    */
-  static fromPrisma(record: PrismaAreaCurricular): AreaCurricularEntity {
+  static fromPrisma(record: PrismaAreaCurricularConCompetencias): AreaCurricularEntity {
     return new AreaCurricularEntity({
       id: record.id,
       nombre: record.nombre,
@@ -64,6 +83,14 @@ export class AreaCurricularEntity {
       fechaCreacion: record.fecha_creacion,
       fechaModificacion: record.fecha_modificacion,
       fechaEliminacion: record.fecha_eliminacion,
+      competencias: record.competencia
+        ? record.competencia.map((c) => ({
+            id: c.id,
+            nombre: c.nombre,
+            descripcion: c.descripcion,
+            ciclo: c.ciclo,
+          }))
+        : undefined,
     });
   }
 }

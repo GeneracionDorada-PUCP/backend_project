@@ -76,10 +76,7 @@ export class GestionMatriculasService {
     const matriculasActuales = await this.prisma.matricula.findMany({
       where: {
         anio_escolar_id: anio.id,
-        OR: [
-          { estado: estado_matricula.RETIRADO },
-          { estudiante: { fecha_eliminacion: null } },
-        ],
+        OR: [{ estado: estado_matricula.RETIRADO }, { estudiante: { fecha_eliminacion: null } }],
       },
       select: {
         id: true,
@@ -372,6 +369,7 @@ export class GestionMatriculasService {
       documentos: documentos.filter((d) => d.nombre !== certificado?.nombre),
       observacionAnterior: decision?.tipo === 'OBSERVADA' ? decision.observacion : null,
       porcentajeDescuento: Number(matricula.porcentaje_descuento),
+      motivoDescuento: matricula.motivo_descuento,
       tarifas,
       seccionesDisponibles: secciones,
       seccionSugeridaId: seccionSugerida?.id ?? null,
@@ -398,7 +396,7 @@ export class GestionMatriculasService {
 
   async aprobar(
     matriculaId: string,
-    datos: { seccionGradoAnioId?: string; porcentajeDescuento: number },
+    datos: { seccionGradoAnioId?: string; porcentajeDescuento: number; motivoDescuento?: string },
     usuario: UsuarioAutenticado,
   ): Promise<RevisionSolicitudEntity> {
     const matricula = await this.prisma.matricula.findUnique({
@@ -452,7 +450,6 @@ export class GestionMatriculasService {
         'Falta el certificado médico de la exoneración de Educación Física; devuelva la ficha con una observación',
       );
     }
-
 
     const tarifas = await this.reglas.obtenerTarifas(anio.id, anio.anio);
 
@@ -513,6 +510,8 @@ export class GestionMatriculasService {
         data: {
           seccion_grado_anio_id: seccionFinalId,
           porcentaje_descuento: datos.porcentajeDescuento,
+          motivo_descuento:
+            datos.porcentajeDescuento > 0 ? datos.motivoDescuento?.trim() || null : null,
           monto_total: obligaciones[0].montoTotal,
           fecha_modificacion: new Date(),
         },

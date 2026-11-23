@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { anio_escolar, estado_matricula, estado_transaccion, Prisma, tipo_pago } from '@prisma/client';
+import {
+  anio_escolar,
+  estado_matricula,
+  estado_transaccion,
+  Prisma,
+  tipo_pago,
+} from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
   determinarEstadoProceso,
@@ -149,8 +155,8 @@ export class ProcesoMatriculaService {
         const vistos = new Set<string>();
         for (const ret of retiradasPrevias) {
           if (vistos.has(ret.estudiante_id)) {
-          continue;
-        }
+            continue;
+          }
           vistos.add(ret.estudiante_id);
           filas.push(
             this.aFila(
@@ -223,6 +229,7 @@ export class ProcesoMatriculaService {
           gradoActual: origen.gradoOrigen,
           seccionActual: origen.seccionOrigenNombre,
           porcentajeDescuento: origen.porcentajeDescuento,
+          motivoDescuento: null,
           ordenPago: null,
           resultadoPromocion: origen.resultadoPromocion,
           bloqueoAcademico: origen.bloqueoAcademico,
@@ -396,6 +403,7 @@ export class ProcesoMatriculaService {
       gradoActual: origen?.gradoOrigen ?? null,
       seccionActual: origen?.seccionOrigenNombre ?? null,
       porcentajeDescuento: Number(m.porcentaje_descuento),
+      motivoDescuento: m.motivo_descuento,
       ordenPago: cuota
         ? {
             obligacionId: cuota.id,
@@ -413,9 +421,7 @@ export class ProcesoMatriculaService {
       bloqueoAcademico: origen?.bloqueoAcademico ?? null,
       fechaRetiro: m.fecha_retiro,
       motivoRetiro: m.motivo_retiro,
-      ...(esConformeSinCambios
-        ? { etapaContinuidad: 'PENDIENTE_VALIDACION_DESCUENTO' }
-        : {}),
+      ...(esConformeSinCambios ? { etapaContinuidad: 'PENDIENTE_VALIDACION_DESCUENTO' } : {}),
     } as FilaProcesoMatriculaEntity;
   }
 }

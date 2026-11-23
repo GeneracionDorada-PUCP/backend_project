@@ -35,6 +35,7 @@ import { Auditar } from '../../../auditoria/api/auditar.decorator.js';
 import { MatriculasService } from '../aplicacion/matriculas.service.js';
 import { ContinuidadMatriculasService } from '../aplicacion/continuidad-matriculas.service.js';
 import { GestionMatriculasService } from '../aplicacion/gestion-matriculas.service.js';
+import { MatriculaEstudianteService } from '../aplicacion/matricula-estudiante.service.js';
 import { RetirosMatriculaService } from '../aplicacion/retiros-matricula.service.js';
 import { DocumentoMatriculaEntity } from '../dominio/documento-matricula.entity.js';
 import { MatriculaEntity } from '../dominio/matricula.entity.js';
@@ -48,6 +49,10 @@ import {
 } from '../dominio/retiro-matricula.entity.js';
 import { RevisionSolicitudEntity } from '../dominio/revision-solicitud.entity.js';
 import { SeccionVacantesEntity } from '../dominio/seccion-vacantes.entity.js';
+import {
+  MatriculaIniciadaEntity,
+  SituacionMatriculaEstudianteEntity,
+} from '../dominio/situacion-matricula-estudiante.entity.js';
 import { TarifasAnioEscolarEntity } from '../dominio/tarifas-anio-escolar.entity.js';
 import {
   MAXIMO_DOCUMENTOS_POR_CARGA,
@@ -62,6 +67,8 @@ import { ObservarSolicitudDto } from './dto/observar-solicitud.dto.js';
 import { RegistrarEstudianteAdminDto } from './dto/registrar-estudiante-admin.dto.js';
 import { FilterSeccionVacantesDto } from './dto/filter-seccion-vacantes.dto.js';
 import { IniciarContinuidadDto } from './dto/iniciar-continuidad.dto.js';
+import { FilterSituacionEstudiantesDto } from './dto/filter-situacion-estudiantes.dto.js';
+import { IniciarMatriculaEstudianteDto } from './dto/iniciar-matricula-estudiante.dto.js';
 import { RegistrarRetiroDto } from './dto/registrar-retiro.dto.js';
 import { UpdateDescuentoMatriculaDto } from './dto/update-descuento-matricula.dto.js';
 import { DescuentosMasivosDto, ItemDescuentoMasivoDto } from './dto/descuentos-masivos.dto.js';
@@ -86,6 +93,7 @@ export class MatriculasController {
     private readonly gestionService: GestionMatriculasService,
     private readonly continuidadService: ContinuidadMatriculasService,
     private readonly retirosService: RetirosMatriculaService,
+    private readonly matriculaEstudianteService: MatriculaEstudianteService,
   ) {}
 
   @Get('anios-escolares')
@@ -160,6 +168,41 @@ export class MatriculasController {
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ContinuidadIniciadaEntity> {
     return this.continuidadService.iniciar(dto.estudianteId, dto.anioEscolarId, usuario);
+  }
+
+  @Get('gestion/estudiantes/situacion')
+  @ApiOperation({
+    summary: 'Situación de matrícula de estudiantes registrados',
+    description:
+      'Indica si a cada estudiante le corresponde iniciar una matrícula, agregar la del otro año ' +
+      'abierto o ninguna, según sus matrículas en el año en curso y en el por abrir.',
+  })
+  @ApiResponse({ status: 200, type: [SituacionMatriculaEstudianteEntity] })
+  consultarSituacionEstudiantes(
+    @Query() filtro: FilterSituacionEstudiantesDto,
+  ): Promise<SituacionMatriculaEstudianteEntity[]> {
+    return this.matriculaEstudianteService.consultarSituacion(filtro.ids);
+  }
+
+  @Post('gestion/estudiantes/:estudianteId/iniciar')
+  @HttpCode(HttpStatus.CREATED)
+  @Auditar('INICIAR_MATRICULA_ESTUDIANTE', 'matricula', {
+    entidadId: (_solicitud, respuesta) => (respuesta as { matriculaId?: string }).matriculaId,
+  })
+  @ApiOperation({
+    summary: 'Iniciar la matrícula de un estudiante ya registrado (admisión)',
+    description:
+      'Crea la matrícula pendiente del año y grado elegidos; la familia completa la ficha y el ' +
+      'colegio la revisa como en una admisión.',
+  })
+  @ApiResponse({ status: 201, type: MatriculaIniciadaEntity })
+  @ApiResponse({ status: 409, description: 'El estudiante ya tiene matrícula en ese año' })
+  @ApiResponse({ status: 422, description: 'Año cerrado o grado sin secciones' })
+  iniciarMatriculaEstudiante(
+    @Param('estudianteId', ParseUUIDPipe) estudianteId: string,
+    @Body() dto: IniciarMatriculaEstudianteDto,
+  ): Promise<MatriculaIniciadaEntity> {
+    return this.matriculaEstudianteService.iniciar(estudianteId, dto);
   }
 
   @Get('gestion/apoderados/buscar')
@@ -264,14 +307,13 @@ export class MatriculasController {
   @Patch('descuentos-masivos')
   @Auditar('ACTUALIZAR_DESCUENTOS_MASIVOS', 'matricula')
   @ApiOperation({
-    summary: 'Actualización masiva de porcentajes de descuento en etapa PENDIENTE_VALIDACION_DESCUENTO',
+    summary:
+      'Actualización masiva de porcentajes de descuento en etapa PENDIENTE_VALIDACION_DESCUENTO',
     description:
       'Actualiza el porcentaje_descuento de las matrículas seleccionadas en un año POR_ABRIR.',
   })
   @ApiResponse({ status: 200, description: 'Descuentos actualizados correctamente' })
-  actualizarDescuentosMasivos(
-    @Body() dto: DescuentosMasivosDto | ItemDescuentoMasivoDto[],
-  ) {
+  actualizarDescuentosMasivos(@Body() dto: DescuentosMasivosDto | ItemDescuentoMasivoDto[]) {
     const items = Array.isArray(dto) ? dto : dto.items;
     return this.matriculasService.actualizarDescuentosMasivos(items);
   }
@@ -317,14 +359,19 @@ export class MatriculasController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateDescuentoMatriculaDto,
   ): Promise<ResultadoMatriculaEntity> {
-    return this.matriculasService.actualizarDescuento(id, dto.porcentajeDescuento);
+    return this.matriculasService.actualizarDescuento(
+      id,
+      dto.porcentajeDescuento,
+      dto.motivoDescuento,
+    );
   }
 
   @Patch(':id/confirmar-ficha')
   @Roles(Rol.APODERADO, Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @Auditar('CONFIRMAR_FICHA_APODERADO', 'matricula')
   @ApiOperation({
-    summary: 'Confirmar ficha complementaria por el apoderado (avanza a PENDIENTE_VALIDACION_DESCUENTO)',
+    summary:
+      'Confirmar ficha complementaria por el apoderado (avanza a PENDIENTE_VALIDACION_DESCUENTO)',
     description:
       'Actualiza fecha_conformidad = new Date(), avanzando directamente a la etapa 3 sin revisión del admin.',
   })
@@ -337,9 +384,9 @@ export class MatriculasController {
   @Roles(Rol.DIRECTOR, Rol.ADMINISTRADOR)
   @Auditar('APROBAR_FICHA_ADMIN', 'matricula')
   @ApiOperation({
-    summary: 'Aprobar ficha complementaria modificada por el apoderado (avanza a PENDIENTE_VALIDACION_DESCUENTO)',
-    description:
-      'El admin valida los cambios de la ficha y asigna fecha_conformidad = new Date().',
+    summary:
+      'Aprobar ficha complementaria modificada por el apoderado (avanza a PENDIENTE_VALIDACION_DESCUENTO)',
+    description: 'El admin valida los cambios de la ficha y asigna fecha_conformidad = new Date().',
   })
   @ApiResponse({ status: 200, type: MatriculaEntity })
   aprobarFicha(@Param('id', ParseUUIDPipe) id: string): Promise<MatriculaEntity> {
