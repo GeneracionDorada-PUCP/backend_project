@@ -160,6 +160,39 @@ export class FinalizacionAsignacionPeriodoService {
           'No se puede marcar como no trabajada: ya existen resultados registrados para la competencia',
         );
       }
+      const periodosTotales = typeof tx.periodo_academico.count === 'function'
+        ? await tx.periodo_academico.count({ where: { anio_escolar_id: contexto.periodo.anio_escolar_id } })
+        : 4;
+      const periodosRestantesDespues = Math.max(0, periodosTotales - contexto.periodo.orden);
+      const notasPrevias = await tx.nota_competencia_periodo.findMany({
+        where: {
+          matricula_id: { in: ids },
+          competencia_id: competenciaId,
+          periodo_academico: {
+            anio_escolar_id: contexto.periodo.anio_escolar_id,
+            orden: { lt: contexto.periodo.orden },
+          },
+          estado: estado_resultado_competencia.CALIFICADO,
+          nivel_logro_id: { not: null },
+        },
+        select: { matricula_id: true, periodo_academico_id: true },
+      });
+      const periodosPorMatricula = new Map<string, Set<string>>();
+      for (const nota of notasPrevias) {
+        const s = periodosPorMatricula.get(nota.matricula_id) ?? new Set<string>();
+        s.add(nota.periodo_academico_id);
+        periodosPorMatricula.set(nota.matricula_id, s);
+      }
+      const sinCobertura = ids.some((id) => {
+        const trabajados = periodosPorMatricula.get(id)?.size ?? 0;
+        return trabajados + periodosRestantesDespues < 2;
+      });
+      if (sinCobertura) {
+        throw new ConflictException(
+          'No se puede marcar como no trabajada: la competencia debe ser evaluada en este periodo para cumplir la regla de cobertura mínima de 2 bimestres en el año.',
+        );
+      }
+
       for (const matriculaId of ids) {
         await tx.nota_competencia_periodo.upsert({
           where: {
@@ -369,22 +402,8 @@ export class FinalizacionAsignacionPeriodoService {
         })
       : null;
 
-    // Los bimestres intermedios se pueden finalizar aunque todavía no exista trabajo por
-    // competencia. La única validación curricular adicional se aplica al último bimestre.
-    if (!ultimo || ultimo.id !== periodoAcademicoId) {
-      const validacion = evaluarFinalizacion(
-        { ...configuracion, competencias: [] },
-        null,
-        [],
-      );
-      return {
-        validacion,
-        competencias: configuracion.competencias.map((competencia) => ({
-          ...competencia,
-          noTrabajada: false,
-        })),
-      };
-    }
+    // Se eliminó el retorno prematuro para bimestres intermedios: ahora se evalúan
+    // notas completas de lo trabajado y la regla de cobertura mínima anual en todos los bimestres.
 
     const asignacion = await cliente.asignacion_curso.findUnique({
       where: { id: asignacionCursoId },
@@ -433,16 +452,14 @@ export class FinalizacionAsignacionPeriodoService {
     const configuracionValidada = { ...configuracion, competencias: competenciasAValidar };
     if (!competenciasAValidar.length) {
       let validacion = evaluarFinalizacion(configuracionValidada, null, []);
-      if (ultimo?.id === periodoAcademicoId) {
-        validacion = await this.validarCoberturaAnual(
-          cliente,
-          periodoAcademicoId,
-          seccionId,
-          configuracion.competencias,
-          validacion,
-          periodoActual?.orden ?? 0,
-        );
-      }
+      validacion = await this.validarCoberturaAnual(
+        cliente,
+        periodoAcademicoId,
+        seccionId,
+        configuracion.competencias,
+        validacion,
+        periodoActual?.orden ?? 0,
+      );
       return {
         validacion,
         competencias: configuracion.competencias.map((competencia) => ({
@@ -483,17 +500,15 @@ export class FinalizacionAsignacionPeriodoService {
           competenciasConContenido.some((competencia) => competencia.id === resultado.competenciaId),
       ),
     );
-    if (ultimo?.id === periodoAcademicoId) {
-      validacion = await this.validarCoberturaAnual(
-        cliente,
-        periodoAcademicoId,
-        seccionId,
-        configuracion.competencias,
-        validacion,
-        periodoActual?.orden ?? 0,
-        oficiales.resultados,
-      );
-    }
+    validacion = await this.validarCoberturaAnual(
+      cliente,
+      periodoAcademicoId,
+      seccionId,
+      configuracion.competencias,
+      validacion,
+      periodoActual?.orden ?? 0,
+      oficiales.resultados,
+    );
     return {
       validacion,
       competencias: configuracion.competencias.map((competencia) => ({
@@ -558,11 +573,18 @@ export class FinalizacionAsignacionPeriodoService {
   ): Promise<ResultadoValidacionFinalizacion> {
     const periodo = await cliente.periodo_academico.findUnique({
       where: { id: periodoAcademicoId },
-      select: { anio_escolar_id: true },
+      select: { anio_escolar_id: true, orden: true },
     });
     if (!periodo || !seccionId || !competencias.length) {
       return validacion;
     }
+    const periodosTotales = typeof cliente.periodo_academico.count === 'function'
+      ? await cliente.periodo_academico.count({ where: { anio_escolar_id: periodo.anio_escolar_id } })
+      : 4;
+    const periodosRestantesDespues = Math.max(
+      0,
+      periodosTotales - (periodo.orden ?? ordenPeriodoActual),
+    );
     const matriculas = await cliente.matricula.findMany({
       where: { seccion_grado_anio_id: seccionId, estado: 'CONFIRMADA' },
       select: {
@@ -627,7 +649,7 @@ export class FinalizacionAsignacionPeriodoService {
           periodosValidos.set(periodoAcademicoId, ordenPeriodoActual);
         }
         const periodosTrabajados = [...periodosValidos.values()].sort((a, b) => a - b);
-        if (periodosTrabajados.length < 2) {
+        if (periodosTrabajados.length + periodosRestantesDespues < 2) {
           const persona = matricula.estudiante?.persona;
           const nombreEstudiante = persona
             ? [persona.apellido_paterno, persona.apellido_materno, persona.nombres]
@@ -640,8 +662,10 @@ export class FinalizacionAsignacionPeriodoService {
             estudiante: matricula.id,
             periodos: periodosTrabajados,
             mensaje:
-              `El estudiante ${nombreEstudiante} solo trabajó "${competencia.nombre}" en ` +
-              `${periodosTrabajados.length} bimestre(s) con nivel valido; se requieren al menos 2 bimestres diferentes.`,
+              periodosRestantesDespues === 0
+                ? `El estudiante ${nombreEstudiante} solo trabajó "${competencia.nombre}" en ` +
+                  `${periodosTrabajados.length} bimestre(s) con nivel valido; se requieren al menos 2 bimestres diferentes.`
+                : `La competencia "${competencia.nombre}" debe ser evaluada en este periodo para ${nombreEstudiante}: no tiene periodos previos suficientes y solo resta(n) ${periodosRestantesDespues} periodo(s) posterior(es) para alcanzar el mínimo de 2 bimestres.`,
           });
         }
       }
