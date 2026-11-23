@@ -14,6 +14,14 @@ describe('seleccionarNivelAnual', () => {
       nota(2, 'CALIFICADO', 'A', 3), nota(3, 'CALIFICADO', 'A', 3),
     ])).toEqual({ nivel: 'AD', valorOrdinal: 4, periodoOrigen: 4 });
   });
+  it('mantiene AD en C/B/A/AD aunque la moda sea un empate entre niveles anteriores', () => {
+    expect(seleccionarNivelAnual([
+      nota(1, 'CALIFICADO', 'C', 1),
+      nota(2, 'CALIFICADO', 'B', 2),
+      nota(3, 'CALIFICADO', 'A', 3),
+      nota(4, 'CALIFICADO', 'AD', 4),
+    ])).toEqual({ nivel: 'AD', valorOrdinal: 4, periodoOrigen: 4 });
+  });
   it.each([
     [[nota(1, 'CALIFICADO', 'B', 2), nota(2, 'CALIFICADO', 'A', 3), nota(3, 'CALIFICADO', 'A', 3), nota(4, 'CALIFICADO', 'AD', 4)], 'AD', 4],
     [[nota(1, 'CALIFICADO', 'C', 1), nota(2, 'CALIFICADO', 'B', 2), nota(3, 'CALIFICADO', 'A', 3), nota(4, 'NO_TRABAJADA', null, null)], 'A', 3],
