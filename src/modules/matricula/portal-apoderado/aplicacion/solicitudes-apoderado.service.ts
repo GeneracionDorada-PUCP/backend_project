@@ -95,7 +95,8 @@ export class SolicitudesApoderadoService {
       orderBy: { anio: 'asc' },
     });
     const anioPorAbrir = anios.find((a) => a.activo === estado_anio_escolar.POR_ABRIR) ?? null;
-    const anioActivo = [...anios].reverse().find((a) => a.activo === estado_anio_escolar.ACTIVO) ?? null;
+    const anioActivo =
+      [...anios].reverse().find((a) => a.activo === estado_anio_escolar.ACTIVO) ?? null;
 
     if (anioPorAbrir && anioActivo) {
       const [mAct, mPorAbrir] = await Promise.all([
@@ -138,7 +139,8 @@ export class SolicitudesApoderadoService {
       orderBy: { anio: 'asc' },
     });
     const anioPorAbrir = anios.find((a) => a.activo === estado_anio_escolar.POR_ABRIR) ?? null;
-    const anioActivo = [...anios].reverse().find((a) => a.activo === estado_anio_escolar.ACTIVO) ?? null;
+    const anioActivo =
+      [...anios].reverse().find((a) => a.activo === estado_anio_escolar.ACTIVO) ?? null;
     const anioDefault = anioPorAbrir ?? anioActivo ?? (await this.reglas.obtenerAnioProceso());
 
     if (representados.length === 0 || !anioPorAbrir || !anioActivo) {
@@ -766,6 +768,7 @@ export class SolicitudesApoderadoService {
       gradoActual: null,
       seccionActual: null,
       porcentajeDescuento: 0,
+      motivoDescuento: null,
       ordenPago: null,
       resultadoPromocion: null,
       bloqueoAcademico: null,
