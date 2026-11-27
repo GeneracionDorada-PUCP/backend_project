@@ -7,7 +7,9 @@ import {
   consolidarPromedioNumerico,
   consolidarPromedioCualitativo,
   consolidarPromedioCualitativoPonderado,
+  formatearNotaCuantitativa,
   normalizarNotaCuantitativa,
+  redondearNota,
   type EquivalenciaConNivel,
 } from './consolidacion-notas.js';
 
@@ -19,14 +21,14 @@ const equivalencias: EquivalenciaConNivel[] = [
 ];
 
 describe('motor de consolidación cuantitativa', () => {
-  it('calcula 16, 18 y 19 sin redondear antes de clasificar y muestra 17,67', () => {
+  it('calcula 16, 18 y 19 con decimales, pero muestra y convierte la nota redondeada (18 → AD)', () => {
     const resultado = consolidarPromedioNumerico([16, 18, 19], equivalencias);
     expect(resultado?.promedioExacto.toString()).toBe('17.666666666666666667');
-    expect(resultado?.promedioMostrado).toBe('17.67');
-    expect(resultado?.equivalencia.nombre).toBe('A');
+    expect(resultado?.promedioMostrado).toBe('18');
+    expect(resultado?.equivalencia.nombre).toBe('AD');
   });
 
-  it('calcula el resultado ponderado de las hojas del contenido', () => {
+  it('calcula el resultado ponderado de las hojas del contenido y lo redondea', () => {
     const resultado = consolidarPromedioNumericoPonderado(
       [
         { valor: 12, peso: 1 },
@@ -36,14 +38,27 @@ describe('motor de consolidación cuantitativa', () => {
       equivalencias,
     );
     expect(resultado?.promedioExacto.toString()).toBe('17.7');
-    expect(resultado?.promedioMostrado).toBe('17.70');
-    expect(resultado?.equivalencia.nombre).toBe('A');
+    expect(resultado?.promedioMostrado).toBe('18');
+    expect(resultado?.equivalencia.nombre).toBe('AD');
   });
 
-  it('clasifica 17,995 como A aunque se muestre 18,00', () => {
-    const resultado = consolidarPromedioNumerico([new Prisma.Decimal('17.995')], equivalencias);
-    expect(resultado?.promedioMostrado).toBe('18.00');
-    expect(resultado?.equivalencia.nombre).toBe('A');
+  it('10,5 se redondea a 11 y se convierte como 11 (B)', () => {
+    const resultado = consolidarPromedioNumerico([10, 11], equivalencias);
+    expect(resultado?.promedioExacto.toString()).toBe('10.5');
+    expect(resultado?.promedioMostrado).toBe('11');
+    expect(resultado?.equivalencia.nombre).toBe('B');
+  });
+
+  it('10,4 se redondea a 10 y se convierte como 10 (C)', () => {
+    const resultado = consolidarPromedioNumerico([new Prisma.Decimal('10.4')], equivalencias);
+    expect(resultado?.promedioMostrado).toBe('10');
+    expect(resultado?.equivalencia.nombre).toBe('C');
+  });
+
+  it('redondearNota sube desde la mitad y formatearNotaCuantitativa no muestra decimales', () => {
+    expect(redondearNota('14.5').toString()).toBe('15');
+    expect(redondearNota('14.49').toString()).toBe('14');
+    expect(formatearNotaCuantitativa('19.995')).toBe('20');
   });
 
   it('usa aritmética decimal para el promedio', () => {

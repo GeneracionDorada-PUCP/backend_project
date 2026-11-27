@@ -131,7 +131,7 @@ function crear(encontrada: unknown = matricula) {
         competenciaId: 'c1',
         periodoAcademicoId: 'p1',
         estado: 'CALIFICADO',
-        promedioMostrado: '16.00',
+        promedioMostrado: '16',
         nivelLogro: 'A',
       },
     ]),
@@ -195,8 +195,8 @@ describe('LibretaNotasService', () => {
 
     const biologia = libreta.cursos.find((curso) => curso.curso === 'Biología');
     const fisica = libreta.cursos.find((curso) => curso.curso === 'Física');
-    expect(biologia?.bimestres.map((b) => b.resultado)).toEqual(['16.00', '18.00']);
-    expect(biologia?.calificacionFinal).toBe('17.00');
+    expect(biologia?.bimestres.map((b) => b.resultado)).toEqual(['16', '18']);
+    expect(biologia?.calificacionFinal).toBe('17');
     expect(fisica?.bimestres.map((b) => b.estado)).toEqual(['CALIFICADO', 'PENDIENTE']);
     expect(fisica?.calificacionFinal).toBeNull();
   });
@@ -223,7 +223,7 @@ describe('LibretaNotasService', () => {
           matriculaId: 'matricula',
           competenciaId: 'c1',
           estado: 'CALIFICADO',
-          promedioMostrado: '18.00',
+          promedioMostrado: '18',
           nivelLogro: { nombre: 'A' },
           entregablesAplicables: 1,
           evidenciasCalificadas: 1,
@@ -297,7 +297,7 @@ describe('LibretaNotasService', () => {
     expect(propio?.detalleDisponible).toBe(true);
     expect(propio?.bimestres[0].unidades).not.toHaveLength(0);
     expect(ajeno?.detalleDisponible).toBe(true);
-    expect(ajeno?.bimestres[0].resultado).toBe('12.00');
+    expect(ajeno?.bimestres[0].resultado).toBe('12');
   });
 
   it('el apoderado consulta solo a sus representados', async () => {

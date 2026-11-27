@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -30,7 +31,9 @@ import {
   DIGITOS_CORRELATIVO,
   FRONTEND_URL_POR_DEFECTO,
   INTENTOS_NUMERO_COMPROBANTE,
+  PREFIJO_OPERACION_CAJA,
   PREFIJO_OPERACION_SIN_PAGO,
+  type MedioPagoManual,
   SERIE_BOLETA,
 } from '../pagos.constants.js';
 import {
@@ -59,6 +62,17 @@ const COMPROBANTE_INCLUDE = {
 type ComprobanteConRelaciones = Prisma.comprobante_pagoGetPayload<{
   include: typeof COMPROBANTE_INCLUDE;
 }>;
+
+/** Datos de un pago ya realizado, venga de la pasarela o de la caja del colegio. */
+interface DatosPagoRegistrado {
+  codigoOperacion: string;
+  obligacionId: string;
+  montoCentimos: number;
+  /** Sesión de la pasarela o medio de pago en caja. */
+  referencia: string;
+  tarjetaUltimosDigitos: string | null;
+  titular: string | null;
+}
 
 /**
  * @description Pago en línea mediante la pasarela de pagos: el derecho de matrícula (AD-H06) y,
@@ -258,11 +272,54 @@ export class PagosService {
    * confirmación del navegador), devuelve el comprobante existente.
    */
   private async registrarPago(sesion: SesionPagoConsultada): Promise<ComprobantePagoEntity> {
-    const codigoOperacion = sesion.codigoOperacion ?? sesion.sesionId;
     const obligacionId = sesion.metadatos.obligacionId;
     if (!obligacionId) {
       throw new BadRequestException('La sesión de pago no indica la obligación pagada');
     }
+    return this.registrarTransaccion({
+      codigoOperacion: sesion.codigoOperacion ?? sesion.sesionId,
+      obligacionId,
+      montoCentimos: sesion.montoCentimos,
+      referencia: sesion.sesionId,
+      tarjetaUltimosDigitos: sesion.tarjetaUltimosDigitos,
+      titular: sesion.titularTarjeta,
+    });
+  }
+
+  /**
+   * Registra un pago hecho en el colegio (efectivo, transferencia o depósito): emite el mismo
+   * comprobante que el pago en línea y, si es el derecho de matrícula, confirma la matrícula.
+   * Aplica las mismas reglas de cobro que el pago en línea (por ejemplo, la mora vigente).
+   *
+   * @param obligacionId cobro pagado
+   * @param medioPago medio con el que pagó la familia
+   * @param numeroOperacion número de operación del banco, si lo hay
+   */
+  async registrarPagoManual(
+    obligacionId: string,
+    medioPago: MedioPagoManual,
+    numeroOperacion?: string,
+  ): Promise<ComprobantePagoEntity> {
+    const { obligacion } = await this.estadoCuenta.obtenerCobroPagableEnCaja(obligacionId);
+    const operacion = numeroOperacion?.trim();
+    const comprobante = await this.registrarTransaccion({
+      codigoOperacion: `${PREFIJO_OPERACION_CAJA}-${randomUUID()}`,
+      obligacionId: obligacion.id,
+      montoCentimos: aCentimos(Number(obligacion.monto_total)),
+      referencia: operacion ? `${medioPago} ${operacion}` : medioPago,
+      tarjetaUltimosDigitos: null,
+      titular: null,
+    });
+    this.logger.log(`Pago en caja (${medioPago}) registrado para el cobro ${obligacion.id}`);
+    return comprobante;
+  }
+
+  /**
+   * Registra la transacción pagada, emite el comprobante y confirma la matrícula en una sola
+   * transacción. Es idempotente por código de operación.
+   */
+  private async registrarTransaccion(pago: DatosPagoRegistrado): Promise<ComprobantePagoEntity> {
+    const { codigoOperacion, obligacionId } = pago;
 
     for (let intento = 1; intento <= INTENTOS_NUMERO_COMPROBANTE; intento++) {
       try {
@@ -304,20 +361,20 @@ export class PagosService {
             throw new NotFoundException('La obligación pagada no existe');
           }
 
-          const montoPagado = sesion.montoCentimos / 100;
+          const montoPagado = pago.montoCentimos / 100;
           const transaccion = await tx.pago_transaccion.create({
             data: {
               obligacion_pago_id: obligacion.id,
               codigo_operacion: codigoOperacion,
-              pasarela_transaccion_id: sesion.sesionId,
-              tarjeta_ultimos_digitos: sesion.tarjetaUltimosDigitos,
-              nombre_titular_tarjeta: sesion.titularTarjeta?.slice(0, 150) ?? null,
+              pasarela_transaccion_id: pago.referencia.slice(0, 100),
+              tarjeta_ultimos_digitos: pago.tarjetaUltimosDigitos,
+              nombre_titular_tarjeta: pago.titular?.slice(0, 150) ?? null,
               monto_pagado: montoPagado,
               estado_transaccion: estado_transaccion.PAGADO,
             },
           });
 
-          const cubreDeuda = sesion.montoCentimos >= aCentimos(Number(obligacion.monto_total));
+          const cubreDeuda = pago.montoCentimos >= aCentimos(Number(obligacion.monto_total));
           if (cubreDeuda) {
             await tx.obligacion_pago.update({
               where: { id: obligacion.id },

@@ -142,9 +142,6 @@ export class RevisionSolicitudEntity {
   @ApiProperty({ type: [SeccionVacantesEntity] })
   seccionesDisponibles: SeccionVacantesEntity[];
 
-  @ApiPropertyOptional({ nullable: true, description: 'Sección sugerida para asignar' })
-  seccionSugeridaId: string | null;
-
   @ApiPropertyOptional({ type: ReferenciaNombreEntity, nullable: true })
   seccionAsignada: ReferenciaNombreEntity | null;
 

@@ -73,6 +73,7 @@ import { RegistrarRetiroDto } from './dto/registrar-retiro.dto.js';
 import { UpdateDescuentoMatriculaDto } from './dto/update-descuento-matricula.dto.js';
 import { DescuentosMasivosDto, ItemDescuentoMasivoDto } from './dto/descuentos-masivos.dto.js';
 import { AprobarDescuentosDto } from './dto/aprobar-descuentos.dto.js';
+import { AsignarSeccionMatriculaDto } from './dto/asignar-seccion-matricula.dto.js';
 
 /**
  * @description Controlador del encargado de matrícula (módulo Administración): panel del
@@ -261,6 +262,26 @@ export class MatriculasController {
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<RevisionSolicitudEntity> {
     return this.gestionService.aprobar(id, dto, usuario);
+  }
+
+  @Patch(':id/seccion')
+  @Auditar('ASIGNAR_SECCION_MATRICULA', 'matricula')
+  @ApiOperation({
+    summary: 'Asignar la sección antes de emitir la orden de pago',
+    description:
+      'El encargado elige la sección del grado que le corresponde al estudiante; se verifica la vacante. ' +
+      'Solo para matrículas sin orden de pago.',
+  })
+  @ApiResponse({ status: 200, description: 'Sección asignada' })
+  @ApiResponse({
+    status: 422,
+    description: 'Sin vacantes, sección de otro grado o con orden emitida',
+  })
+  asignarSeccion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AsignarSeccionMatriculaDto,
+  ): Promise<{ matriculaId: string; seccion: { id: string; nombre: string } }> {
+    return this.gestionService.asignarSeccion(id, dto.seccionGradoAnioId);
   }
 
   @Post(':id/observar')

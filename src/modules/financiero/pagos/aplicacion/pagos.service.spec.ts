@@ -171,3 +171,49 @@ describe('PagosService - primera pensión proporcional', () => {
     });
 
 });
+
+describe('PagosService - pago registrado en el colegio', () => {
+  function crearServicio(montoTotal: number) {
+    const service = Object.create(PagosService.prototype) as PagosService;
+    const obtenerCobroPagableEnCaja = vi.fn().mockResolvedValue({
+      obligacion: { id: 'pension-1', monto_total: montoTotal },
+      matriculaId: 'matricula-1',
+    });
+    Object.defineProperty(service, 'estadoCuenta', { value: { obtenerCobroPagableEnCaja } });
+    Object.defineProperty(service, 'logger', { value: { log: vi.fn() } });
+    const conRegistro = service as unknown as {
+      registrarTransaccion: (pago: unknown) => Promise<unknown>;
+    };
+    const registrarTransaccion = vi
+      .spyOn(conRegistro, 'registrarTransaccion')
+      .mockResolvedValue({ id: 'comprobante-1' });
+    return { service, obtenerCobroPagableEnCaja, registrarTransaccion };
+  }
+
+  it('cobra el monto vigente del cobro y guarda el medio y el número de operación', async () => {
+    const { service, obtenerCobroPagableEnCaja, registrarTransaccion } = crearServicio(378.5);
+
+    await service.registrarPagoManual('pension-1', 'TRANSFERENCIA', ' 00123456 ');
+
+    expect(obtenerCobroPagableEnCaja).toHaveBeenCalledWith('pension-1');
+    expect(registrarTransaccion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        obligacionId: 'pension-1',
+        montoCentimos: 37850,
+        referencia: 'TRANSFERENCIA 00123456',
+        tarjetaUltimosDigitos: null,
+        codigoOperacion: expect.stringMatching(/^CAJA-/),
+      }),
+    );
+  });
+
+  it('un pago en efectivo no necesita número de operación', async () => {
+    const { service, registrarTransaccion } = crearServicio(350);
+
+    await service.registrarPagoManual('pension-1', 'EFECTIVO');
+
+    expect(registrarTransaccion).toHaveBeenCalledWith(
+      expect.objectContaining({ referencia: 'EFECTIVO', montoCentimos: 35000 }),
+    );
+  });
+});
