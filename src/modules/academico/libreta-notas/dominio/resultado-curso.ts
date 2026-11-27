@@ -1,5 +1,6 @@
 import { Prisma, estado_entregable, tipo_registro } from '@prisma/client';
 import {
+  formatearNotaCuantitativa,
   ordinalDeNivel,
   resolverNivelCualitativo,
 } from '../../consolidacion-notas/dominio/consolidacion-notas.js';
@@ -173,7 +174,7 @@ function formatear(valor: Prisma.Decimal | null, tipoRegistro: tipo_registro): s
     return null;
   }
   return tipoRegistro === tipo_registro.CUANTITATIVO
-    ? valor.toFixed(2)
+    ? formatearNotaCuantitativa(valor)
     : resolverNivelCualitativo(valor).nombre;
 }
 
@@ -191,7 +192,11 @@ function celdaDeHoja(
   } else if (nodo.calificada) {
     estadoResultado = 'CALIFICADO';
     resultado =
-      tipoRegistro === tipo_registro.CUANTITATIVO ? (nodo.nota?.toFixed(2) ?? null) : nodo.nivel;
+      tipoRegistro === tipo_registro.CUANTITATIVO
+        ? nodo.nota
+          ? formatearNotaCuantitativa(nodo.nota)
+          : null
+        : nodo.nivel;
   }
   return {
     id: nodo.id,

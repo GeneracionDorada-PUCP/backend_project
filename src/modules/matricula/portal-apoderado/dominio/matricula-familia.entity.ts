@@ -35,6 +35,18 @@ export class MatriculaFamiliaEntity {
   @ApiProperty({ description: 'Se pueden inscribir estudiantes nuevos (hay tarifas y grados)' })
   admisionHabilitada: boolean;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Periodo de matrícula del año (AAAA-MM-DD); null si el colegio no lo registró',
+  })
+  periodoMatricula: { inicio: string; fin: string } | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Por qué hoy no se puede iniciar la matrícula (fuera del periodo)',
+  })
+  motivoPeriodo: string | null;
+
   @ApiProperty({ type: [RepresentadoMatriculaEntity] })
   representados: RepresentadoMatriculaEntity[];
 }

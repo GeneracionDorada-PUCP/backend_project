@@ -1,15 +1,24 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { LONGITUD_MAXIMA_MOTIVO_DESCUENTO } from '../../matriculas.constants.js';
 
 export class AprobarSolicitudDto {
-  @ApiPropertyOptional({
+  @ApiProperty({
     description:
-      'Sección del grado destino con vacantes (UUID). Si se omite, se asigna automáticamente la sección con mayor disponibilidad.',
+      'Sección del grado destino con vacantes (UUID); la elige el encargado antes de emitir la orden de pago',
   })
-  @IsOptional()
+  @IsNotEmpty({ message: 'Asigne una sección antes de emitir la orden de pago' })
   @IsUUID('all', { message: 'Seleccione una sección válida' })
-  seccionGradoAnioId?: string;
+  seccionGradoAnioId: string;
 
   @ApiProperty({ description: 'Porcentaje de descuento entre 0 y 100', example: 20 })
   @IsNumber(

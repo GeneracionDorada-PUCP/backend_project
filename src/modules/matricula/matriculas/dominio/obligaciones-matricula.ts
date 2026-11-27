@@ -26,8 +26,8 @@ export interface ObligacionGenerada {
 
 /**
  * Arma el compromiso de pago de una matrícula (AD-H02 criterio 3, CF-H05 criterios 4 y 5): la
- * cuota del derecho de matrícula y una obligación por cada cuota del cronograma de pensiones,
- * todas con el porcentaje de descuento aplicado sobre el monto base institucional.
+ * cuota del derecho de matrícula y una obligación por cada cuota del cronograma de pensiones.
+ * El descuento solo se aplica a las pensiones: el derecho de matrícula es igual para todos.
  *
  * @param tarifas tarifas vigentes del año escolar
  * @param porcentajeDescuento porcentaje de descuento registrado en la matrícula
@@ -41,10 +41,7 @@ export function generarObligacionesMatricula(
   fechaLimiteMatricula: Date,
   fechaConfirmacion: Date,
 ): ObligacionGenerada[] {
-  const matricula = calcularLiquidacion(
-    tarifas.montoMatricula,
-    porcentajeDescuento
-  );
+  const matricula = calcularLiquidacion(tarifas.montoMatricula, 0);
 
   const pension = calcularLiquidacion(
     tarifas.montoPension,

@@ -54,6 +54,22 @@ export class CreateAnioEscolarCompletoDto {
   @IsNotEmpty()
   num_periodos: modalidad_periodo;
 
+  @ApiProperty({
+    description: 'Inicio del periodo de matrícula de las familias (YYYY-MM-DD)',
+    example: '2027-12-01',
+  })
+  @IsDateString({}, { message: 'La fecha de inicio de matrícula no tiene un formato válido' })
+  @IsNotEmpty({ message: 'Indique la fecha de inicio de la matrícula' })
+  fecha_inicio_matricula: string;
+
+  @ApiProperty({
+    description: 'Fin del periodo de matrícula de las familias (YYYY-MM-DD)',
+    example: '2028-02-28',
+  })
+  @IsDateString({}, { message: 'La fecha de fin de matrícula no tiene un formato válido' })
+  @IsNotEmpty({ message: 'Indique la fecha de fin de la matrícula' })
+  fecha_fin_matricula: string;
+
   // ─── Configuración financiera ────────────────────────────────────────────
 
   @ApiProperty({ description: 'Monto de matrícula (S/.)', example: 700 })

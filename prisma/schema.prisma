@@ -17,6 +17,8 @@ model anio_escolar {
   fecha_fin                DateTime                  @db.Date
   activo                   estado_anio_escolar       @default(POR_ABRIR)
   num_periodos             modalidad_periodo
+  fecha_inicio_matricula   DateTime?                 @db.Date
+  fecha_fin_matricula      DateTime?                 @db.Date
   institucion              institucion               @relation(fields: [institucion_id], references: [id], onUpdate: NoAction, map: "fk_anio_escolar_institucion")
   politica_promocion       politica_promocion        @relation(fields: [politica_promocion_id], references: [id], onUpdate: NoAction, map: "fk_anio_escolar_politica_promocion")
   configuracion_evaluacion configuracion_evaluacion?
@@ -425,6 +427,7 @@ model matricula {
   estudiante_id            String                     @db.Uuid
   porcentaje_descuento     Decimal                    @default(0) @db.Decimal(5, 2)
   motivo_descuento         String?                    @db.VarChar(250)
+  seccion_confirmada       Boolean                    @default(false)
   monto_total              Decimal                    @db.Decimal(10, 2)
   estado                   estado_matricula           @default(PENDIENTE)
   fecha_registro           DateTime                   @default(now()) @db.Timestamptz(6)

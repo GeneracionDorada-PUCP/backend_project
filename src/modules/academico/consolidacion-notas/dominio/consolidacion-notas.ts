@@ -144,6 +144,19 @@ export function clasificarPromedio(
   return null;
 }
 
+/**
+ * Redondea una nota cuantitativa al entero, hacia arriba desde la mitad: 10.5 se muestra 11 y
+ * 10.4 se muestra 10. La nota redondeada es la que se ve y la que se convierte a nivel de logro.
+ */
+export function redondearNota(valor: DecimalLike): Prisma.Decimal {
+  return new Prisma.Decimal(valor).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+/** Nota cuantitativa redondeada, lista para mostrarla. */
+export function formatearNotaCuantitativa(valor: DecimalLike): string {
+  return redondearNota(valor).toFixed(0);
+}
+
 export function calcularPromedioNumerico(valores: DecimalLike[]): Prisma.Decimal | null {
   if (!valores.length) {
     return null;
@@ -181,13 +194,15 @@ export function consolidarPromedioNumericoPonderado(
   if (!promedioExacto) {
     return null;
   }
-  const equivalencia = clasificarPromedio(promedioExacto, equivalencias);
+  // La conversión a nivel usa la nota redondeada, la misma que se muestra
+  const promedioRedondeado = redondearNota(promedioExacto);
+  const equivalencia = clasificarPromedio(promedioRedondeado, equivalencias);
   if (!equivalencia) {
     throw new Error('El promedio no pertenece a ninguna equivalencia configurada');
   }
   return {
     promedioExacto,
-    promedioMostrado: promedioExacto.toFixed(2),
+    promedioMostrado: promedioRedondeado.toFixed(0),
     equivalencia,
   };
 }
@@ -225,13 +240,15 @@ export function consolidarPromedioNumerico(
   if (!promedioExacto) {
     return null;
   }
-  const equivalencia = clasificarPromedio(promedioExacto, equivalencias);
+  // La conversión a nivel usa la nota redondeada, la misma que se muestra
+  const promedioRedondeado = redondearNota(promedioExacto);
+  const equivalencia = clasificarPromedio(promedioRedondeado, equivalencias);
   if (!equivalencia) {
     throw new Error('El promedio no pertenece a ninguna equivalencia configurada');
   }
   return {
     promedioExacto,
-    promedioMostrado: promedioExacto.toFixed(2),
+    promedioMostrado: promedioRedondeado.toFixed(0),
     equivalencia,
   };
 }

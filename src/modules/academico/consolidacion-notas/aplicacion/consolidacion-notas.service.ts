@@ -22,6 +22,7 @@ import {
   consolidarPromedioNumericoPonderado,
   consolidarPromedioCualitativoPonderado,
   evidenciaCalificada,
+  formatearNotaCuantitativa,
 } from '../dominio/consolidacion-notas.js';
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
 import {
@@ -290,7 +291,9 @@ export class ConsolidacionNotasService {
       competenciaId: fila.competencia_id,
       periodoAcademicoId: fila.periodo_academico_id,
       estado: this.estadoRespuesta(fila.estado),
-      promedioMostrado: fila.valor_numerico?.toFixed(2) ?? null,
+      promedioMostrado: fila.valor_numerico
+            ? formatearNotaCuantitativa(fila.valor_numerico)
+            : null,
       nivelLogro: fila.nivel_logro?.nombre ?? null,
     }));
   }
@@ -617,7 +620,9 @@ export class ConsolidacionNotasService {
           exoneraciones: 0,
           promedioExacto:
             fila.valor_numerico?.toString() ?? fila.promedio_ordinal?.toString() ?? null,
-          promedioMostrado: fila.valor_numerico?.toFixed(2) ?? null,
+          promedioMostrado: fila.valor_numerico
+            ? formatearNotaCuantitativa(fila.valor_numerico)
+            : null,
           nivelLogro: fila.nivel_logro
             ? {
                 id: fila.nivel_logro_id!,

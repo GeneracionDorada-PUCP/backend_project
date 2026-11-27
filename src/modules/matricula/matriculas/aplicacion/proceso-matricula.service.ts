@@ -230,6 +230,7 @@ export class ProcesoMatriculaService {
           seccionActual: origen.seccionOrigenNombre,
           porcentajeDescuento: origen.porcentajeDescuento,
           motivoDescuento: null,
+          seccionConfirmada: false,
           ordenPago: null,
           resultadoPromocion: origen.resultadoPromocion,
           bloqueoAcademico: origen.bloqueoAcademico,
@@ -404,6 +405,7 @@ export class ProcesoMatriculaService {
       seccionActual: origen?.seccionOrigenNombre ?? null,
       porcentajeDescuento: Number(m.porcentaje_descuento),
       motivoDescuento: m.motivo_descuento,
+      seccionConfirmada: m.seccion_confirmada,
       ordenPago: cuota
         ? {
             obligacionId: cuota.id,
