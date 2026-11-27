@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { estado_anio_escolar } from '../dominio/anio-escolar.types.js';
+import { generarPeriodosSugeridos } from '../../periodos-academicos/dominio/generar-periodos-sugeridos.js';
 import type { CreateAnioEscolarCompletoDto } from '../api/dto/create-anio-escolar-completo.dto.js';
 import type { UpdateAnioEscolarCompletoDto } from '../api/dto/update-anio-escolar-completo.dto.js';
 import type { CambiarEstadoAnioDto } from '../api/dto/cambiar-estado-anio.dto.js';
@@ -336,6 +337,13 @@ export class AniosEscolaresDirectorService {
 
       const politicaId = await this.obtenerPoliticaVigente(tx);
 
+      // Generar periodos académicos sugeridos en estado POR_ABRIR
+      const periodosSugeridos = generarPeriodosSugeridos(
+        fechaInicio,
+        fechaFin,
+        dto.num_periodos,
+      );
+
       // Crear año escolar
       const nuevoAnio = await tx.anio_escolar.create({
         data: {
@@ -346,6 +354,9 @@ export class AniosEscolaresDirectorService {
           fecha_fin: fechaFin,
           activo: estado_anio_escolar.POR_ABRIR,
           num_periodos: dto.num_periodos,
+          periodo_academico: {
+            create: periodosSugeridos,
+          },
           configuracion_pensiones: {
             create: {
               monto_matricula: dto.monto_matricula,
@@ -464,6 +475,28 @@ export class AniosEscolaresDirectorService {
             ...(dto.num_periodos !== undefined && { num_periodos: dto.num_periodos }),
           },
         });
+
+        if (
+          dto.fecha_inicio !== undefined ||
+          dto.fecha_fin !== undefined ||
+          dto.num_periodos !== undefined
+        ) {
+          const tieneDependencias =
+            (await tx.entregable.count({
+              where: { periodo_academico: { anio_escolar_id: id } },
+            })) > 0;
+          if (!tieneDependencias) {
+            await tx.periodo_academico.deleteMany({ where: { anio_escolar_id: id } });
+            const nuevosPeriodos = generarPeriodosSugeridos(
+              fechaInicio,
+              fechaFin,
+              dto.num_periodos ?? anio.num_periodos,
+            );
+            await tx.periodo_academico.createMany({
+              data: nuevosPeriodos.map((p) => ({ ...p, anio_escolar_id: id })),
+            });
+          }
+        }
       }
 
       // ── Actualizar configuración financiera ───────────────────────────────
