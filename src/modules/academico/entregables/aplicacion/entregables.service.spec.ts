@@ -1130,3 +1130,108 @@ describe('EntregablesService - getResumenPonderacion', () => {
     expect(resumen.entregables).toHaveLength(0);
   });
 });
+
+describe('EntregablesService - advertenciasCoberturaMinima', () => {
+  function crearServicioCobertura(entregablesPeriodo: unknown[], notas: unknown[] = []) {
+    const mockPrisma = {
+      asignacion_curso: {
+        findUnique: vi.fn().mockResolvedValue({
+          horario: { seccion_grado_anio: { id: 'sec-1', anio_escolar_id: ANIO_ID } },
+        }),
+      },
+      periodo_academico: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: PERIODO_ID,
+          orden: 3,
+          anio_escolar_id: ANIO_ID,
+          fecha_inicio: new Date('2027-08-01'),
+          fecha_fin: new Date('2027-10-15'),
+        }),
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'p1', orden: 1 },
+          { id: 'p2', orden: 2 },
+          { id: PERIODO_ID, orden: 3 },
+          { id: 'p4', orden: 4 },
+        ]),
+      },
+      matricula: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'm1' }, { id: 'm2' }]),
+      },
+      nota_competencia_periodo: {
+        findMany: vi.fn().mockResolvedValue(notas),
+      },
+      exoneracion: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      entregable: {
+        findMany: vi.fn().mockResolvedValue(entregablesPeriodo),
+      },
+    };
+    const mockCompetencias = {
+      consultar: vi.fn().mockResolvedValue({
+        areaCurricularId: AREA_ID,
+        competencias: [
+          { id: COMPETENCIA_ID, nombre: 'Diseña soluciones' },
+          { id: SEGUNDA_COMPETENCIA_ID, nombre: 'Explica el mundo físico' },
+        ],
+      }),
+    };
+    const service = new EntregablesService(
+      mockPrisma as unknown as PrismaService,
+      mockCompetencias as never,
+    );
+    return { service, mockPrisma };
+  }
+
+  it('oculta la advertencia cuando la competencia ya tiene un entregable publicado en el periodo actual', async () => {
+    const { service } = crearServicioCobertura([
+      {
+        id: 'ent-pub',
+        estado: estado_entregable.HABILITADO,
+        entregable_padre_id: null,
+        competencia_id: COMPETENCIA_ID,
+        competencia: { id: COMPETENCIA_ID, nombre: 'Diseña soluciones' },
+        entregable_competencia: [],
+      },
+      {
+        id: 'ent-borrador',
+        estado: estado_entregable.BORRADOR,
+        entregable_padre_id: null,
+        competencia_id: SEGUNDA_COMPETENCIA_ID,
+        competencia: { id: SEGUNDA_COMPETENCIA_ID, nombre: 'Explica el mundo físico' },
+        entregable_competencia: [],
+      },
+    ]);
+
+    const res = await service.advertenciasCoberturaMinima(ASIGNACION_ID, PERIODO_ID);
+
+    expect(res.aplica).toBe(true);
+    expect(res.advertencias).toHaveLength(1);
+    expect(res.advertencias[0].competenciaId).toBe(SEGUNDA_COMPETENCIA_ID);
+  });
+
+  it('reconoce la competencia heredada desde un padre cuando el subentregable hoja está publicado', async () => {
+    const { service } = crearServicioCobertura([
+      {
+        id: PADRE_ID,
+        estado: estado_entregable.HABILITADO,
+        entregable_padre_id: null,
+        competencia_id: COMPETENCIA_ID,
+        competencia: { id: COMPETENCIA_ID, nombre: 'Diseña soluciones' },
+        entregable_competencia: [],
+      },
+      {
+        id: 'hijo-pub',
+        estado: estado_entregable.CERRADO,
+        entregable_padre_id: PADRE_ID,
+        competencia_id: null,
+        competencia: null,
+        entregable_competencia: [],
+      },
+    ]);
+
+    const res = await service.advertenciasCoberturaMinima(ASIGNACION_ID, PERIODO_ID);
+
+    expect(res.advertencias.map((a) => a.competenciaId)).toEqual([SEGUNDA_COMPETENCIA_ID]);
+  });
+});
