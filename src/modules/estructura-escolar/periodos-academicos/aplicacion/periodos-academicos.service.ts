@@ -103,7 +103,6 @@ export class PeriodosAcademicosService {
           'El año tiene más periodos que los permitidos por su modalidad; revise los datos existentes',
         );
       }
-      // Se cierra primero cualquier periodo abierto para respetar el índice único parcial.
       for (const actual of existentes) {
         const propuesto = normalizados.find((periodo) => periodo.orden === actual.orden);
         const cambiaFechas =
@@ -114,19 +113,42 @@ export class PeriodosAcademicosService {
           await this.validarDependenciasPeriodo(tx, actual.id);
         }
       }
-      await tx.periodo_academico.updateMany({
-        where: { anio_escolar_id: anioEscolarId, estado: estado_periodo.ABIERTO },
-        data: { estado: estado_periodo.CERRADO },
-      });
+
+      const esAnioPorAbrir = anio.activo === 'POR_ABRIR';
       const hoy = new Date();
       hoy.setUTCHours(0, 0, 0, 0);
       const configurados = [];
       for (const periodo of normalizados) {
         const actual = existentes.find((item) => item.orden === periodo.orden);
-        const estado =
-          hoy >= periodo.inicio && hoy <= periodo.fin
-            ? estado_periodo.ABIERTO
-            : estado_periodo.CERRADO;
+        let estado: estado_periodo;
+        let fechaCierre: Date | null = null;
+
+        if (esAnioPorAbrir) {
+          estado = estado_periodo.POR_ABRIR;
+          fechaCierre = null;
+        } else if (actual?.estado === estado_periodo.CERRADO) {
+          estado = estado_periodo.CERRADO;
+          fechaCierre = actual.fecha_cierre ?? this.fechaCierreAlFinalDelDia(periodo.fin);
+        } else if (actual?.estado === estado_periodo.ABIERTO) {
+          estado = estado_periodo.ABIERTO;
+          fechaCierre = null;
+        } else {
+          // Año ACTIVO: periodos nuevos o en estado POR_ABRIR
+          if (hoy < periodo.inicio) {
+            estado = estado_periodo.POR_ABRIR;
+            fechaCierre = null;
+          } else if (hoy >= periodo.inicio && hoy <= periodo.fin) {
+            const hayOtroAbierto = existentes.some(
+              (item) => item.orden !== periodo.orden && item.estado === estado_periodo.ABIERTO,
+            );
+            estado = hayOtroAbierto ? estado_periodo.POR_ABRIR : estado_periodo.ABIERTO;
+            fechaCierre = null;
+          } else {
+            estado = estado_periodo.CERRADO;
+            fechaCierre = this.fechaCierreAlFinalDelDia(periodo.fin);
+          }
+        }
+
         if (actual?.estado === estado_periodo.CERRADO && estado === estado_periodo.ABIERTO) {
           throw new ConflictException('Un periodo CERRADO no se puede reabrir');
         }
@@ -134,7 +156,7 @@ export class PeriodosAcademicosService {
           fecha_inicio: periodo.inicio,
           fecha_fin: periodo.fin,
           estado,
-          fecha_cierre: this.fechaCierreAlFinalDelDia(periodo.fin),
+          fecha_cierre: fechaCierre,
         };
         const record = actual
           ? await tx.periodo_academico.update({
@@ -220,7 +242,7 @@ export class PeriodosAcademicosService {
       );
     }
 
-    const estado = datos.estado ?? estado_periodo.ABIERTO;
+    const estado = datos.estado ?? estado_periodo.POR_ABRIR;
 
     // Validar índice único parcial: solo UN periodo ABIERTO por año escolar
     if (estado === estado_periodo.ABIERTO) {
@@ -393,7 +415,9 @@ export class PeriodosAcademicosService {
     }
     if (datos.fechaFin !== undefined || datos.fecha_fin !== undefined) {
       data.fecha_fin = fin;
-      data.fecha_cierre = this.fechaCierreAlFinalDelDia(fin);
+      if (existing.estado === estado_periodo.CERRADO) {
+        data.fecha_cierre = this.fechaCierreAlFinalDelDia(fin);
+      }
     }
     if (datos.orden !== undefined) {
       data.orden = datos.orden;

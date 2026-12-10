@@ -57,6 +57,7 @@ export class ConsolidacionNotasController {
       query.periodoAcademicoId,
       usuario.id,
       body?.validaciones,
+      body?.confirmarCierre,
     );
   }
 }

@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -30,5 +31,9 @@ export class GuardarConsolidacionDto {
   @ValidateNested({ each: true })
   @Type(() => ValidacionCompetenciaEstudianteDto)
   validaciones?: ValidacionCompetenciaEstudianteDto[];
+
+  @IsOptional()
+  @IsBoolean()
+  confirmarCierre?: boolean;
 }
 

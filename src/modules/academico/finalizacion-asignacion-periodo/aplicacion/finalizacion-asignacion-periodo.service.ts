@@ -172,8 +172,15 @@ export class FinalizacionAsignacionPeriodoService {
             anio_escolar_id: contexto.periodo.anio_escolar_id,
             orden: { lt: contexto.periodo.orden },
           },
-          estado: estado_resultado_competencia.CALIFICADO,
-          nivel_logro_id: { not: null },
+          OR: [
+            {
+              estado: estado_resultado_competencia.CALIFICADO,
+              nivel_logro_id: { not: null },
+            },
+            {
+              estado: estado_resultado_competencia.EXONERADO_SIN_NOTA,
+            },
+          ],
         },
         select: { matricula_id: true, periodo_academico_id: true },
       });
@@ -629,21 +636,27 @@ export class FinalizacionAsignacionPeriodoService {
     const motivos = [...validacion.motivos];
     for (const matricula of matriculas) {
       for (const competencia of competencias) {
+        const resultadoActual = resultadosPeriodoActual.find(
+          (resultado) =>
+            resultado.matriculaId === matricula.id &&
+            resultado.competenciaId === competencia.id,
+        );
+        // Un estudiante exonerado en esta competencia durante el periodo actual no requiere nota
+        // para cumplir la cobertura mínima anual.
+        if (resultadoActual?.estado === estado_resultado_competencia.EXONERADO_SIN_NOTA) {
+          continue;
+        }
         const periodosValidos = new Map(
           filas
             .filter(
               (fila) =>
                 fila.matricula_id === matricula.id &&
                 fila.competencia_id === competencia.id &&
-                fila.estado === estado_resultado_competencia.CALIFICADO &&
-                fila.nivel_logro_id !== null,
+                ((fila.estado === estado_resultado_competencia.CALIFICADO &&
+                  fila.nivel_logro_id !== null) ||
+                  fila.estado === estado_resultado_competencia.EXONERADO_SIN_NOTA),
             )
             .map((fila) => [fila.periodo_academico_id, fila.periodo_academico.orden]),
-        );
-        const resultadoActual = resultadosPeriodoActual.find(
-          (resultado) =>
-            resultado.matriculaId === matricula.id &&
-            resultado.competenciaId === competencia.id,
         );
         if (
           resultadoActual?.estado === estado_resultado_competencia.CALIFICADO &&

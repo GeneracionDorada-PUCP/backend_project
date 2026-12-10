@@ -53,10 +53,12 @@ describe('PeriodosAcademicosService.configurar', () => {
     expect(tx.periodo_academico.create).toHaveBeenCalledTimes(4);
     expect(tx.periodo_academico.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ fecha_cierre: new Date('2027-05-15T04:59:59.000Z') }),
+        data: expect.objectContaining({
+          estado: 'POR_ABRIR',
+          fecha_cierre: null,
+        }),
       }),
     );
-    expect(tx.periodo_academico.updateMany).toHaveBeenCalled();
   });
 
   it('guarda las fechas propuestas para los cuatro bimestres de 2027', async () => {

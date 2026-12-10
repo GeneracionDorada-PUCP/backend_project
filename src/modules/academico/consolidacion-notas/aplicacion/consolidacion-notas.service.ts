@@ -199,6 +199,22 @@ export class ConsolidacionNotasService {
     private readonly promocionService?: PromocionService,
   ) {}
 
+  private async tieneConsolidacionConfirmada(
+    cliente: Cliente,
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+  ): Promise<boolean> {
+    const confirmacion = await cliente.log_auditoria.findFirst({
+      where: {
+        accion: 'CONFIRMAR_CONSOLIDACION_CURSO',
+        entidad_afectada: 'asignacion_curso',
+        entidad_id: asignacionCursoId,
+        datos_despues: { path: ['periodoAcademicoId'], equals: periodoAcademicoId },
+      },
+    });
+    return Boolean(confirmacion);
+  }
+
   async consultar(
     asignacionCursoId: string,
     periodoAcademicoId: string,
@@ -211,15 +227,12 @@ export class ConsolidacionNotasService {
       cuentaUsuarioId,
     );
     const respuesta = await this.leerPersistidos(this.prisma, contexto);
-    const confirmacion = await this.prisma.log_auditoria.findFirst({
-      where: {
-        accion: 'CONFIRMAR_CONSOLIDACION_CURSO',
-        entidad_afectada: 'asignacion_curso',
-        entidad_id: asignacionCursoId,
-        datos_despues: { path: ['periodoAcademicoId'], equals: periodoAcademicoId },
-      },
-    });
-    return { ...respuesta, consolidacionConfirmada: Boolean(confirmacion) };
+    const consolidacionConfirmada = await this.tieneConsolidacionConfirmada(
+      this.prisma,
+      asignacionCursoId,
+      periodoAcademicoId,
+    );
+    return { ...respuesta, consolidacionConfirmada };
   }
 
   async previsualizar(
@@ -233,13 +246,17 @@ export class ConsolidacionNotasService {
       periodoAcademicoId,
       cuentaUsuarioId,
     );
-    // El cierre de contenidos es por asignacion y no debe sellar la etapa colegiada. Mientras el
-    // periodo siga abierto, la consolidacion se recalcula con los aportes de todos los cursos del
-    // area y sus resultados permanecen editables por los docentes autorizados.
+    const consolidacionConfirmada = await this.tieneConsolidacionConfirmada(
+      this.prisma,
+      asignacionCursoId,
+      periodoAcademicoId,
+    );
     if (contexto.periodoEstado === estado_periodo.CERRADO) {
-      return this.leerPersistidos(this.prisma, contexto);
+      const persistida = await this.leerPersistidos(this.prisma, contexto);
+      return { ...persistida, consolidacionConfirmada };
     }
-    return this.calcular(this.prisma, contexto);
+    const calculada = await this.calcular(this.prisma, contexto);
+    return { ...calculada, consolidacionConfirmada };
   }
 
   /**
@@ -362,6 +379,7 @@ export class ConsolidacionNotasService {
     periodoAcademicoId: string,
     cuentaUsuarioId: string,
     validaciones?: ValidacionManualEstudiante[],
+    confirmarCierre = true,
   ): Promise<ConsolidacionNotasRespuesta> {
     const respuestaConsolidacion = await this.prisma.$transaction(
       async (tx) => {
@@ -376,6 +394,16 @@ export class ConsolidacionNotasService {
         if (contexto.periodoEstado !== estado_periodo.ABIERTO) {
           throw new ConflictException(
             'Solo se puede guardar la consolidación de un periodo académico ABIERTO',
+          );
+        }
+        const yaConfirmada = await this.tieneConsolidacionConfirmada(
+          tx,
+          asignacionCursoId,
+          periodoAcademicoId,
+        );
+        if (yaConfirmada) {
+          throw new ConflictException(
+            'La consolidación de competencias de este curso ya fue guardada y se encuentra en modo solo lectura.',
           );
         }
         const resultado = await this.calcular(tx, contexto);
@@ -479,7 +507,8 @@ export class ConsolidacionNotasService {
         }
 
         const notasPersistidas = await this.persistirResultadosOficiales(tx, resultado);
-        const consolidacionConfirmada = resultado.resultados.every((item) => item.completo);
+        const consolidacionConfirmada =
+          confirmarCierre && resultado.resultados.every((item) => item.completo);
         if (consolidacionConfirmada) {
           await tx.log_auditoria.create({
             data: {

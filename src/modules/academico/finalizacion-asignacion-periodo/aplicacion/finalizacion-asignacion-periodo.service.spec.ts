@@ -773,5 +773,28 @@ describe('FinalizacionAsignacionPeriodoService', () => {
       // rechazan escribir si la asignación quedó FINALIZADA (ver sus specs).
       expect(BLOQUEO_ENTREGABLES).toBe(BLOQUEO_ASIGNACION_PERIODO);
     });
+
+    it('no bloquea por COBERTURA_ANUAL_INSUFICIENTE en B3 a un estudiante EXONERADO_SIN_NOTA', async () => {
+      const { service, tx } = crearServicio({
+        periodoOrden: 3,
+        resultados: [
+          {
+            matriculaId: 'm1',
+            competenciaId: COMPETENCIA.id,
+            competencia: COMPETENCIA.nombre,
+            estado: 'EXONERADO_SIN_NOTA',
+            nivelLogroId: null,
+            completo: true,
+            hojasPendientes: [],
+            hojasNoVerificables: [],
+          },
+        ],
+      });
+      vi.spyOn(tx.nota_competencia_periodo, 'findMany').mockResolvedValue([]);
+
+      const respuesta = await service.finalizar(ASIGNACION_ID, PERIODO_ID, CUENTA_ID);
+
+      expect(respuesta.estado).toBe(estado_asignacion_periodo_enum.FINALIZADO);
+    });
   });
 });

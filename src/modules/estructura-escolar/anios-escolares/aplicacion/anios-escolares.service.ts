@@ -13,6 +13,7 @@ import {
   FiltroAnioEscolar,
   estado_anio_escolar,
 } from '../dominio/anio-escolar.types.js';
+import { generarPeriodosSugeridos } from '../../periodos-academicos/dominio/generar-periodos-sugeridos.js';
 
 @Injectable()
 export class AniosEscolaresService {
@@ -112,6 +113,9 @@ export class AniosEscolaresService {
           fecha_fin: fin,
           activo: estadoInicial,
           num_periodos: datos.numPeriodos,
+          periodo_academico: {
+            create: generarPeriodosSugeridos(inicio, fin, datos.numPeriodos),
+          },
         },
         include: {
           institucion: true,

@@ -8,7 +8,9 @@ import {
 } from '@nestjs/common';
 import {
   Prisma,
+  alcance_exoneracion,
   estado_anio_escolar,
+  estado_exoneracion,
   estado_matricula,
   estado_periodo,
   estado_resultado_competencia,
@@ -17,7 +19,10 @@ import {
 import { transaccionEntregables, type ContextoEntregable } from './transaccion-entregables.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
-import { SELECCION_COMPETENCIAS_ADICIONALES } from '../dominio/competencias-entregable.js';
+import {
+  SELECCION_COMPETENCIAS_ADICIONALES,
+  competenciasEfectivas,
+} from '../dominio/competencias-entregable.js';
 import { CompetenciaEntity } from '../../../estructura-escolar/competencias/dominio/competencia.entity.js';
 import {
   DatosRegistroEntregable,
@@ -637,7 +642,10 @@ export class EntregablesService {
     }
 
     const [periodo, periodos, contexto] = await Promise.all([
-      this.prisma.periodo_academico.findUnique({ where: { id: periodoAcademicoId }, select: { id: true, orden: true, anio_escolar_id: true } }),
+      this.prisma.periodo_academico.findUnique({
+        where: { id: periodoAcademicoId },
+        select: { id: true, orden: true, anio_escolar_id: true, fecha_inicio: true, fecha_fin: true },
+      }),
       this.prisma.periodo_academico.findMany({ where: { anio_escolar_id: seccion.anio_escolar_id }, select: { id: true, orden: true }, orderBy: { orden: 'asc' } }),
       this.competenciasExigibles.consultar(asignacionCursoId),
     ]);
@@ -657,15 +665,44 @@ export class EntregablesService {
     if (!matriculas.length) {
       return { aplica, periodoOrden: periodo.orden, totalPeriodos, advertencias: [] };
     }
-    const notas = await this.prisma.nota_competencia_periodo.findMany({
-      where: {
-        matricula_id: { in: matriculas.map((m) => m.id) },
-        competencia_id: { in: contexto.competencias.map((c) => c.id) },
-        estado: estado_resultado_competencia.CALIFICADO,
-        nivel_logro: { nombre: { in: ['AD', 'A', 'B', 'C'] } },
-      },
-      select: { matricula_id: true, competencia_id: true, periodo_academico_id: true },
-    });
+    const matriculaIds = matriculas.map((m) => m.id);
+    const [notas, exoneraciones, competenciasPublicadas] = await Promise.all([
+      this.prisma.nota_competencia_periodo.findMany({
+        where: {
+          matricula_id: { in: matriculaIds },
+          competencia_id: { in: contexto.competencias.map((c) => c.id) },
+          OR: [
+            {
+              estado: estado_resultado_competencia.CALIFICADO,
+              nivel_logro: { nombre: { in: ['AD', 'A', 'B', 'C'] } },
+            },
+            {
+              estado: estado_resultado_competencia.EXONERADO_SIN_NOTA,
+            },
+          ],
+        },
+        select: { matricula_id: true, competencia_id: true, periodo_academico_id: true },
+      }),
+      contexto.areaCurricularId && typeof this.prisma.exoneracion?.findMany === 'function'
+        ? this.prisma.exoneracion.findMany({
+            where: {
+              matricula_id: { in: matriculaIds },
+              area_curricular_id: contexto.areaCurricularId,
+              estado: estado_exoneracion.AUTORIZADA,
+              alcance: { in: [alcance_exoneracion.AREA, alcance_exoneracion.COMPETENCIA] },
+              fecha_inicio: { lte: periodo.fecha_inicio },
+              OR: [{ fecha_fin: null }, { fecha_fin: { gte: periodo.fecha_fin } }],
+            },
+            select: { matricula_id: true, alcance: true, competencia_id: true },
+          })
+        : Promise.resolve([]),
+      this.obtenerCompetenciasPublicadasEnPeriodo(
+        asignacionCursoId,
+        periodoAcademicoId,
+        seccion.id,
+        contexto.areaCurricularId,
+      ),
+    ]);
     const periodosPorClave = new Map<string, Set<string>>();
     for (const nota of notas) {
       const clave = `${nota.matricula_id}:${nota.competencia_id}`;
@@ -673,8 +710,21 @@ export class EntregablesService {
       conjunto.add(nota.periodo_academico_id);
       periodosPorClave.set(clave, conjunto);
     }
+    const estaExonerado = (matriculaId: string, competenciaId: string): boolean =>
+      exoneraciones.some(
+        (ex) =>
+          ex.matricula_id === matriculaId &&
+          (ex.alcance === alcance_exoneracion.AREA || ex.competencia_id === competenciaId),
+      );
     const advertencias = contexto.competencias.flatMap((competencia) => {
-      const conteos = matriculas.map((m) => periodosPorClave.get(`${m.id}:${competencia.id}`)?.size ?? 0);
+      if (competenciasPublicadas.has(competencia.id)) {
+        return [];
+      }
+      const evaluables = matriculas.filter((m) => !estaExonerado(m.id, competencia.id));
+      if (!evaluables.length) {
+        return [];
+      }
+      const conteos = evaluables.map((m) => periodosPorClave.get(`${m.id}:${competencia.id}`)?.size ?? 0);
       const estudiantesAfectados = conteos.filter((n) => n < 2).length;
       if (!estudiantesAfectados) {
         return [];
@@ -685,13 +735,66 @@ export class EntregablesService {
         competenciaId: competencia.id,
         competenciaNombre: competencia.nombre,
         estudiantesAfectados,
-        totalEstudiantes: matriculas.length,
+        totalEstudiantes: evaluables.length,
         periodosConResultadoMinimo: minimo,
         periodosFaltantes: faltantes,
-        mensaje: `${competencia.nombre}: ${estudiantesAfectados} de ${matriculas.length} estudiante(s) aún requiere(n) ${faltantes} periodo(s) con resultado válido para alcanzar la cobertura mínima de 2 periodos.`,
+        mensaje: `${competencia.nombre}: ${estudiantesAfectados} de ${evaluables.length} estudiante(s) aún requiere(n) ${faltantes} periodo(s) con resultado válido para alcanzar la cobertura mínima de 2 periodos.`,
       }];
     });
     return { aplica, periodoOrden: periodo.orden, totalPeriodos, advertencias };
+  }
+
+  private async obtenerCompetenciasPublicadasEnPeriodo(
+    asignacionCursoId: string,
+    periodoAcademicoId: string,
+    seccionGradoAnioId: string,
+    areaCurricularId: string | null,
+  ): Promise<Set<string>> {
+    if (typeof this.prisma.entregable?.findMany !== 'function') {
+      return new Set<string>();
+    }
+    const nodos =
+      (await this.prisma.entregable.findMany({
+        where: {
+          periodo_academico_id: periodoAcademicoId,
+          fecha_eliminacion: null,
+          ...(areaCurricularId
+            ? {
+                asignacion_curso: {
+                  horario: { seccion_grado_anio_id: seccionGradoAnioId },
+                  docente_componente: {
+                    componente_curricular: { area_curricular_id: areaCurricularId },
+                  },
+                },
+              }
+            : { asignacion_curso_id: asignacionCursoId }),
+        },
+        select: {
+          id: true,
+          estado: true,
+          entregable_padre_id: true,
+          competencia_id: true,
+          competencia: { select: { id: true, nombre: true } },
+          entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
+        },
+      })) ?? [];
+
+    const porId = new Map(nodos.map((nodo) => [nodo.id, nodo]));
+    const padresConHijos = new Set(
+      nodos
+        .map((nodo) => nodo.entregable_padre_id)
+        .filter((id): id is string => id !== null),
+    );
+    const cubiertas = new Set<string>();
+    for (const nodo of nodos) {
+      if (padresConHijos.has(nodo.id) || nodo.estado === estado_entregable.BORRADOR) {
+        continue;
+      }
+      for (const comp of competenciasEfectivas(nodo, porId)) {
+        cubiertas.add(comp.id);
+      }
+    }
+    return cubiertas;
   }
 
   /** Recorre cualquier profundidad. Los eliminados no cuentan como habilitados, pero no
