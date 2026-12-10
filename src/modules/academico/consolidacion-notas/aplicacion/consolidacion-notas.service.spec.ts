@@ -208,6 +208,33 @@ describe('ConsolidacionNotasService', () => {
     expect((await servicio.consultar(ASIGNACION, PERIODO, CUENTA)).consolidacionConfirmada).toBe(true);
     expect((await servicio.consultar('otro-curso', PERIODO, CUENTA)).consolidacionConfirmada).toBe(false);
   });
+
+  it('previsualizar informa consolidacionConfirmada=true cuando ya fue sellada', async () => {
+    const { servicio, base } = crearServicio();
+    base.log_auditoria.findFirst.mockResolvedValueOnce({ id: 'confirmacion' });
+    const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+    expect(respuesta.consolidacionConfirmada).toBe(true);
+  });
+
+  it('guardar con confirmarCierre=false guarda validaciones sin sellar el curso', async () => {
+    const { servicio, base } = crearServicio();
+    const respuesta = await servicio.guardar(ASIGNACION, PERIODO, CUENTA, [], false);
+    expect(respuesta.consolidacionConfirmada).toBe(false);
+    expect(base.log_auditoria.create).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ accion: 'CONFIRMAR_CONSOLIDACION_CURSO' }),
+      }),
+    );
+  });
+
+  it('rechaza volver a guardar cuando la consolidación del curso ya fue confirmada', async () => {
+    const { servicio, base } = crearServicio();
+    base.log_auditoria.findFirst.mockResolvedValueOnce({ id: 'confirmacion-previa' });
+    await expect(servicio.guardar(ASIGNACION, PERIODO, CUENTA)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(base.nota_competencia_periodo.upsert).not.toHaveBeenCalled();
+  });
   it('hereda la competencia del padre y no cuenta el padre como evidencia adicional', async () => {
     const { servicio } = crearServicio();
     const respuesta = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
