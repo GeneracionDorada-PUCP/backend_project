@@ -16,6 +16,7 @@ import {
   ExoneracionesService,
   claveCobertura,
 } from '../../exoneraciones/aplicacion/exoneraciones.service.js';
+import { SELECCION_COMPETENCIAS_ADICIONALES } from '../../entregables/dominio/competencias-entregable.js';
 import { resolverLinaje } from '../../entregables/dominio/linaje-entregable.js';
 import {
   calcularAvanceHoja,
@@ -53,7 +54,12 @@ export interface HojaCursoNotas extends Omit<AvanceHoja, 'matriculasIncompletas'
   fechaLimite: Date | null;
   pesoComponente: number;
   unidad: { id: string; titulo: string; pesoComponente: number } | null;
+  /** Competencia principal, propia o heredada de la unidad. */
   competencia: { id: string; nombre: string } | null;
+  /** Todas las competencias que evalúa; la primera es la principal. */
+  competencias: { id: string; nombre: string }[];
+  /** Falso cuando las competencias son de la unidad que contiene a la hoja. */
+  competenciaPropia: boolean;
 }
 
 const SELECCION_NODO = {
@@ -66,6 +72,7 @@ const SELECCION_NODO = {
   entregable_padre_id: true,
   competencia_id: true,
   competencia: { select: { id: true, nombre: true } },
+  entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
   other_entregable: { where: { fecha_eliminacion: null }, select: { id: true } },
   evidencia: {
     select: { matricula_id: true, estado: true, nota_original: true, nivel_logro_id: true },
@@ -253,7 +260,7 @@ export class AvanceCalificacionesService {
       periodo,
       seccion.anio_escolar.configuracion_evaluacion?.tipo_registro,
     );
-    return evaluables.map(({ nodo, competencia, unidad, avance }) => ({
+    return evaluables.map(({ nodo, linaje, unidad, avance }) => ({
       total: avance.total,
       calificados: avance.calificados,
       exonerados: avance.exonerados,
@@ -268,7 +275,9 @@ export class AvanceCalificacionesService {
       unidad,
       // La competencia del padre sirve para consolidación/cobertura, pero no es competencia
       // propia de la hoja hija y no debe mostrarse como tal en Registro de notas.
-      competencia: competencia ?? null,
+      competencia: linaje.competencia,
+      competencias: linaje.competencias,
+      competenciaPropia: linaje.competenciaPropia,
     }));
   }
 
@@ -283,25 +292,25 @@ export class AvanceCalificacionesService {
     const hojas = nodos.filter((nodo) => nodo.other_entregable.length === 0);
     const publicadas = hojas
       .filter((nodo) => nodo.estado !== estado_entregable.BORRADOR)
-      .map((nodo) => ({ nodo, ...resolverLinaje(nodo, porId) }));
+      .map((nodo) => ({ nodo, linaje: resolverLinaje(nodo, porId) }));
     const coberturas = await this.exoneraciones.verificarCoberturasPorLote(this.prisma, {
       areaCurricularId,
       fechaInicio: periodo.fecha_inicio,
       fechaFin: periodo.fecha_fin,
       matriculaIds,
-      hojas: publicadas.map(({ nodo, competencia, ancestros }) => ({
+      hojas: publicadas.map(({ nodo, linaje }) => ({
         id: nodo.id,
-        competenciaId: competencia?.id ?? null,
-        ancestroIds: ancestros.map((ancestro) => ancestro.id),
+        competenciasIds: linaje.competencias.map(({ id }) => id),
+        ancestroIds: linaje.ancestros.map((ancestro) => ancestro.id),
       })),
     });
     return {
       borradores: hojas.length - publicadas.length,
-      evaluables: publicadas.map(({ nodo, competencia, ancestros }) => {
-        const padre = ancestros[0] ? porId.get(ancestros[0].id) : undefined;
+      evaluables: publicadas.map(({ nodo, linaje }) => {
+        const padre = linaje.ancestros[0] ? porId.get(linaje.ancestros[0].id) : undefined;
         return {
           nodo,
-          competencia,
+          linaje,
           unidad: padre
             ? { id: padre.id, titulo: padre.titulo, pesoComponente: Number(padre.peso_componente) }
             : null,

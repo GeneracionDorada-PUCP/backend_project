@@ -193,7 +193,15 @@ export class ReglasMatriculaService {
     return seccion;
   }
 
-  async reservarVacante(tx: Prisma.TransactionClient, seccionGradoAnioId: string): Promise<void> {
+  /**
+   * Bloquea la sección y verifica que tenga vacante. La matrícula que se asigna no cuenta contra
+   * el aforo (puede tener ya esa sección registrada).
+   */
+  async reservarVacante(
+    tx: Prisma.TransactionClient,
+    seccionGradoAnioId: string,
+    matriculaId?: string,
+  ): Promise<void> {
     const filas = await tx.$queryRaw<Array<{ aforo: number }>>`
       SELECT aforo FROM seccion_grado_anio WHERE id = ${seccionGradoAnioId}::uuid FOR UPDATE`;
     if (filas.length === 0) {
@@ -204,6 +212,7 @@ export class ReglasMatriculaService {
       where: {
         seccion_grado_anio_id: seccionGradoAnioId,
         estado: { notIn: ESTADOS_MATRICULA_SIN_VACANTE },
+        ...(matriculaId ? { id: { not: matriculaId } } : {}),
       },
     });
     if (ocupadas >= Number(filas[0].aforo)) {

@@ -14,6 +14,10 @@ import {
   bloquearAsignacionPeriodo,
 } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 import { normalizarNotaCuantitativa } from '../../consolidacion-notas/dominio/consolidacion-notas.js';
+import {
+  SELECCION_COMPETENCIAS_ADICIONALES,
+  competenciasDe,
+} from '../../entregables/dominio/competencias-entregable.js';
 import { resolverLinaje } from '../../entregables/dominio/linaje-entregable.js';
 import {
   ExoneracionesService,
@@ -70,7 +74,7 @@ export interface DetalleCalificacionesRespuesta {
     titulo: string;
     fechaLimite: Date | null;
     peso: number;
-    /** Competencia asociada directamente al entregable; la herencia solo se usa en el calculo. */
+    /** Competencias asociadas directamente al entregable; la herencia solo se usa en el calculo. */
     competencia: string | null;
     /** Título del entregable padre que contiene a la hoja, si existe. */
     unidad: string | null;
@@ -156,7 +160,11 @@ export class CalificacionesService {
         },
         entregable: {
           where: { fecha_eliminacion: null, estado: { not: 'BORRADOR' } },
-          include: { other_entregable: { where: { fecha_eliminacion: null } }, evidencia: true },
+          include: {
+            other_entregable: { where: { fecha_eliminacion: null } },
+            evidencia: true,
+            entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
+          },
         },
       },
     });
@@ -166,6 +174,7 @@ export class CalificacionesService {
         return curso.entregable
           .filter((item) => item.other_entregable.length === 0)
           .map(async (item) => {
+            const competencias = competenciasDe(item);
             const matriculas = await this.prisma.matricula.findMany({
               where: {
                 seccion_grado_anio_id: curso.horario.seccion_grado_anio.id,
@@ -183,9 +192,14 @@ export class CalificacionesService {
               (m) =>
                 !m.exoneracion?.some(
                   (exo) =>
-                    (areaId && exo.area_curricular_id === areaId) ||
-                    exo.entregable_id === item.id ||
-                    (item.competencia_id && exo.competencia_id === item.competencia_id),
+                    (areaId && exo.area_curricular_id === areaId) || exo.entregable_id === item.id,
+                ) &&
+                // Con varias competencias, la nota solo deja de exigirse si todas están exoneradas
+                !(
+                  competencias.length > 0 &&
+                  competencias.every(({ id }) =>
+                    m.exoneracion?.some((exo) => exo.competencia_id === id),
+                  )
                 ),
             );
             return {
@@ -266,6 +280,7 @@ export class CalificacionesService {
           },
         },
         competencia: true,
+        entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
         periodo_academico: true,
         other_entregable: { where: { fecha_eliminacion: null } },
       },
@@ -321,12 +336,13 @@ export class CalificacionesService {
         entregable_padre_id: true,
         competencia_id: true,
         competencia: { select: { id: true, nombre: true } },
+        entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
       },
     });
     const nodoHoja = nodos.find((nodo) => nodo.id === entregableId);
     const linaje = nodoHoja
       ? resolverLinaje(nodoHoja, new Map(nodos.map((nodo) => [nodo.id, nodo])))
-      : { competencia: null, ancestros: [] };
+      : { competencias: [], ancestros: [] };
     const coberturas = await this.exoneraciones.verificarCoberturasPorLote(this.prisma, {
       areaCurricularId:
         entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id,
@@ -336,7 +352,7 @@ export class CalificacionesService {
       hojas: [
         {
           id: entregableId,
-          competenciaId: linaje.competencia?.id ?? null,
+          competenciasIds: linaje.competencias.map(({ id }) => id),
           ancestroIds: linaje.ancestros.map((ancestro) => ancestro.id),
         },
       ],
@@ -362,7 +378,10 @@ export class CalificacionesService {
         // La competencia del padre es contexto de consolidación, no una asociación propia de la hoja.
         // La competencia heredada se usa internamente para cobertura y consolidacion, pero no
         // debe presentarse como asociacion directa de la hoja.
-        competencia: entregable.competencia?.nombre ?? null,
+        competencia:
+          competenciasDe(entregable)
+            .map(({ nombre }) => nombre)
+            .join(' · ') || null,
         unidad: linaje.ancestros[0]?.titulo ?? null,
         estado: entregable.estado,
       },

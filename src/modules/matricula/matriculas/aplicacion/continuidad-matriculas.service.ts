@@ -9,7 +9,6 @@ import { estado_matricula, parentesco, Prisma } from '@prisma/client';
 import type { UsuarioAutenticado } from '../../../../common/types/usuario-autenticado.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { TipoSolicitudMatricula } from '../dominio/estado-proceso.js';
-import { calcularLiquidacion } from '../dominio/liquidacion.js';
 import { RepositorioSolicitudes } from '../dominio/repositorio-solicitudes.js';
 import { ContinuidadIniciadaEntity } from '../dominio/retiro-matricula.entity.js';
 import type { DatosFichaSolicitud } from '../dominio/solicitud-matricula.js';
@@ -106,10 +105,8 @@ export class ContinuidadMatriculasService {
     const anterior = await this.proceso.obtenerFichaVigente(estudianteId);
     const matriculaId = randomUUID();
     const fechaEnvio = new Date();
-    const montoMatricula = calcularLiquidacion(
-      tarifas.montoMatricula,
-      origen.porcentajeDescuento,
-    ).montoNeto;
+    // El descuento es solo de las pensiones: el derecho de matrícula es igual para todos
+    const montoMatricula = tarifas.montoMatricula;
 
     try {
       await this.prisma.$transaction(async (tx) => {

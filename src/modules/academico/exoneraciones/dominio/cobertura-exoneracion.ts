@@ -65,6 +65,25 @@ export function resolverCoberturaExoneracion(
   return cobertura('NO_APLICA', 'No existe una autorización vigente aplicable', null);
 }
 
+/**
+ * Cobertura de una hoja que evalúa varias competencias: se exonera solo si todas lo están. Si
+ * alguna no tiene autorización, la nota sigue siendo exigible para ella.
+ */
+export function resolverCoberturaDeCompetencias(
+  autorizadas: AutorizacionExoneracion[],
+  objetivo: Omit<ObjetivoCobertura, 'competenciaId'>,
+  competenciasIds: string[],
+): CoberturaExoneracionRespuesta {
+  const coberturas = (competenciasIds.length ? competenciasIds : [null]).map((competenciaId) =>
+    resolverCoberturaExoneracion(autorizadas, { ...objetivo, competenciaId }),
+  );
+  return (
+    coberturas.find(({ resultado }) => resultado === 'NO_APLICA') ??
+    coberturas.find(({ resultado }) => resultado === 'NO_VERIFICABLE') ??
+    coberturas[0]
+  );
+}
+
 /** Cobertura cuando el componente no tiene área: ninguna autorización se puede comprobar. */
 export function coberturaSinArea(): CoberturaExoneracionRespuesta {
   return cobertura('NO_VERIFICABLE', 'El componente no tiene área curricular configurada', null);

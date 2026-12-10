@@ -264,7 +264,7 @@ describe('CalificacionesService.obtener', () => {
         hojas: [
           expect.objectContaining({
             id: ENTREGABLE_ID,
-            competenciaId: 'competencia-indaga',
+            competenciasIds: ['competencia-indaga'],
           }),
         ],
       }),
@@ -474,7 +474,10 @@ describe('CalificacionesService.listar', () => {
         include: expect.objectContaining({
           entregable: {
             where: { fecha_eliminacion: null, estado: { not: 'BORRADOR' } },
-            include: { other_entregable: { where: { fecha_eliminacion: null } }, evidencia: true },
+            include: expect.objectContaining({
+              other_entregable: { where: { fecha_eliminacion: null } },
+              evidencia: true,
+            }),
           },
         }),
       }),

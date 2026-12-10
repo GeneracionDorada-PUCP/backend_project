@@ -37,6 +37,8 @@ export interface AnioEscolarConConfiguracionRespuesta {
   anio: number;
   fecha_inicio: string;
   fecha_fin: string;
+  fecha_inicio_matricula: string | null;
+  fecha_fin_matricula: string | null;
   activo: estado_anio_escolar;
   num_periodos: string;
   tieneMatriculas: boolean;
@@ -96,6 +98,8 @@ function mapearAnio(
     anio: number;
     fecha_inicio: Date;
     fecha_fin: Date;
+    fecha_inicio_matricula: Date | null;
+    fecha_fin_matricula: Date | null;
     activo: estado_anio_escolar;
     num_periodos: string;
     configuracion_pensiones: {
@@ -133,6 +137,8 @@ function mapearAnio(
     anio: record.anio,
     fecha_inicio: record.fecha_inicio.toISOString().slice(0, 10),
     fecha_fin: record.fecha_fin.toISOString().slice(0, 10),
+    fecha_inicio_matricula: record.fecha_inicio_matricula?.toISOString().slice(0, 10) ?? null,
+    fecha_fin_matricula: record.fecha_fin_matricula?.toISOString().slice(0, 10) ?? null,
     activo: record.activo,
     num_periodos: record.num_periodos,
     tieneMatriculas,
@@ -262,6 +268,23 @@ export class AniosEscolaresDirectorService {
     }
   }
 
+  /**
+   * Verifica el periodo de matrícula: el inicio no puede ser posterior al fin y la matrícula
+   * debe terminar antes de que acabe el año escolar.
+   */
+  private validarPeriodoMatricula(inicio: Date, fin: Date, finAnio: Date): void {
+    if (fin < inicio) {
+      throw new BadRequestException(
+        'La fecha de fin de matrícula no puede ser anterior a la fecha de inicio de matrícula',
+      );
+    }
+    if (fin > finAnio) {
+      throw new BadRequestException(
+        'El periodo de matrícula debe terminar antes de que finalice el año escolar',
+      );
+    }
+  }
+
   /** Cuenta las obligaciones de pago de un año escolar. */
   private async contarObligaciones(
     anioEscolarId: string,
@@ -272,6 +295,34 @@ export class AniosEscolaresDirectorService {
   }
 
   // ── Métodos públicos ──────────────────────────────────────────────────────
+
+  /** Guarda el periodo de matrícula si el payload lo trae, validado contra el año escolar. */
+  private async actualizarPeriodoMatricula(
+    tx: Prisma.TransactionClient,
+    anio: { id: string; fecha_fin: Date; fecha_inicio_matricula: Date | null; fecha_fin_matricula: Date | null },
+    dto: UpdateAnioEscolarCompletoDto,
+  ): Promise<void> {
+    if (dto.fecha_inicio_matricula === undefined && dto.fecha_fin_matricula === undefined) {
+      return;
+    }
+    const inicio = dto.fecha_inicio_matricula
+      ? new Date(`${dto.fecha_inicio_matricula}T00:00:00.000Z`)
+      : anio.fecha_inicio_matricula;
+    const fin = dto.fecha_fin_matricula
+      ? new Date(`${dto.fecha_fin_matricula}T00:00:00.000Z`)
+      : anio.fecha_fin_matricula;
+    if (!inicio || !fin) {
+      throw new BadRequestException(
+        'Indique la fecha de inicio y la fecha de fin del periodo de matrícula',
+      );
+    }
+    const finAnio = dto.fecha_fin ? new Date(`${dto.fecha_fin}T00:00:00.000Z`) : anio.fecha_fin;
+    this.validarPeriodoMatricula(inicio, fin, finAnio);
+    await tx.anio_escolar.update({
+      where: { id: anio.id },
+      data: { fecha_inicio_matricula: inicio, fecha_fin_matricula: fin },
+    });
+  }
 
   /**
    * GET /anios-escolares
@@ -307,6 +358,9 @@ export class AniosEscolaresDirectorService {
     const fechaInicio = new Date(`${dto.fecha_inicio}T00:00:00.000Z`);
     const fechaFin = new Date(`${dto.fecha_fin}T00:00:00.000Z`);
     this.validarFechas(fechaInicio, fechaFin);
+    const inicioMatricula = new Date(`${dto.fecha_inicio_matricula}T00:00:00.000Z`);
+    const finMatricula = new Date(`${dto.fecha_fin_matricula}T00:00:00.000Z`);
+    this.validarPeriodoMatricula(inicioMatricula, finMatricula, fechaFin);
 
     // Validar cronograma antes de la transacción
     const cuotas = this.validarCronograma(dto.cronograma, dto.numero_pensiones, dto.anio);
@@ -344,6 +398,8 @@ export class AniosEscolaresDirectorService {
           anio: dto.anio,
           fecha_inicio: fechaInicio,
           fecha_fin: fechaFin,
+          fecha_inicio_matricula: inicioMatricula,
+          fecha_fin_matricula: finMatricula,
           activo: estado_anio_escolar.POR_ABRIR,
           num_periodos: dto.num_periodos,
           configuracion_pensiones: {
@@ -395,6 +451,20 @@ export class AniosEscolaresDirectorService {
         throw new BadRequestException(
           'No se puede modificar un año escolar que ya está cerrado',
         );
+      }
+
+      // El periodo de matrícula se puede ajustar (por ejemplo, ampliarlo) aunque ya haya matrículas
+      const camposPeriodoMatricula = ['fecha_inicio_matricula', 'fecha_fin_matricula'];
+      const soloPeriodoMatricula = Object.entries(dto).every(
+        ([campo, valor]) => valor === undefined || camposPeriodoMatricula.includes(campo),
+      );
+      await this.actualizarPeriodoMatricula(tx, anio, dto);
+      if (soloPeriodoMatricula) {
+        const actualizado = await tx.anio_escolar.findUniqueOrThrow({
+          where: { id },
+          include: INCLUDE_CONFIGURACION,
+        });
+        return mapearAnio(actualizado);
       }
 
       // Si el año está POR_ABRIR y ya tiene al menos una matrícula registrada, rechazar cualquier modificación

@@ -153,16 +153,17 @@ export class MatriculasService {
       );
     }
 
+    // El descuento solo se aplica a las pensiones: el derecho de matrícula es igual para todos
     const recalculables = matricula.obligacion_pago.filter(
       (o) =>
-        o.tipo_pago !== tipo_pago.COBRO_ADICIONAL &&
-        ESTADOS_RECALCULABLES.includes(o.estado_obligacion),
+        o.tipo_pago === tipo_pago.PENSION && ESTADOS_RECALCULABLES.includes(o.estado_obligacion),
     );
-    const cuotaMatricula = recalculables.find((o) => o.tipo_pago === tipo_pago.MATRICULA);
+    const pensionesNoModificables = matricula.obligacion_pago.filter(
+      (o) =>
+        o.tipo_pago === tipo_pago.PENSION && !ESTADOS_RECALCULABLES.includes(o.estado_obligacion),
+    ).length;
 
     await this.prisma.$transaction(async (tx) => {
-      let montoMatricula = Number(matricula.monto_total);
-
       for (const obligacion of recalculables) {
         const liquidacion = calcularLiquidacion(Number(obligacion.monto_base), porcentajeDescuento);
         const montoTotal = liquidacion.montoNeto + Number(obligacion.mora_calculada);
@@ -170,9 +171,6 @@ export class MatriculasService {
           where: { id: obligacion.id },
           data: { descuento_aplicado: liquidacion.descuento, monto_total: montoTotal },
         });
-        if (obligacion.id === cuotaMatricula?.id) {
-          montoMatricula = liquidacion.montoNeto;
-        }
       }
 
       await tx.matricula.update({
@@ -180,22 +178,19 @@ export class MatriculasService {
         data: {
           porcentaje_descuento: porcentajeDescuento,
           motivo_descuento: normalizarMotivoDescuento(porcentajeDescuento, motivoDescuento),
-          monto_total: montoMatricula,
         },
       });
     });
 
     this.logger.log(`Descuento de la matrícula ${id} actualizado a ${porcentajeDescuento}%`);
 
-    const advertencias: string[] = [];
-    if (!cuotaMatricula) {
+    const advertencias: string[] = [
+      'El descuento se aplica a las pensiones; el derecho de matrícula es igual para todos',
+    ];
+    if (pensionesNoModificables > 0) {
       advertencias.push(
-        'El derecho de matrícula ya fue pagado; el nuevo descuento se aplica a las pensiones pendientes',
+        `${pensionesNoModificables} pensión(es) ya pagada(s) o cerrada(s) no se modificaron`,
       );
-    }
-    const pagadas = matricula.obligacion_pago.length - recalculables.length;
-    if (pagadas > 0) {
-      advertencias.push(`${pagadas} cobro(s) ya pagado(s) o cerrado(s) no se modificaron`);
     }
 
     return Object.assign(new ResultadoMatriculaEntity(), await this.obtener(id), {
@@ -514,7 +509,7 @@ export class MatriculasService {
 
   /**
    * Endpoint POST /matriculas/aprobar-descuentos (Admin)
-   * Asigna automáticamente la sección con mayor cantidad de vacantes libres (si aún no tiene sección),
+   * Exige que el encargado haya elegido la sección de cada estudiante de la bandeja de descuentos,
    * genera sus registros en obligacion_pago aplicando el descuento final y avanza a PENDIENTE_PAGO.
    */
   async aprobarDescuentos(matriculaIds?: string[]): Promise<{
@@ -532,12 +527,15 @@ export class MatriculasService {
       where.id = { in: matriculaIds };
     }
 
-    const candidatos = await this.prisma.matricula.findMany({
+    const pendientes = await this.prisma.matricula.findMany({
       where,
       include: {
         anio_escolar: true,
       },
     });
+    // Una ficha enviada se aprueba en su revisión, que emite su propia orden de pago
+    const conFicha = await this.solicitudes.obtenerUltimasSolicitudes(pendientes.map((m) => m.id));
+    const candidatos = pendientes.filter((m) => !conFicha.has(m.id));
 
     if (matriculaIds && matriculaIds.length > 0 && candidatos.length !== matriculaIds.length) {
       const encontrados = new Set(candidatos.map((c) => c.id));
@@ -545,6 +543,22 @@ export class MatriculasService {
       throw new UnprocessableEntityException(
         `Las siguientes matrículas no existen o no están en etapa PENDIENTE_VALIDACION_DESCUENTO: ${faltantes.join(', ')}`,
       );
+    }
+
+    // La sección la elige el encargado en la bandeja; no se asigna automáticamente
+    // Una sección provisional (guardada solo por el grado) no cuenta: debe confirmarla el encargado
+    const sinSeccion = candidatos.filter((c) => !c.seccion_grado_anio_id || !c.seccion_confirmada);
+    if (sinSeccion.length > 0) {
+      const estudiantes = await this.prisma.estudiante.findMany({
+        where: { id: { in: sinSeccion.map((c) => c.estudiante_id) } },
+        select: { persona: { select: { nombres: true, apellido_paterno: true } } },
+      });
+      throw new UnprocessableEntityException([
+        'Asigne la sección de cada estudiante antes de generar las órdenes de pago',
+        ...estudiantes.map(
+          (e) => `Sin sección: ${e.persona.nombres} ${e.persona.apellido_paterno}`,
+        ),
+      ]);
     }
 
     const matriculasProcesadas: MatriculaEntity[] = [];
@@ -565,31 +579,7 @@ export class MatriculasService {
         hoy,
       );
 
-      // Determinar grado destino para asignar la sección más libre si aún no tiene sección
-      let gradoDestinoId: string | null = null;
-      if (!matricula.seccion_grado_anio_id) {
-        const solicitud = await this.solicitudes.obtenerUltimaSolicitud(matricula.id);
-        if (solicitud?.gradoDestinoId) {
-          gradoDestinoId = solicitud.gradoDestinoId;
-        } else {
-          const [origen] = await this.reglas.buscarOrigenesContinuidad(anio, [
-            matricula.estudiante_id,
-          ]);
-          gradoDestinoId = origen?.gradoDestino?.id ?? null;
-        }
-      }
-
       const actualizada = await this.prisma.$transaction(async (tx) => {
-        let seccionAsignadaId = matricula.seccion_grado_anio_id;
-        if (!seccionAsignadaId && gradoDestinoId) {
-          const equilibrada = await this.reglas.asignarSeccionEquilibrada(
-            tx,
-            anio.id,
-            gradoDestinoId,
-          );
-          seccionAsignadaId = equilibrada.id;
-        }
-
         await tx.obligacion_pago.createMany({
           data: obligaciones.map((o) => ({
             matricula_id: matricula.id,
@@ -608,7 +598,6 @@ export class MatriculasService {
         return tx.matricula.update({
           where: { id: matricula.id },
           data: {
-            ...(seccionAsignadaId ? { seccion_grado_anio_id: seccionAsignadaId } : {}),
             monto_total: obligaciones[0].montoTotal,
             fecha_modificacion: new Date(),
           },

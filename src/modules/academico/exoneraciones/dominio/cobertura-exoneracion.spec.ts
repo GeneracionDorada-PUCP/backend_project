@@ -98,7 +98,7 @@ describe('ExoneracionesService.verificarCoberturasPorLote', () => {
     fechaInicio: objetivo.fechaInicio,
     fechaFin: objetivo.fechaFin,
     matriculaIds: ['m1', 'm2'],
-    hojas: [{ id: 'hoja', competenciaId: 'competencia-heredada', ancestroIds: ['padre'] }],
+    hojas: [{ id: 'hoja', competenciasIds: ['competencia-heredada'], ancestroIds: ['padre'] }],
   };
 
   it('resuelve cada matrícula y hoja con una sola consulta', async () => {
@@ -121,6 +121,33 @@ describe('ExoneracionesService.verificarCoberturasPorLote', () => {
     expect(findMany).toHaveBeenCalledOnce();
     expect(coberturas.get('m1:hoja')?.resultado).toBe('APLICA');
     expect(coberturas.get('m2:hoja')?.resultado).toBe('NO_APLICA');
+  });
+
+  it('una hoja con varias competencias solo queda exonerada si todas lo están', async () => {
+    const exonerada = (competencia_id: string, matricula_id: string) => ({
+      ...autorizacion({ alcance: alcance_exoneracion.COMPETENCIA, competencia_id }),
+      matricula_id,
+    });
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([exonerada('c1', 'm1'), exonerada('c1', 'm2'), exonerada('c2', 'm2')]);
+    const service = new ExoneracionesService({} as never);
+
+    const coberturas = await service.verificarCoberturasPorLote(
+      { exoneracion: { findMany } } as never,
+      {
+        ...consulta,
+        hojas: [
+          { id: 'hoja', competenciasIds: ['c1', 'c2'], ancestroIds: [] },
+          { id: 'hoja', clave: 'hoja:c1', competenciasIds: ['c1'], ancestroIds: [] },
+        ],
+      },
+    );
+
+    // m1 está exonerado solo de c1: la nota se sigue exigiendo para c2
+    expect(coberturas.get('m1:hoja')?.resultado).toBe('NO_APLICA');
+    expect(coberturas.get('m1:hoja:c1')?.resultado).toBe('APLICA');
+    expect(coberturas.get('m2:hoja')?.resultado).toBe('APLICA');
   });
 
   it('sin área curricular no se puede verificar ninguna exoneración', async () => {

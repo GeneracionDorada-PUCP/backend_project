@@ -1,5 +1,6 @@
 import { Prisma, estado_entregable, tipo_registro } from '@prisma/client';
 import {
+  formatearNotaCuantitativa,
   ordinalDeNivel,
   resolverNivelCualitativo,
 } from '../../consolidacion-notas/dominio/consolidacion-notas.js';
@@ -28,6 +29,8 @@ export interface NodoCursoLibreta {
   /** Falso cuando tiene hijos vigentes, aunque sean borradores. */
   esHoja: boolean;
   competencia: { id: string; nombre: string } | null;
+  /** Todas las competencias que evalúa; la primera es la principal. */
+  competencias?: { id: string; nombre: string }[];
   cobertura: ResultadoCoberturaExoneracion;
   calificada: boolean;
   nota: Prisma.Decimal | null;
@@ -173,7 +176,7 @@ function formatear(valor: Prisma.Decimal | null, tipoRegistro: tipo_registro): s
     return null;
   }
   return tipoRegistro === tipo_registro.CUANTITATIVO
-    ? valor.toFixed(2)
+    ? formatearNotaCuantitativa(valor)
     : resolverNivelCualitativo(valor).nombre;
 }
 
@@ -191,7 +194,11 @@ function celdaDeHoja(
   } else if (nodo.calificada) {
     estadoResultado = 'CALIFICADO';
     resultado =
-      tipoRegistro === tipo_registro.CUANTITATIVO ? (nodo.nota?.toFixed(2) ?? null) : nodo.nivel;
+      tipoRegistro === tipo_registro.CUANTITATIVO
+        ? nodo.nota
+          ? formatearNotaCuantitativa(nodo.nota)
+          : null
+        : nodo.nivel;
   }
   return {
     id: nodo.id,
@@ -201,6 +208,7 @@ function celdaDeHoja(
     pesoComponente: nodo.pesoComponente,
     fechaLimite: nodo.fechaLimite,
     competencia: nodo.competencia,
+    ...(nodo.competencias ? { competencias: nodo.competencias } : {}),
     unidad: null,
     estadoResultado,
     resultado,

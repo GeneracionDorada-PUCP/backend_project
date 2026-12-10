@@ -75,6 +75,19 @@ export interface LineaReporte extends ObligacionReporteEntity {
  * recaudados, pendientes, vencidos y mora; detalle por estudiante y exportación según los
  * filtros elegidos. La mora de las pensiones se calcula a la fecha de corte (AD-H10).
  */
+/** Una palabra de la búsqueda: código, DNI, nombres o apellidos del estudiante. */
+function coincidenciaEstudiante(palabra: string): Prisma.estudianteWhereInput {
+  return {
+    OR: [
+      { codigo_estudiante: { contains: palabra, mode: 'insensitive' } },
+      { persona: { dni: { contains: palabra } } },
+      { persona: { nombres: { contains: palabra, mode: 'insensitive' } } },
+      { persona: { apellido_paterno: { contains: palabra, mode: 'insensitive' } } },
+      { persona: { apellido_materno: { contains: palabra, mode: 'insensitive' } } },
+    ],
+  };
+}
+
 @Injectable()
 export class ReportePagosService {
   constructor(private readonly prisma: PrismaService) {}
@@ -287,17 +300,8 @@ export class ReportePagosService {
         ...(filtro.gradoId ? { seccion_grado_anio: { grado_id: filtro.gradoId } } : {}),
         estudiante: {
           fecha_eliminacion: null,
-          ...(termino
-            ? {
-                OR: [
-                  { codigo_estudiante: { contains: termino, mode: 'insensitive' } },
-                  { persona: { dni: { contains: termino } } },
-                  { persona: { nombres: { contains: termino, mode: 'insensitive' } } },
-                  { persona: { apellido_paterno: { contains: termino, mode: 'insensitive' } } },
-                  { persona: { apellido_materno: { contains: termino, mode: 'insensitive' } } },
-                ],
-              }
-            : {}),
+          // Cada palabra debe aparecer en algún dato: así se encuentra por nombre completo
+          ...(termino ? { AND: termino.split(/\s+/).map(coincidenciaEstudiante) } : {}),
         },
       },
     };

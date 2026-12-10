@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Headers,
@@ -31,6 +32,7 @@ import { PagosService } from '../aplicacion/pagos.service.js';
 import { ComprobantePagoEntity } from '../dominio/comprobante-pago.entity.js';
 import { ConfirmacionPagoEntity } from '../dominio/confirmacion-pago.entity.js';
 import { SesionPagoEntity } from '../dominio/sesion-pago.entity.js';
+import { RegistrarPagoManualDto } from './dto/registrar-pago-manual.dto.js';
 import { SesionPagoParamDto } from './dto/sesion-pago-param.dto.js';
 
 /**
@@ -64,6 +66,27 @@ export class PagosController {
     @Param('obligacionId', ParseUUIDPipe) obligacionId: string,
   ): Promise<SesionPagoEntity> {
     return this.pagosService.iniciarPago(usuario, obligacionId);
+  }
+
+  @Post('cobros/:obligacionId/pago-manual')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Rol.ADMINISTRADOR, Rol.DIRECTOR)
+  @ApiBearerAuth()
+  @Auditar('REGISTRAR_PAGO_MANUAL', 'obligacion_pago')
+  @ApiOperation({
+    summary: 'Registrar el pago de una cuota hecho en el colegio',
+    description:
+      'Para pagos en efectivo, por transferencia o depósito. Emite el comprobante y, si es el ' +
+      'derecho de matrícula, deja al estudiante matriculado.',
+  })
+  @ApiResponse({ status: 201, type: ComprobantePagoEntity })
+  @ApiResponse({ status: 404, description: 'Cobro no encontrado' })
+  @ApiResponse({ status: 422, description: 'El cobro ya se pagó o aún no se puede pagar' })
+  registrarPagoManual(
+    @Param('obligacionId', ParseUUIDPipe) obligacionId: string,
+    @Body() dto: RegistrarPagoManualDto,
+  ): Promise<ComprobantePagoEntity> {
+    return this.pagosService.registrarPagoManual(obligacionId, dto.medioPago, dto.numeroOperacion);
   }
 
   @Get('sesiones/:sesionId/confirmacion')

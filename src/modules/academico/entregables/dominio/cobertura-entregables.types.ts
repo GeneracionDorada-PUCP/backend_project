@@ -18,7 +18,7 @@ export interface CompetenciaExigibleItem {
 
 /**
  * Representa un entregable hoja evaluable (nodo terminal vigente sin hijos vigentes).
- * Incluye la competencia (directa o heredada) y la fecha verificable de evaluación para resolver
+ * Incluye la competencia (directa o heredada; si evalúa varias, hay una fila por competencia) y la fecha verificable de evaluación para resolver
  * exoneraciones temporales parciales (PV-05).
  */
 export interface HojaEvaluableItem {
