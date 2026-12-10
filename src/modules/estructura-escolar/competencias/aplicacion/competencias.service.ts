@@ -7,6 +7,7 @@ import {
   DatosActualizacionCompetencia,
   FiltroCompetencia,
 } from '../dominio/competencia.types.js';
+import { competenciaAplicaAGrado } from '../../competencias-exigibles/dominio/correspondencia-grado-ciclo.js';
 
 @Injectable()
 export class CompetenciasService {
@@ -24,6 +25,47 @@ export class CompetenciasService {
     });
     if (!area) {
       throw new BadRequestException(`Área curricular con id '${id}' no existe o ha sido eliminada`);
+    }
+  }
+
+  /** Sincroniza una competencia con los componentes-grado del mismo área que coincidan con su ciclo. */
+  private async sincronizarConComponentes(
+    competenciaId: string,
+    areaId: string,
+    ciclo: string,
+    limpiarPrevias: boolean,
+  ): Promise<void> {
+    if (limpiarPrevias) {
+      await this.prisma.componente_grado_competencia.deleteMany({
+        where: { competencia_id: competenciaId },
+      });
+    }
+    const ofertas = await this.prisma.componente_grado.findMany({
+      where: {
+        componente_curricular: {
+          area_curricular_id: areaId,
+          fecha_eliminacion: null,
+        },
+      },
+      select: {
+        componente_curricular_id: true,
+        grado_id: true,
+        grado: { select: { nombre: true, edad_inferior: true } },
+      },
+    });
+    const asociaciones = ofertas
+      .filter((oferta) => competenciaAplicaAGrado(ciclo, oferta.grado))
+      .map((oferta) => ({
+        componente_curricular_id: oferta.componente_curricular_id,
+        grado_id: oferta.grado_id,
+        competencia_id: competenciaId,
+        ciclo_aplicable: ciclo,
+      }));
+    if (asociaciones.length > 0) {
+      await this.prisma.componente_grado_competencia.createMany({
+        data: asociaciones,
+        skipDuplicates: true,
+      });
     }
   }
 
@@ -49,6 +91,8 @@ export class CompetenciasService {
         area_curricular: true,
       },
     });
+
+    await this.sincronizarConComponentes(record.id, record.area_curricular_id, record.ciclo, false);
 
     return CompetenciaEntity.fromPrisma(record);
   }
@@ -106,6 +150,8 @@ export class CompetenciasService {
       throw new NotFoundException(`Competencia con id '${id}' no encontrada`);
     }
 
+    await this.sincronizarConComponentes(record.id, record.area_curricular_id, record.ciclo, false);
+
     return CompetenciaEntity.fromPrisma(record);
   }
 
@@ -150,6 +196,10 @@ export class CompetenciasService {
         area_curricular: true,
       },
     });
+
+    if (areaId !== undefined || datos.ciclo !== undefined) {
+      await this.sincronizarConComponentes(updated.id, updated.area_curricular_id, updated.ciclo, true);
+    }
 
     return CompetenciaEntity.fromPrisma(updated);
   }

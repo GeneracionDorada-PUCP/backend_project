@@ -12,6 +12,7 @@ import {
   DatosActualizacionComponenteCurricular,
   FiltroComponenteCurricular,
 } from '../dominio/componente-curricular.types.js';
+import { competenciaAplicaAGrado } from '../../competencias-exigibles/dominio/correspondencia-grado-ciclo.js';
 
 /** Relaciones que se cargan siempre para armar la respuesta del componente. */
 const INCLUDE_COMPONENTE = {
@@ -54,7 +55,7 @@ export class ComponentesCurricularesService {
     const idsUnicos = [...new Set(gradoIds)];
     const grados = await this.prisma.grado.findMany({
       where: { id: { in: idsUnicos }, fecha_eliminacion: null, vigente: true },
-      select: { id: true },
+      select: { id: true, area_curricular_id: true },
     });
     if (grados.length !== idsUnicos.length) {
       const encontrados = new Set(grados.map((grado) => grado.id));
@@ -79,6 +80,50 @@ export class ComponentesCurricularesService {
       );
     }
     throw error;
+  }
+
+  /** Sincroniza las competencias exigibles del área que aplican a los grados del componente. */
+  private async sincronizarCompetenciasExigibles(
+    tx: Prisma.TransactionClient,
+    componenteId: string,
+    areaId: string | null,
+    gradoIds: string[],
+    limpiarPrevias: boolean,
+  ): Promise<void> {
+    if (limpiarPrevias) {
+      await tx.componente_grado_competencia.deleteMany({
+        where: { componente_curricular_id: componenteId },
+      });
+    }
+    if (!areaId || gradoIds.length === 0) {
+      return;
+    }
+    const [grados, competencias] = await Promise.all([
+      tx.grado.findMany({
+        where: { id: { in: gradoIds } },
+        select: { id: true, nombre: true, edad_inferior: true },
+      }),
+      tx.competencia.findMany({
+        where: { area_curricular_id: areaId, fecha_eliminacion: null },
+        select: { id: true, ciclo: true },
+      }),
+    ]);
+    const asociaciones = grados.flatMap((grado) =>
+      competencias
+        .filter((comp) => competenciaAplicaAGrado(comp.ciclo, grado))
+        .map((comp) => ({
+          componente_curricular_id: componenteId,
+          grado_id: grado.id,
+          competencia_id: comp.id,
+          ciclo_aplicable: comp.ciclo,
+        })),
+    );
+    if (asociaciones.length > 0) {
+      await tx.componente_grado_competencia.createMany({
+        data: asociaciones,
+        skipDuplicates: true,
+      });
+    }
   }
 
   /**
@@ -114,7 +159,7 @@ export class ComponentesCurricularesService {
             anio_fin: null,
             fecha_eliminacion: null,
           },
-          select: { id: true },
+          select: { id: true, area_curricular_id: true },
         });
         await tx.componente_grado.createMany({
           data: datos.gradoIds.map((gradoId) => ({
@@ -122,6 +167,9 @@ export class ComponentesCurricularesService {
             grado_id: gradoId,
           })),
         });
+        if (areaId) {
+          await this.sincronizarCompetenciasExigibles(tx, componente.id, areaId, datos.gradoIds, false);
+        }
         return componente;
       });
     } catch (error) {
@@ -212,7 +260,7 @@ export class ComponentesCurricularesService {
         codigo: { equals: codigo, mode: 'insensitive' },
         ...(excluirId ? { id: { not: excluirId } } : {}),
       },
-      select: { id: true },
+      select: { id: true, area_curricular_id: true },
       take: 1,
     });
     if (existentes.length) {
@@ -256,7 +304,7 @@ export class ComponentesCurricularesService {
         anio_inicio: { lte: anioEscolar.anio },
         anio_fin: null,
       },
-      select: { id: true },
+      select: { id: true, area_curricular_id: true },
     });
 
     if (!existing) {
@@ -305,6 +353,19 @@ export class ComponentesCurricularesService {
             })),
             skipDuplicates: true,
           });
+        }
+        if (datos.areaCurricularId !== undefined || datos.gradoIds !== undefined) {
+          const areaEfectiva =
+            datos.areaCurricularId !== undefined ? datos.areaCurricularId : existing.area_curricular_id;
+          const gradosEfectivos =
+            datos.gradoIds ??
+            (
+              await tx.componente_grado.findMany({
+                where: { componente_curricular_id: id },
+                select: { grado_id: true },
+              })
+            ).map((fila) => fila.grado_id);
+          await this.sincronizarCompetenciasExigibles(tx, id, areaEfectiva, gradosEfectivos, true);
         }
       });
     } catch (error) {

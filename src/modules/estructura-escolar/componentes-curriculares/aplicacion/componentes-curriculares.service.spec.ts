@@ -133,4 +133,66 @@ describe('ComponentesCurricularesService ciclo por año', () => {
       servicio.update(COMPONENTE_ID, { nombre: 'X', anioEscolarId: ANIO_ID }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  it('al crear un curso con área sincroniza automáticamente componente_grado_competencia respetando grado/ciclo', async () => {
+    const { servicio, prisma } = crearServicio();
+    const AREA_ID = '33333333-3333-4333-8333-333333333333';
+    prisma.grado.findMany.mockResolvedValueOnce([{ id: 'g4' }, { id: 'g5' }]);
+    const createManyCgc = vi.fn().mockResolvedValue({ count: 3 });
+    prisma.$transaction.mockImplementationOnce(async (callback: (tx: unknown) => Promise<unknown>) =>
+      callback({
+        componente_curricular: { create: vi.fn().mockResolvedValue({ id: COMPONENTE_ID }) },
+        componente_grado: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+        grado: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'g4', nombre: '4to de Secundaria', edad_inferior: 14 },
+            { id: 'g5', nombre: '5to de Secundaria', edad_inferior: 15 },
+          ]),
+        },
+        competencia: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'c-todos', ciclo: 'Todos los grados' },
+            { id: 'c-solo-4', ciclo: '4to de Secundaria' },
+          ]),
+        },
+        componente_grado_competencia: {
+          deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+          createMany: createManyCgc,
+        },
+      }),
+    );
+
+    await servicio.create({
+      nombre: 'Educación Física',
+      codigo: 'EDF-01',
+      horasSemanas: 2,
+      areaCurricularId: AREA_ID,
+      gradoIds: ['g4', 'g5'],
+      anioEscolarId: ANIO_ID,
+    });
+
+    expect(createManyCgc).toHaveBeenCalledWith({
+      data: [
+        {
+          componente_curricular_id: COMPONENTE_ID,
+          grado_id: 'g4',
+          competencia_id: 'c-todos',
+          ciclo_aplicable: 'Todos los grados',
+        },
+        {
+          componente_curricular_id: COMPONENTE_ID,
+          grado_id: 'g4',
+          competencia_id: 'c-solo-4',
+          ciclo_aplicable: '4to de Secundaria',
+        },
+        {
+          componente_curricular_id: COMPONENTE_ID,
+          grado_id: 'g5',
+          competencia_id: 'c-todos',
+          ciclo_aplicable: 'Todos los grados',
+        },
+      ],
+      skipDuplicates: true,
+    });
+  });
 });
