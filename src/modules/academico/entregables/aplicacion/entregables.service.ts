@@ -17,6 +17,7 @@ import {
 import { transaccionEntregables, type ContextoEntregable } from './transaccion-entregables.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { EntregableEntity } from '../dominio/entregable.entity.js';
+import { SELECCION_COMPETENCIAS_ADICIONALES } from '../dominio/competencias-entregable.js';
 import { CompetenciaEntity } from '../../../estructura-escolar/competencias/dominio/competencia.entity.js';
 import {
   DatosRegistroEntregable,
@@ -97,9 +98,11 @@ export class EntregablesService {
     },
     periodo_academico: true,
     competencia: true,
+    entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
     entregable: true,
     other_entregable: {
       where: { fecha_eliminacion: null },
+      include: { entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES },
     },
   };
 
@@ -117,7 +120,27 @@ export class EntregablesService {
     return principal !== undefined ? principal : legado;
   }
 
+  /**
+   * Competencias pedidas, sin repetir. `competenciasIds` trae la lista completa; `competenciaId`
+   * (clientes que manejan una sola) equivale a una lista de un elemento. `undefined` si no se envió
+   * ninguna, para conservar las asociaciones actuales.
+   */
+  private competenciasPedidas(datos: DatosActualizacionEntregable): string[] | undefined {
+    const unica = this.alias(datos.competenciaId, datos.competencia_id, 'competencia');
+    if (datos.competenciasIds === undefined) {
+      return unica === undefined ? undefined : unica ? [unica] : [];
+    }
+    const lista = [...new Set(datos.competenciasIds)];
+    if (unica !== undefined && (unica ?? null) !== (lista[0] ?? null)) {
+      throw new BadRequestException(
+        'competenciaId debe coincidir con la primera competencia de competenciasIds',
+      );
+    }
+    return lista;
+  }
+
   private normalizar(datos: DatosActualizacionEntregable) {
+    const competenciasIds = this.competenciasPedidas(datos);
     return {
       asignacionCursoId: this.alias(
         datos.asignacionCursoId,
@@ -129,7 +152,8 @@ export class EntregablesService {
         datos.periodo_academico_id,
         'periodo',
       ),
-      competenciaId: this.alias(datos.competenciaId, datos.competencia_id, 'competencia'),
+      competenciaId: competenciasIds && (competenciasIds[0] ?? null),
+      competenciasIds,
       entregablePadreId: this.alias(datos.entregablePadreId, datos.entregable_padre_id, 'padre'),
       pesoComponente: this.alias(datos.pesoComponente, datos.peso_componente, 'peso'),
       fechaLimite: this.alias(datos.fechaLimite, datos.fecha_limite, 'fecha límite'),
@@ -247,6 +271,16 @@ export class EntregablesService {
       );
     }
     return padre;
+  }
+
+  private async validarCompetencias(
+    tx: Prisma.TransactionClient,
+    ids: string[] | undefined,
+    asignacionCursoId?: string,
+  ): Promise<void> {
+    for (const id of ids ?? []) {
+      await this.validarCompetencia(tx, id, asignacionCursoId);
+    }
   }
 
   private async validarCompetencia(
@@ -399,13 +433,17 @@ export class EntregablesService {
     };
     return transaccionEntregables(this.prisma, [contexto], async (tx) => {
       await this.contextoEditable(tx, contexto, cuentaUsuarioId, roles);
-      await this.validarCompetencia(tx, n.competenciaId, contexto.asignacionCursoId);
+      await this.validarCompetencias(tx, n.competenciasIds, contexto.asignacionCursoId);
       await this.validarPadre(tx, n.entregablePadreId, contexto, undefined, n.competenciaId);
+      const adicionales = n.competenciasIds?.slice(1) ?? [];
       const record = await tx.entregable.create({
         data: {
           asignacion_curso_id: contexto.asignacionCursoId,
           periodo_academico_id: contexto.periodoAcademicoId,
           competencia_id: n.competenciaId,
+          ...(adicionales.length
+            ? { entregable_competencia: { create: adicionales.map((id) => ({ competencia_id: id })) } }
+            : {}),
           entregable_padre_id: n.entregablePadreId,
           titulo: datos.titulo.trim(),
           descripcion: datos.descripcion.trim(),
@@ -451,7 +489,12 @@ export class EntregablesService {
       where.periodo_academico_id = filtro.periodoAcademicoId;
     }
     if (filtro?.competenciaId) {
-      where.competencia_id = filtro.competenciaId;
+      where.AND = {
+        OR: [
+          { competencia_id: filtro.competenciaId },
+          { entregable_competencia: { some: { competencia_id: filtro.competenciaId } } },
+        ],
+      };
     }
     if (filtro?.soloPadres) {
       where.entregable_padre_id = null;
@@ -711,7 +754,16 @@ export class EntregablesService {
       Number(raiz.peso_componente),
       raiz.fecha_limite,
     );
+    const adicionales = await tx.entregable_competencia.findMany({
+      where: { entregable_id: raiz.id },
+      select: { competencia_id: true },
+    });
     await this.validarCompetencia(tx, raiz.competencia_id, raiz.asignacion_curso_id);
+    await this.validarCompetencias(
+      tx,
+      adicionales.map(({ competencia_id }) => competencia_id),
+      raiz.asignacion_curso_id,
+    );
   }
 
   async update(
@@ -786,7 +838,7 @@ export class EntregablesService {
         const compFinal =
           n.competenciaId !== undefined ? n.competenciaId : actual.competencia_id;
         await this.validarPadre(tx, padre, destino, id, compFinal);
-        await this.validarCompetencia(tx, n.competenciaId, destino.asignacionCursoId);
+        await this.validarCompetencias(tx, n.competenciasIds, destino.asignacionCursoId);
         const cambiaContexto =
           destino.asignacionCursoId !== origen.asignacionCursoId ||
           destino.periodoAcademicoId !== origen.periodoAcademicoId;
@@ -828,6 +880,12 @@ export class EntregablesService {
           data.competencia = n.competenciaId
             ? { connect: { id: n.competenciaId } }
             : { disconnect: true };
+          data.entregable_competencia = {
+            deleteMany: {},
+            create: (n.competenciasIds ?? [])
+              .slice(1)
+              .map((competenciaId) => ({ competencia: { connect: { id: competenciaId } } })),
+          };
         }
         if (datos.titulo !== undefined) {
           data.titulo = datos.titulo.trim();

@@ -20,6 +20,8 @@ export interface DatosRegistroEntregable {
   competenciaId?: string | null;
   /** Alias legado en snake_case para compatibilidad */
   competencia_id?: string | null;
+  /** Todas las competencias del entregable; la primera es la principal (opcional) */
+  competenciasIds?: string[];
 
   /** Identificador único (UUID) del entregable padre en jerarquía recursiva (opcional) */
   entregablePadreId?: string | null;

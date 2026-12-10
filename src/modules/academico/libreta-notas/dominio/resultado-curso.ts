@@ -29,6 +29,8 @@ export interface NodoCursoLibreta {
   /** Falso cuando tiene hijos vigentes, aunque sean borradores. */
   esHoja: boolean;
   competencia: { id: string; nombre: string } | null;
+  /** Todas las competencias que evalúa; la primera es la principal. */
+  competencias?: { id: string; nombre: string }[];
   cobertura: ResultadoCoberturaExoneracion;
   calificada: boolean;
   nota: Prisma.Decimal | null;
@@ -206,6 +208,7 @@ function celdaDeHoja(
     pesoComponente: nodo.pesoComponente,
     fechaLimite: nodo.fechaLimite,
     competencia: nodo.competencia,
+    ...(nodo.competencias ? { competencias: nodo.competencias } : {}),
     unidad: null,
     estadoResultado,
     resultado,

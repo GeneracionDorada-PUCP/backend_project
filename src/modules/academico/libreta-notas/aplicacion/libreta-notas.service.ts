@@ -11,6 +11,7 @@ import {
   type ResultadoOficialPeriodo,
 } from '../../consolidacion-notas/aplicacion/consolidacion-notas.service.js';
 import { evidenciaCalificada } from '../../consolidacion-notas/dominio/consolidacion-notas.js';
+import { SELECCION_COMPETENCIAS_ADICIONALES } from '../../entregables/dominio/competencias-entregable.js';
 import { resolverLinaje } from '../../entregables/dominio/linaje-entregable.js';
 import {
   ExoneracionesService,
@@ -367,6 +368,7 @@ export class LibretaNotasService {
         entregable_padre_id: true,
         competencia_id: true,
         competencia: { select: { id: true, nombre: true } },
+        entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
         other_entregable: { where: { fecha_eliminacion: null }, select: { id: true } },
         evidencia: {
           where: { matricula_id: matricula.id },
@@ -409,7 +411,8 @@ export class LibretaNotasService {
                 .filter((nodo) => nodo.other_entregable.length === 0)
                 .map((nodo) => ({
                   id: nodo.id,
-                  competenciaId: linajes.get(nodo.id)?.competencia?.id ?? null,
+                  competenciasIds:
+                    linajes.get(nodo.id)?.competencias.map(({ id }) => id) ?? [],
                   ancestroIds: linajes.get(nodo.id)?.ancestros.map(({ id }) => id) ?? [],
                 })),
             );
@@ -425,6 +428,7 @@ export class LibretaNotasService {
                 padreId: nodo.entregable_padre_id,
                 esHoja: nodo.other_entregable.length === 0,
                 competencia: linajes.get(nodo.id)?.competencia ?? null,
+                competencias: linajes.get(nodo.id)?.competencias ?? [],
                 cobertura:
                   coberturas.get(claveCobertura(matricula.id, nodo.id))?.resultado ?? 'NO_APLICA',
                 calificada: evidencia ? evidenciaCalificada(evidencia, tipoRegistro) : false,
@@ -724,7 +728,7 @@ export class LibretaNotasService {
     matriculaId: string,
     areaCurricularId: string | null,
     periodo: { fecha_inicio: Date; fecha_fin: Date },
-    hojas: { id: string; competenciaId: string | null; ancestroIds: string[] }[],
+    hojas: { id: string; competenciasIds: string[]; ancestroIds: string[] }[],
   ): Promise<Map<string, CoberturaExoneracionRespuesta>> {
     if (!tieneExoneraciones) {
       return new Map();

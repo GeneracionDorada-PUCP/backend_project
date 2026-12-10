@@ -1,15 +1,24 @@
+import {
+  competenciasDe,
+  competenciasEfectivas,
+  type CompetenciaAsociada,
+  type NodoConCompetencias,
+} from './competencias-entregable.js';
+
 /** Nodo mínimo de un entregable para recorrer su jerarquía. */
-export interface NodoLinaje {
+export interface NodoLinaje extends NodoConCompetencias {
   id: string;
   titulo: string;
   entregable_padre_id: string | null;
-  competencia_id: string | null;
-  competencia: { id: string; nombre: string } | null;
 }
 
 export interface LinajeEntregable {
-  /** Competencia propia o heredada del ancestro más cercano. */
-  competencia: { id: string; nombre: string } | null;
+  /** Competencia principal, propia o heredada del ancestro más cercano. */
+  competencia: CompetenciaAsociada | null;
+  /** Todas las competencias que evalúa, propias o heredadas del ancestro más cercano. */
+  competencias: CompetenciaAsociada[];
+  /** Falso cuando las competencias vienen de un ancestro (o no hay). */
+  competenciaPropia: boolean;
   /** Ancestros del más cercano al más lejano; el primero es la unidad contenedora. */
   ancestros: NodoLinaje[];
 }
@@ -27,7 +36,6 @@ export function resolverLinaje<T extends NodoLinaje>(
 ): LinajeEntregable {
   const ancestros: NodoLinaje[] = [];
   const vistos = new Set<string>([nodo.id]);
-  let competencia = nodo.competencia_id ? nodo.competencia : null;
   let padreId = nodo.entregable_padre_id;
   while (padreId && !vistos.has(padreId)) {
     vistos.add(padreId);
@@ -36,8 +44,13 @@ export function resolverLinaje<T extends NodoLinaje>(
       break;
     }
     ancestros.push(padre);
-    competencia = competencia ?? (padre.competencia_id ? padre.competencia : null);
     padreId = padre.entregable_padre_id;
   }
-  return { competencia, ancestros };
+  const competencias = competenciasEfectivas(nodo, porId);
+  return {
+    competencia: competencias[0] ?? null,
+    competencias,
+    competenciaPropia: competenciasDe(nodo).length > 0,
+    ancestros,
+  };
 }

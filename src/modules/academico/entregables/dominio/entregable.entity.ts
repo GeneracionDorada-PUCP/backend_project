@@ -12,6 +12,7 @@ import {
   CompetenciaEntity,
   type PrismaCompetenciaWithRelations,
 } from '../../../estructura-escolar/competencias/dominio/competencia.entity.js';
+import { competenciasDe, type CompetenciaAsociada } from './competencias-entregable.js';
 import {
   PeriodoAcademicoEntity,
   type PrismaPeriodoAcademicoWithRelations,
@@ -20,6 +21,7 @@ import {
 export type PrismaEntregableWithRelations = PrismaEntregable & {
   asignacion_curso?: PrismaAsignacionCursoWithRelations;
   competencia?: PrismaCompetenciaWithRelations | null;
+  entregable_competencia?: { competencia: CompetenciaAsociada }[];
   periodo_academico?: PrismaPeriodoAcademicoWithRelations;
   entregable?: PrismaEntregable | null;
   other_entregable?: PrismaEntregable[];
@@ -52,6 +54,12 @@ export class EntregableEntity {
     example: '123e4567-e89b-12d3-a456-426614174000',
   })
   competenciaId?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Todas las competencias que evalúa el entregable (UUID); la primera es la principal',
+    type: [String],
+  })
+  competenciasIds?: string[];
 
   @ApiProperty({
     description: 'Identificador único (UUID) de la asignación de curso',
@@ -157,6 +165,9 @@ export class EntregableEntity {
       id: record.id,
       entregablePadreId: record.entregable_padre_id,
       competenciaId: record.competencia_id,
+      competenciasIds: record.entregable_competencia
+        ? competenciasDe(record).map(({ id }) => id)
+        : undefined,
       asignacionCursoId: record.asignacion_curso_id,
       periodoAcademicoId: record.periodo_academico_id,
       titulo: record.titulo,

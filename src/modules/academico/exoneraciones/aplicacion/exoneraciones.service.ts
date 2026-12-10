@@ -10,9 +10,14 @@ import { CrearExoneracionDto } from '../api/dto/crear-exoneracion.dto.js';
 import { CoberturaExoneracionRespuesta } from '../dominio/exoneracion.types.js';
 import {
   coberturaSinArea,
-  resolverCoberturaExoneracion,
+  resolverCoberturaDeCompetencias,
   type AutorizacionExoneracion,
 } from '../dominio/cobertura-exoneracion.js';
+
+import {
+  SELECCION_COMPETENCIAS_ADICIONALES,
+  competenciasDe,
+} from '../../entregables/dominio/competencias-entregable.js';
 
 type Cliente = Prisma.TransactionClient | PrismaService;
 
@@ -34,10 +39,12 @@ export interface ExoneracionRespuesta {
   fechaRevocacion: Date | null;
 }
 
-/** Hoja a evaluar en lote: competencia efectiva e ids de sus ancestros (sin incluirla). */
+/** Hoja a evaluar en lote: competencias efectivas e ids de sus ancestros (sin incluirla). */
 export interface HojaCoberturaLote {
   id: string;
-  competenciaId: string | null;
+  competenciasIds: string[];
+  /** Identifica el resultado en el mapa; por defecto, el id de la hoja. */
+  clave?: string;
   ancestroIds: string[];
 }
 
@@ -211,10 +218,10 @@ export class ExoneracionesService {
       { alcance: alcance_exoneracion.AREA },
       { alcance: alcance_exoneracion.ENTREGABLE, entregable_id: { in: contexto.entregableIds } },
     ];
-    if (contexto.competenciaId) {
+    if (contexto.competenciasIds.length) {
       alcances.push({
         alcance: alcance_exoneracion.COMPETENCIA,
-        competencia_id: contexto.competenciaId,
+        competencia_id: { in: contexto.competenciasIds },
       });
     }
     const autorizadas = await this.prisma.exoneracion.findMany({
@@ -226,14 +233,14 @@ export class ExoneracionesService {
       },
       orderBy: { fecha_inicio: 'desc' },
     });
-    return resolverCoberturaExoneracion(autorizadas, contexto);
+    return resolverCoberturaDeCompetencias(autorizadas, contexto, contexto.competenciasIds);
   }
 
   /**
    * Cobertura de varias matrículas y hojas con una sola consulta, aplicando la misma regla que
    * `verificarCoberturaExoneracion` para los alcances AREA, COMPETENCIA y ENTREGABLE.
    *
-   * @returns mapa indexado con `claveCobertura(matriculaId, hojaId)`
+   * @returns mapa indexado con `claveCobertura(matriculaId, hoja.clave ?? hoja.id)`
    */
   async verificarCoberturasPorLote(
     cliente: Cliente,
@@ -271,14 +278,17 @@ export class ExoneracionesService {
       const autorizadas = autorizadasPorMatricula.get(matriculaId) ?? [];
       for (const hoja of consulta.hojas) {
         coberturas.set(
-          claveCobertura(matriculaId, hoja.id),
+          claveCobertura(matriculaId, hoja.clave ?? hoja.id),
           consulta.areaCurricularId
-            ? resolverCoberturaExoneracion(autorizadas, {
-                entregableIds: [hoja.id, ...hoja.ancestroIds],
-                competenciaId: hoja.competenciaId,
-                fechaInicio: consulta.fechaInicio,
-                fechaFin: consulta.fechaFin,
-              })
+            ? resolverCoberturaDeCompetencias(
+                autorizadas,
+                {
+                  entregableIds: [hoja.id, ...hoja.ancestroIds],
+                  fechaInicio: consulta.fechaInicio,
+                  fechaFin: consulta.fechaFin,
+                },
+                hoja.competenciasIds,
+              )
             : coberturaSinArea(),
         );
       }
@@ -351,6 +361,7 @@ export class ExoneracionesService {
             },
           },
           competencia_id: true,
+          entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
         },
       });
       if (!entregable) {
@@ -367,7 +378,10 @@ export class ExoneracionesService {
       ) {
         throw new BadRequestException('El entregable no pertenece al área curricular indicada');
       }
-      if (dto.competenciaId && entregable.competencia_id !== dto.competenciaId) {
+      if (
+        dto.competenciaId &&
+        !competenciasDe(entregable).some(({ id }) => id === dto.competenciaId)
+      ) {
         throw new BadRequestException('La competencia no corresponde al entregable indicado');
       }
       const seccion = await prisma.matricula.findUnique({
@@ -395,6 +409,7 @@ export class ExoneracionesService {
       where: { id: entregableId },
       select: {
         competencia_id: true,
+        entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
         entregable_padre_id: true,
         periodo_academico_id: true,
         periodo_academico: {
@@ -436,24 +451,30 @@ export class ExoneracionesService {
     ) {
       throw new ConflictException('La matrícula y el entregable no pertenecen a la misma sección');
     }
-    // Una autorización ENTREGABLE sobre un ancestro también cubre la hoja, y la competencia de
-    // la hoja puede ser heredada del ancestro más cercano.
+    // Una autorización ENTREGABLE sobre un ancestro también cubre la hoja, y las competencias de
+    // la hoja pueden ser heredadas del ancestro más cercano.
     const entregableIds = [entregableId];
-    let competenciaId = entregable.competencia_id;
+    let competencias = competenciasDe(entregable);
     let padreId = entregable.entregable_padre_id ?? null;
     while (padreId && !entregableIds.includes(padreId)) {
       entregableIds.push(padreId);
       const padre = await this.prisma.entregable.findUnique({
         where: { id: padreId },
-        select: { competencia_id: true, entregable_padre_id: true },
+        select: {
+          competencia_id: true,
+          entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
+          entregable_padre_id: true,
+        },
       });
-      competenciaId = competenciaId ?? padre?.competencia_id ?? null;
+      if (!competencias.length && padre) {
+        competencias = competenciasDe(padre);
+      }
       padreId = padre?.entregable_padre_id ?? null;
     }
     return {
       areaCurricularId:
         entregable.asignacion_curso.docente_componente.componente_curricular.area_curricular_id,
-      competenciaId,
+      competenciasIds: competencias.map(({ id }) => id),
       entregableIds,
       fechaInicio: periodo.fecha_inicio,
       fechaFin: periodo.fecha_fin,

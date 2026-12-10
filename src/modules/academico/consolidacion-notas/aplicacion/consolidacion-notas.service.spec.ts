@@ -362,6 +362,58 @@ describe('ConsolidacionNotasService', () => {
     ).toEqual(periodos);
   });
 
+  it('la nota de una hoja con varias competencias aporta a cada una por separado', async () => {
+    const { servicio, base, competencias, exoneraciones } = crearServicio();
+    competencias.consultar.mockResolvedValue({
+      estadoConfiguracion: 'CONFIGURADA',
+      competencias: [
+        { id: 'indaga', nombre: 'Indaga' },
+        { id: 'explica', nombre: 'Explica' },
+      ],
+      observaciones: [],
+    });
+    const hoja = (id: string, nota: number, ids: string[]) => ({
+      id,
+      titulo: id,
+      estado: 'HABILITADO',
+      peso_componente: 1,
+      entregable_padre_id: null,
+      competencia_id: ids[0],
+      competencia: { id: ids[0], nombre: ids[0] },
+      entregable_competencia: ids
+        .slice(1)
+        .map((competencia) => ({ competencia: { id: competencia, nombre: competencia } })),
+      other_entregable: [],
+      evidencia: [
+        {
+          id: `ev-${id}`,
+          matricula_id: MATRICULA,
+          estado: estado_evidencia.CALIFICADA,
+          nota_original: nota,
+          nivel_logro_id: null,
+          nivel_logro: null,
+        },
+      ],
+    });
+    base.entregable.findMany.mockResolvedValue([
+      hoja('practica', 16, ['indaga', 'explica']),
+      hoja('examen', 12, ['explica']),
+    ]);
+
+    const { resultados } = await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
+
+    expect(resultados.map((r) => [r.competenciaId, r.promedioMostrado])).toEqual([
+      ['indaga', '16'],
+      ['explica', '14'],
+    ]);
+    // Cada par hoja-competencia consulta su propia exoneración
+    expect(
+      exoneraciones.verificarCoberturasPorLote.mock.calls[0][1].hojas.map(
+        (item) => (item as { clave?: string }).clave,
+      ),
+    ).toEqual(['practica:indaga', 'practica:explica', 'examen']);
+  });
+
   it('consulta la cobertura por lote con la competencia heredada y los ancestros de la hoja', async () => {
     const { servicio, exoneraciones } = crearServicio();
     await servicio.previsualizar(ASIGNACION, PERIODO, CUENTA);
@@ -369,7 +421,7 @@ describe('ConsolidacionNotasService', () => {
     expect(exoneraciones.verificarCoberturasPorLote.mock.calls[0][1]).toMatchObject({
       areaCurricularId: 'area',
       matriculaIds: [MATRICULA],
-      hojas: [{ id: 'hoja', competenciaId: 'competencia', ancestroIds: ['padre'] }],
+      hojas: [{ id: 'hoja', competenciasIds: ['competencia'], ancestroIds: ['padre'] }],
     });
   });
 
