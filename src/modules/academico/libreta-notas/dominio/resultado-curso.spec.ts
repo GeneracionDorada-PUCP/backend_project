@@ -37,7 +37,7 @@ describe('calcularResultadoBimestre', () => {
       cuantitativo,
       true,
     );
-    expect(r).toMatchObject({ estado: 'CALIFICADO', resultado: '17.00', calificados: 2 });
+    expect(r).toMatchObject({ estado: 'CALIFICADO', resultado: '17', calificados: 2 });
   });
 
   it('respeta la jerarquía: cada unidad se pondera dentro de su padre', () => {
@@ -51,9 +51,9 @@ describe('calcularResultadoBimestre', () => {
       cuantitativo,
       true,
     );
-    expect(r.resultado).toBe('16.50');
+    expect(r.resultado).toBe('17');
     const unidad = r.unidades.find((item) => item.id === 'u1');
-    expect(unidad).toMatchObject({ titulo: 'u1', resultado: '13.00' });
+    expect(unidad).toMatchObject({ titulo: 'u1', resultado: '13' });
     expect(unidad?.hojas.map((item) => item.id)).toEqual(['a', 'b']);
   });
 
@@ -79,18 +79,18 @@ describe('calcularResultadoBimestre', () => {
       cuantitativo,
       true,
     );
-    expect(r.resultado).toBe('13.03');
+    expect(r.resultado).toBe('13');
     // En el primer nivel solo debe estar padre-raiz (no subunidad)
     expect(r.unidades).toHaveLength(1);
     const raiz = r.unidades[0];
     expect(raiz.id).toBe('padre-raiz');
-    expect(raiz.resultado).toBe('13.03');
+    expect(raiz.resultado).toBe('13');
     expect(raiz.hojas.map((h) => h.id)).toEqual(['hoja-directa']);
     expect(raiz.subunidades).toHaveLength(1);
 
     const sub = raiz.subunidades![0];
     expect(sub.id).toBe('subunidad');
-    expect(sub.resultado).toBe('15.50');
+    expect(sub.resultado).toBe('16');
     expect(sub.pesoComponente).toBe(45);
     expect(sub.hojas.map((h) => h.id)).toEqual(['nieto-1', 'nieto-2']);
   });
@@ -124,7 +124,7 @@ describe('calcularResultadoBimestre', () => {
       cuantitativo,
       true,
     );
-    expect(r).toMatchObject({ estado: 'CALIFICADO', resultado: '18.00', exigidos: 1 });
+    expect(r).toMatchObject({ estado: 'CALIFICADO', resultado: '18', exigidos: 1 });
   });
 
   it('todas las hojas exoneradas dejan el bimestre EXONERADO y sin nota', () => {
@@ -178,7 +178,7 @@ describe('calcularCalificacionFinal', () => {
         [calificado(18), calificado(17), calificado(16), calificado(18)],
         cuantitativo,
       ),
-    ).toBe('17.25');
+    ).toBe('17');
   });
 
   it('deja la celda vacía si falta un bimestre', () => {

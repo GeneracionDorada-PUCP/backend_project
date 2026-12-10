@@ -18,10 +18,17 @@ import {
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { bloquearAsignacionPeriodo } from '../../finalizacion-asignacion-periodo/aplicacion/bloqueo-asignacion-periodo.js';
 import {
+  SELECCION_COMPETENCIAS_ADICIONALES,
+  competenciasEfectivas,
+  type NodoConCompetencias,
+} from '../../entregables/dominio/competencias-entregable.js';
+import {
   clasificarPromedio,
   consolidarPromedioNumericoPonderado,
   consolidarPromedioCualitativoPonderado,
   evidenciaCalificada,
+  formatearNotaCuantitativa,
+  redondearNota,
 } from '../dominio/consolidacion-notas.js';
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
 import {
@@ -41,12 +48,11 @@ interface EvidenciaCalculable {
   nivel_logro: { nombre: string; valor_ordinal: number } | null;
 }
 
-interface NodoEntregable {
+interface NodoEntregable extends NodoConCompetencias {
   id: string;
   titulo: string;
   estado: estado_entregable;
   entregable_padre_id: string | null;
-  competencia_id: string | null;
   peso_componente: Prisma.Decimal | number;
   asignacion_curso_id?: string;
   asignacion_curso?: {
@@ -54,7 +60,6 @@ interface NodoEntregable {
       componente_curricular?: { nombre: string; codigo?: string | null } | null;
     } | null;
   } | null;
-  competencia: { id: string; nombre: string } | null;
   other_entregable: { id: string }[];
   evidencia: EvidenciaCalculable[];
 }
@@ -290,7 +295,9 @@ export class ConsolidacionNotasService {
       competenciaId: fila.competencia_id,
       periodoAcademicoId: fila.periodo_academico_id,
       estado: this.estadoRespuesta(fila.estado),
-      promedioMostrado: fila.valor_numerico?.toFixed(2) ?? null,
+      promedioMostrado: fila.valor_numerico
+            ? formatearNotaCuantitativa(fila.valor_numerico)
+            : null,
       nivelLogro: fila.nivel_logro?.nombre ?? null,
     }));
   }
@@ -617,7 +624,9 @@ export class ConsolidacionNotasService {
           exoneraciones: 0,
           promedioExacto:
             fila.valor_numerico?.toString() ?? fila.promedio_ordinal?.toString() ?? null,
-          promedioMostrado: fila.valor_numerico?.toFixed(2) ?? null,
+          promedioMostrado: fila.valor_numerico
+            ? formatearNotaCuantitativa(fila.valor_numerico)
+            : null,
           nivelLogro: fila.nivel_logro
             ? {
                 id: fila.nivel_logro_id!,
@@ -956,6 +965,7 @@ export class ConsolidacionNotasService {
             },
           },
           competencia: { select: { id: true, nombre: true } },
+          entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
           other_entregable: { where: { fecha_eliminacion: null }, select: { id: true } },
           evidencia: {
             select: {
@@ -1021,17 +1031,13 @@ export class ConsolidacionNotasService {
 
     const mapa = new Map(nodos.map((nodo) => [nodo.id, nodo as NodoEntregable]));
     const hojas = nodos.filter((nodo) => nodo.other_entregable.length === 0) as NodoEntregable[];
-    // Competencia propia o heredada del ancestro más cercano, e ids de los ancestros: una
+    // Competencias propias o heredadas del ancestro más cercano, e ids de los ancestros: una
     // exoneración ENTREGABLE sobre un padre también cubre sus hojas.
     const linaje = (nodo: NodoEntregable) => {
-      let competencia: { id: string; nombre: string } | null = null;
       const ancestroIds: string[] = [];
       const vistos = new Set<string>([nodo.id]);
       let actual: NodoEntregable | undefined = nodo;
       while (actual) {
-        if (!competencia && actual.competencia_id && actual.competencia) {
-          competencia = actual.competencia;
-        }
         const padreId: string | null = actual.entregable_padre_id;
         if (!padreId || vistos.has(padreId)) {
           break;
@@ -1040,17 +1046,24 @@ export class ConsolidacionNotasService {
         ancestroIds.push(padreId);
         actual = mapa.get(padreId);
       }
-      return { competencia, ancestroIds };
+      return { competencias: competenciasEfectivas(nodo, mapa), ancestroIds };
     };
 
     const obligatorias = new Set(exigibles.competencias.map((competencia) => competencia.id));
     const hojasEvaluables = hojas
       .filter((hoja) => hoja.estado !== estado_entregable.BORRADOR)
       .flatMap((hoja) => {
-        const { competencia, ancestroIds } = linaje(hoja);
-        return competencia && obligatorias.has(competencia.id)
-          ? [{ hoja, competenciaId: competencia.id, ancestroIds }]
-          : [];
+        // La misma nota aporta a cada competencia que evalúa la hoja
+        const { competencias, ancestroIds } = linaje(hoja);
+        return competencias
+          .filter(({ id }) => obligatorias.has(id))
+          .map(({ id }) => ({
+            hoja,
+            competenciaId: id,
+            ancestroIds,
+            // Cada competencia resuelve su propia exoneración
+            clave: competencias.length > 1 ? `${hoja.id}:${id}` : hoja.id,
+          }));
       });
     const coberturas = await this.exoneraciones.verificarCoberturasPorLote(prisma, {
       areaCurricularId: contexto.areaCurricularId,
@@ -1059,7 +1072,8 @@ export class ConsolidacionNotasService {
       matriculaIds: matriculas.map((matricula) => matricula.id),
       hojas: hojasEvaluables.map((item) => ({
         id: item.hoja.id,
-        competenciaId: item.competenciaId,
+        clave: item.clave,
+        competenciasIds: [item.competenciaId],
         ancestroIds: item.ancestroIds,
       })),
     });
@@ -1069,10 +1083,10 @@ export class ConsolidacionNotasService {
       for (const competencia of exigibles.competencias) {
         const entregables = hojasEvaluables
           .filter((item) => item.competenciaId === competencia.id)
-          .map(({ hoja }) => ({
+          .map(({ hoja, clave }) => ({
             hoja,
             evidencias: hoja.evidencia.filter((item) => item.matricula_id === matricula.id),
-            cobertura: coberturas.get(claveCobertura(matricula.id, hoja.id)) ?? {
+            cobertura: coberturas.get(claveCobertura(matricula.id, clave)) ?? {
               resultado: 'NO_APLICA' as const,
               motivo: 'No existe una autorización vigente aplicable',
             },
@@ -1172,8 +1186,11 @@ export class ConsolidacionNotasService {
                 ev.nota_original !== null &&
                 ev.nota_original !== undefined
               ) {
-                const notaNum = Number(ev.nota_original);
-                const eq = clasificarPromedio(notaNum, contexto.equivalencias);
+                // Se convierte la nota redondeada, la misma que se muestra (10.5 → 11)
+                const eq = clasificarPromedio(
+                  redondearNota(ev.nota_original),
+                  contexto.equivalencias,
+                );
                 lvlNombre =
                   eq?.nombre?.toUpperCase() ?? ev.nivel_logro?.nombre?.toUpperCase() ?? null;
               } else if (ev.nivel_logro?.nombre) {

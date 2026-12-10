@@ -46,7 +46,7 @@ const TARIFAS_2026: TarifasMatricula = {
 };
 
 describe('generarObligacionesMatricula (AD-H02, CF-H05)', () => {
-  it('genera matrícula y todas las pensiones para una matrícula anticipada de 2027', () => {
+  it('genera matrícula y todas las pensiones; el descuento solo se aplica a las pensiones', () => {
     const obligaciones = generarObligacionesMatricula(
       TARIFAS,
       10,
@@ -61,8 +61,8 @@ describe('generarObligacionesMatricula (AD-H02, CF-H05)', () => {
       tipoPago: 'MATRICULA',
       numeroCuota: null,
       montoBase: 350,
-      descuento: 35,
-      montoTotal: 315,
+      descuento: 0,
+      montoTotal: 350,
     });
 
     expect(obligaciones.slice(1).map(o => o.numeroCuota)).toEqual([1, 2]);

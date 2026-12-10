@@ -45,6 +45,18 @@ export class UpdateAnioEscolarCompletoDto {
   @IsOptional()
   num_periodos?: modalidad_periodo;
 
+  // ─── Periodo de matrícula (editable mientras el año no esté cerrado) ─────
+
+  @ApiPropertyOptional({ description: 'Inicio del periodo de matrícula (YYYY-MM-DD)' })
+  @IsDateString({}, { message: 'La fecha de inicio de matrícula no tiene un formato válido' })
+  @IsOptional()
+  fecha_inicio_matricula?: string;
+
+  @ApiPropertyOptional({ description: 'Fin del periodo de matrícula (YYYY-MM-DD)' })
+  @IsDateString({}, { message: 'La fecha de fin de matrícula no tiene un formato válido' })
+  @IsOptional()
+  fecha_fin_matricula?: string;
+
   // ─── Configuración financiera ────────────────────────────────────────────
 
   @ApiPropertyOptional({ example: 700 })

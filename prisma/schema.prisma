@@ -17,6 +17,8 @@ model anio_escolar {
   fecha_fin                DateTime                  @db.Date
   activo                   estado_anio_escolar       @default(POR_ABRIR)
   num_periodos             modalidad_periodo
+  fecha_inicio_matricula   DateTime?                 @db.Date
+  fecha_fin_matricula      DateTime?                 @db.Date
   institucion              institucion               @relation(fields: [institucion_id], references: [id], onUpdate: NoAction, map: "fk_anio_escolar_institucion")
   politica_promocion       politica_promocion        @relation(fields: [politica_promocion_id], references: [id], onUpdate: NoAction, map: "fk_anio_escolar_politica_promocion")
   configuracion_evaluacion configuracion_evaluacion?
@@ -116,6 +118,7 @@ model competencia {
   area_curricular              area_curricular                @relation(fields: [area_curricular_id], references: [id], onUpdate: NoAction, map: "fk_competencia_area_curricular")
   componente_grado_competencia componente_grado_competencia[]
   entregable                   entregable[]
+  entregable_competencia       entregable_competencia[]
   exoneracion                  exoneracion[]
   nota_competencia_anual       nota_competencia_anual[]
   nota_competencia_periodo     nota_competencia_periodo[]
@@ -261,11 +264,25 @@ model entregable {
   periodo_academico    periodo_academico @relation(fields: [periodo_academico_id], references: [id], onUpdate: NoAction, map: "fk_entregable_periodo_academico")
   evidencia            evidencia[]
   exoneracion          exoneracion[]
+  /// Competencias adicionales a `competencia_id`, que sigue siendo la principal.
+  entregable_competencia entregable_competencia[]
 
   @@index([asignacion_curso_id], map: "ix_entregable_asignacion_curso_id")
   @@index([competencia_id], map: "ix_entregable_competencia_id")
   @@index([entregable_padre_id], map: "ix_entregable_entregable_padre_id")
   @@index([periodo_academico_id], map: "ix_entregable_periodo_academico_id")
+}
+
+/// Competencias adicionales de un entregable que evalúa más de una. La principal está en
+/// `entregable.competencia_id`; la clave compuesta impide repetir una asociación.
+model entregable_competencia {
+  entregable_id  String      @db.Uuid
+  competencia_id String      @db.Uuid
+  entregable     entregable  @relation(fields: [entregable_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_entregable_competencia_entregable")
+  competencia    competencia @relation(fields: [competencia_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_entregable_competencia_competencia")
+
+  @@id([entregable_id, competencia_id], map: "pk_entregable_competencia")
+  @@index([competencia_id], map: "ix_entregable_competencia_competencia_id")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -425,6 +442,7 @@ model matricula {
   estudiante_id            String                     @db.Uuid
   porcentaje_descuento     Decimal                    @default(0) @db.Decimal(5, 2)
   motivo_descuento         String?                    @db.VarChar(250)
+  seccion_confirmada       Boolean                    @default(false)
   monto_total              Decimal                    @db.Decimal(10, 2)
   estado                   estado_matricula           @default(PENDIENTE)
   fecha_registro           DateTime                   @default(now()) @db.Timestamptz(6)

@@ -118,7 +118,7 @@ describe('AvanceCalificacionesService', () => {
     await service.listarHojas('cuenta', 'asignacion', 'periodo');
 
     expect(exoneraciones.verificarCoberturasPorLote.mock.calls[0][1].hojas).toEqual([
-      { id: 'hoja-1', competenciaId: 'c1', ancestroIds: ['unidad'] },
+      { id: 'hoja-1', competenciasIds: ['c1'], ancestroIds: ['unidad'] },
     ]);
   });
 

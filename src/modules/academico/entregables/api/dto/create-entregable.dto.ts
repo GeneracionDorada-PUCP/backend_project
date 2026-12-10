@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayUnique,
+  IsArray,
   IsDateString,
   IsEnum,
   IsInt,
@@ -68,6 +70,19 @@ export class CreateEntregableDto implements DatosRegistroEntregable {
   @IsOptional()
   @IsUUID('4', { message: 'El competencia_id debe ser un UUID v4 válido' })
   competencia_id?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Competencias curriculares que evalúa el entregable, sin repetir; la primera es la principal. ' +
+      'Una lista vacía quita todas las asociaciones.',
+    type: [String],
+    example: ['123e4567-e89b-12d3-a456-426614174000'],
+  })
+  @IsOptional()
+  @IsArray({ message: 'competenciasIds debe ser una lista' })
+  @ArrayUnique({ message: 'competenciasIds no debe tener competencias repetidas' })
+  @IsUUID('4', { each: true, message: 'Cada competencia debe ser un UUID v4 válido' })
+  competenciasIds?: string[];
 
   @ApiPropertyOptional({
     description:

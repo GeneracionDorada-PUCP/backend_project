@@ -2,6 +2,11 @@ import { BadRequestException, Injectable, NotFoundException, Optional } from '@n
 import type { Prisma, estado_entregable } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { CompetenciasExigiblesService } from '../../../estructura-escolar/competencias-exigibles/aplicacion/competencias-exigibles.service.js';
+import {
+  SELECCION_COMPETENCIAS_ADICIONALES,
+  competenciasEfectivas,
+  type NodoConCompetencias,
+} from '../dominio/competencias-entregable.js';
 import type {
   CoberturaEntregablesRespuesta,
   CompetenciaExigibleItem,
@@ -10,18 +15,13 @@ import type {
   ParametrosConsultaCobertura,
 } from '../dominio/cobertura-entregables.types.js';
 
-interface NodoConsultaEntregable {
+interface NodoConsultaEntregable extends NodoConCompetencias {
   id: string;
   titulo: string;
   estado: estado_entregable;
   peso_componente: Prisma.Decimal | number;
   fecha_limite: Date | null;
   entregable_padre_id: string | null;
-  competencia_id: string | null;
-  competencia: {
-    id: string;
-    nombre: string;
-  } | null;
 }
 
 type ClientePrisma = PrismaService | Prisma.TransactionClient;
@@ -160,7 +160,7 @@ export class CoberturaEntregablesService {
         totalExigibles: 0,
         totalCubiertas: 0,
         totalFaltantes: 0,
-        totalHojas: hojasInformativas.length,
+        totalHojas: new Set(hojasInformativas.map(({ id }) => id)).size,
         observaciones:
           observaciones.length > 0
             ? observaciones
@@ -219,7 +219,7 @@ export class CoberturaEntregablesService {
       totalExigibles: exigibles.length,
       totalCubiertas: competenciasCubiertas.length,
       totalFaltantes: competenciasFaltantes.length,
-      totalHojas: hojasValidas.length,
+      totalHojas: new Set(hojasValidas.map(({ id }) => id)).size,
       observaciones,
     };
   }
@@ -270,6 +270,7 @@ export class CoberturaEntregablesService {
             nombre: true,
           },
         },
+        entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
       },
       orderBy: { fecha_creacion: 'asc' },
     });
@@ -298,51 +299,29 @@ export class CoberturaEntregablesService {
         continue;
       }
 
-      // Resolver competencia (propia o heredada del padre más cercano)
-      const { competenciaId, competenciaNombre } = this.resolverCompetencia(nodo, mapaNodos);
+      // Resolver competencias (propias o heredadas del padre más cercano)
+      const competencias = competenciasEfectivas(nodo, mapaNodos);
 
       // Resolver fecha verificable de evaluación (propia o heredada del padre)
       const fechaEvaluacion = this.resolverFechaEvaluacion(nodo, mapaNodos);
 
-      hojas.push({
-        id: nodo.id,
-        titulo: nodo.titulo,
-        estado: nodo.estado,
-        competenciaId: competenciaId ?? '',
-        competencia: competenciaNombre ?? '',
-        entregablePadreId: nodo.entregable_padre_id,
-        pesoComponente: Number(nodo.peso_componente),
-        fechaEvaluacion,
-        tieneFechaVerificable: fechaEvaluacion !== null,
-      });
+      // Una hoja que evalúa varias competencias cubre cada una de ellas: una fila por competencia
+      for (const competencia of competencias.length ? competencias : [{ id: '', nombre: '' }]) {
+        hojas.push({
+          id: nodo.id,
+          titulo: nodo.titulo,
+          estado: nodo.estado,
+          competenciaId: competencia.id,
+          competencia: competencia.nombre,
+          entregablePadreId: nodo.entregable_padre_id,
+          pesoComponente: Number(nodo.peso_componente),
+          fechaEvaluacion,
+          tieneFechaVerificable: fechaEvaluacion !== null,
+        });
+      }
     }
 
     return hojas;
-  }
-
-  /**
-   * Recorre la jerarquía ascendente hasta encontrar la primera competencia asociada.
-   * Emplea un conjunto de visitados para evitar ciclos en caso de referencias anómalas.
-   */
-  private resolverCompetencia(
-    nodo: NodoConsultaEntregable,
-    mapa: Map<string, NodoConsultaEntregable>,
-  ): { competenciaId: string | null; competenciaNombre: string | null } {
-    const visitados = new Set<string>();
-    let actual: NodoConsultaEntregable | undefined = nodo;
-
-    while (actual && !visitados.has(actual.id)) {
-      if (actual.competencia_id) {
-        return {
-          competenciaId: actual.competencia_id,
-          competenciaNombre: actual.competencia?.nombre ?? null,
-        };
-      }
-      visitados.add(actual.id);
-      actual = actual.entregable_padre_id ? mapa.get(actual.entregable_padre_id) : undefined;
-    }
-
-    return { competenciaId: null, competenciaNombre: null };
   }
 
   /**

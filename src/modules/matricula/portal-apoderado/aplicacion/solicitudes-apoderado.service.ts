@@ -26,7 +26,8 @@ import {
   EstadoProcesoMatricula,
   TipoSolicitudMatricula,
 } from '../../matriculas/dominio/estado-proceso.js';
-import { calcularLiquidacion } from '../../matriculas/dominio/liquidacion.js';
+import { fechaDeHoy } from '../../matriculas/dominio/obligaciones-matricula.js';
+import { evaluarPeriodoMatricula } from '../../matriculas/dominio/periodo-matricula.js';
 import type { ArchivoSubido } from '../../matriculas/dominio/matricula.types.js';
 import { RepositorioSolicitudes } from '../../matriculas/dominio/repositorio-solicitudes.js';
 import {
@@ -147,10 +148,12 @@ export class SolicitudesApoderadoService {
       const tarifasListas = await this.tieneTarifas(anioDefault);
       const grados = await this.gradosConSecciones(anioDefault);
       const situaciones = await this.armarSituaciones(anioDefault, representados, tarifasListas);
+      const plazo = evaluarPeriodoMatricula(anioDefault, fechaDeHoy());
       return {
         anioEscolarId: anioDefault.id,
         anio: anioDefault.anio,
-        admisionHabilitada: tarifasListas && grados.length > 0,
+        admisionHabilitada: tarifasListas && grados.length > 0 && plazo.abierto,
+        ...this.periodoDe(anioDefault),
         representados: situaciones,
       };
     }
@@ -231,7 +234,11 @@ export class SolicitudesApoderadoService {
     return {
       anioEscolarId: anioEncabezado.id,
       anio: anioEncabezado.anio,
-      admisionHabilitada: tarifasPorAbrir && gradosPorAbrir.length > 0,
+      admisionHabilitada:
+        tarifasPorAbrir &&
+        gradosPorAbrir.length > 0 &&
+        evaluarPeriodoMatricula(anioPorAbrir, fechaDeHoy()).abierto,
+      ...this.periodoDe(anioEncabezado),
       representados: situacionesOrdenadas,
     };
   }
@@ -244,6 +251,7 @@ export class SolicitudesApoderadoService {
         orderBy: { anio: 'desc' },
       })) ?? (await this.reglas.obtenerAnioProceso());
     await this.reglas.obtenerTarifas(anio.id, anio.anio);
+    this.verificarPeriodoAbierto(anio);
     return { anioEscolarId: anio.id, anio: anio.anio, grados: await this.gradosConSecciones(anio) };
   }
 
@@ -335,7 +343,8 @@ export class SolicitudesApoderadoService {
     const guardados = await this.guardarArchivos(matriculaId, archivos);
     const fechaEnvio = new Date();
     const porcentaje = situacion.porcentajeDescuento;
-    const montoMatricula = calcularLiquidacion(tarifas.montoMatricula, porcentaje).montoNeto;
+    // El descuento es solo de las pensiones: el derecho de matrícula es igual para todos
+    const montoMatricula = tarifas.montoMatricula;
 
     const documentosFinales =
       guardados.documentos.length > 0 ? guardados.documentos : documentosPrevios;
@@ -398,6 +407,7 @@ export class SolicitudesApoderadoService {
         orderBy: { anio: 'desc' },
       })) ?? (await this.reglas.obtenerAnioProceso());
     const tarifas = await this.reglas.obtenerTarifas(anio.id, anio.anio);
+    this.verificarPeriodoAbierto(anio);
     const grado = await this.validarGradoAdmision(anio, datos.gradoId);
 
     const dni = datos.estudiante.dni.trim();
@@ -503,6 +513,7 @@ export class SolicitudesApoderadoService {
         ? await this.solicitudes.obtenerUltimasSolicitudes(matriculaIds)
         : new Map<string, SolicitudMatricula>();
 
+    const plazo = evaluarPeriodoMatricula(anio, fechaDeHoy());
     const situaciones: RepresentadoMatriculaEntity[] = [];
     for (const representado of representados) {
       const fila = filas.find((f) => f.estudianteId === representado.estudianteId);
@@ -555,6 +566,13 @@ export class SolicitudesApoderadoService {
       let motivo: string | null = null;
       if (editable && !tarifasListas) {
         motivo = `El colegio aún no publica las tarifas de matrícula ${anio.anio}`;
+      } else if (
+        editable &&
+        estadoProceso === EstadoProcesoMatricula.SIN_INICIAR &&
+        !plazo.abierto
+      ) {
+        // Una ficha observada se puede corregir fuera del periodo; lo que no se puede es iniciarla
+        motivo = plazo.motivo;
       } else if (editable && impedimentos.length > 0) {
         motivo = 'Tiene pagos pendientes que impiden la matrícula; regularícelos para continuar';
       }
@@ -596,6 +614,30 @@ export class SolicitudesApoderadoService {
           ? (origen?.matriculaOrigenId ?? null)
           : null,
     };
+  }
+
+  /** Periodo de matrícula del año para mostrarlo a la familia. */
+  private periodoDe(anio: anio_escolar): {
+    periodoMatricula: { inicio: string; fin: string } | null;
+    motivoPeriodo: string | null;
+  } {
+    const inicio = anio.fecha_inicio_matricula;
+    const fin = anio.fecha_fin_matricula;
+    return {
+      periodoMatricula:
+        inicio && fin
+          ? { inicio: inicio.toISOString().slice(0, 10), fin: fin.toISOString().slice(0, 10) }
+          : null,
+      motivoPeriodo: evaluarPeriodoMatricula(anio, fechaDeHoy()).motivo,
+    };
+  }
+
+  /** La inscripción de un estudiante nuevo solo se recibe dentro del periodo de matrícula. */
+  private verificarPeriodoAbierto(anio: anio_escolar): void {
+    const plazo = evaluarPeriodoMatricula(anio, fechaDeHoy());
+    if (!plazo.abierto) {
+      throw new UnprocessableEntityException(plazo.motivo);
+    }
   }
 
   private verificarPuedeEnviar(situacion: RepresentadoMatriculaEntity): void {
@@ -769,6 +811,7 @@ export class SolicitudesApoderadoService {
       seccionActual: null,
       porcentajeDescuento: 0,
       motivoDescuento: null,
+      seccionConfirmada: false,
       ordenPago: null,
       resultadoPromocion: null,
       bloqueoAcademico: null,

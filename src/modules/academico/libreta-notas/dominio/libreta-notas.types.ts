@@ -19,7 +19,9 @@ export interface HojaLibreta {
   estado: estado_entregable;
   pesoComponente: number;
   fechaLimite: Date | null;
+  /** Competencia principal; `competencias` trae todas las que evalúa. */
   competencia: { id: string; nombre: string } | null;
+  competencias?: { id: string; nombre: string }[];
   unidad: string | null;
   estadoResultado: EstadoCeldaLibreta;
   resultado: string | null;

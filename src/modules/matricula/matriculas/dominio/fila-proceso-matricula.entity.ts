@@ -95,6 +95,11 @@ export class FilaProcesoMatriculaEntity {
   @ApiPropertyOptional({ nullable: true, description: 'Motivo del descuento' })
   motivoDescuento: string | null;
 
+  @ApiProperty({
+    description: 'El encargado ya eligió la sección; una sección provisional solo guarda el grado',
+  })
+  seccionConfirmada: boolean;
+
   @ApiPropertyOptional({ type: OrdenPagoEntity, nullable: true })
   ordenPago: OrdenPagoEntity | null;
 

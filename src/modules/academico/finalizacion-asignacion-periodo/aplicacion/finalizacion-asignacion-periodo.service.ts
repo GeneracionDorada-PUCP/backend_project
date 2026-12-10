@@ -557,7 +557,10 @@ export class FinalizacionAsignacionPeriodoService {
     const hojas = coberturas.flatMap((cobertura) => cobertura.hojas);
     const idsCubiertos = new Set(hojas.map((hoja) => hoja.competenciaId));
     return {
-      hojas: [...new Map(hojas.map((hoja) => [hoja.id, hoja])).values()],
+      // Una hoja puede cubrir varias competencias: solo se descartan filas idénticas
+      hojas: [
+        ...new Map(hojas.map((hoja) => [`${hoja.id}:${hoja.competenciaId}`, hoja])).values(),
+      ],
       competenciasSinHojas: competencias.filter(({ id }) => !idsCubiertos.has(id)),
     };
   }

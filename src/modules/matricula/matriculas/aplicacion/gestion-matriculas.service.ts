@@ -323,12 +323,6 @@ export class GestionMatriculasService {
       );
     }
 
-    // Sugerir siempre la sección con mayor cantidad de vacantes libres (desempatando alfabéticamente)
-    const seccionSugerida =
-      [...secciones]
-        .filter((s) => s.vacantes > 0)
-        .sort((a, b) => b.vacantes - a.vacantes || a.nombre.localeCompare(b.nombre))[0] ?? null;
-
     const persona = matricula.estudiante.persona;
     const principal = matricula.estudiante.estudiante_apoderado[0]?.apoderado.persona;
     const cuota = matricula.obligacion_pago[0];
@@ -372,7 +366,6 @@ export class GestionMatriculasService {
       motivoDescuento: matricula.motivo_descuento,
       tarifas,
       seccionesDisponibles: secciones,
-      seccionSugeridaId: seccionSugerida?.id ?? null,
       seccionAsignada: matricula.seccion_grado_anio
         ? { id: matricula.seccion_grado_anio.id, nombre: matricula.seccion_grado_anio.nombre }
         : null,
@@ -433,13 +426,15 @@ export class GestionMatriculasService {
     }
 
     const anio = matricula.anio_escolar;
-    if (datos.seccionGradoAnioId) {
-      const seccion = await this.reglas.obtenerSeccionDelAnio(datos.seccionGradoAnioId, anio.id);
-      if (seccion.grado_id !== solicitud.gradoDestinoId) {
-        throw new UnprocessableEntityException(
-          `Al estudiante le corresponde ${solicitud.gradoDestinoNombre}; elija una sección de ese grado`,
-        );
-      }
+    // La sección la elige el encargado: no se asigna automáticamente
+    if (!datos.seccionGradoAnioId) {
+      throw new UnprocessableEntityException('Asigne una sección antes de emitir la orden de pago');
+    }
+    const seccion = await this.reglas.obtenerSeccionDelAnio(datos.seccionGradoAnioId, anio.id);
+    if (seccion.grado_id !== solicitud.gradoDestinoId) {
+      throw new UnprocessableEntityException(
+        `Al estudiante le corresponde ${solicitud.gradoDestinoNombre}; elija una sección de ese grado`,
+      );
     }
     if (
       solicitud.propuesta.exoneracionEducacionFisica &&
@@ -476,17 +471,8 @@ export class GestionMatriculasService {
       });
       this.verificarPendienteDeValidacion(vigente);
 
-      let seccionFinalId = datos.seccionGradoAnioId;
-      if (seccionFinalId) {
-        await this.reglas.reservarVacante(tx, seccionFinalId);
-      } else {
-        const equilibrada = await this.reglas.asignarSeccionEquilibrada(
-          tx,
-          anio.id,
-          solicitud.gradoDestinoId,
-        );
-        seccionFinalId = equilibrada.id;
-      }
+      const seccionFinalId = seccion.id;
+      await this.reglas.reservarVacante(tx, seccionFinalId, matriculaId);
 
       await this.proceso.aplicarFicha(tx, matricula.estudiante_id, solicitud.propuesta);
 
@@ -509,6 +495,7 @@ export class GestionMatriculasService {
         where: { id: matriculaId },
         data: {
           seccion_grado_anio_id: seccionFinalId,
+          seccion_confirmada: true,
           porcentaje_descuento: datos.porcentajeDescuento,
           motivo_descuento:
             datos.porcentajeDescuento > 0 ? datos.motivoDescuento?.trim() || null : null,
@@ -582,6 +569,66 @@ export class GestionMatriculasService {
 
     this.logger.log(`Ficha de la matrícula ${matriculaId} devuelta con observaciones`);
     return this.obtenerRevision(matriculaId);
+  }
+
+  /**
+   * Asigna la sección de una matrícula antes de emitir su orden de pago (bandeja de descuentos).
+   * Verifica que la sección sea del grado que le corresponde y que tenga vacante.
+   *
+   * @param matriculaId matrícula aún sin orden de pago
+   * @param seccionGradoAnioId sección elegida por el encargado
+   */
+  async asignarSeccion(
+    matriculaId: string,
+    seccionGradoAnioId: string,
+  ): Promise<{ matriculaId: string; seccion: { id: string; nombre: string } }> {
+    const matricula = await this.prisma.matricula.findUnique({
+      where: { id: matriculaId },
+      include: {
+        anio_escolar: true,
+        seccion_grado_anio: { select: { grado_id: true } },
+        _count: { select: { obligacion_pago: true } },
+      },
+    });
+    if (!matricula) {
+      throw new NotFoundException(`Matrícula con ID '${matriculaId}' no encontrada`);
+    }
+    if (matricula.estado !== estado_matricula.PENDIENTE || matricula._count.obligacion_pago > 0) {
+      throw new UnprocessableEntityException(
+        'La sección solo se asigna antes de emitir la orden de pago',
+      );
+    }
+    const seccion = await this.reglas.obtenerSeccionDelAnio(
+      seccionGradoAnioId,
+      matricula.anio_escolar_id,
+    );
+    const solicitud = await this.solicitudes.obtenerUltimaSolicitud(matriculaId);
+    let gradoDestinoId =
+      solicitud?.gradoDestinoId ?? matricula.seccion_grado_anio?.grado_id ?? null;
+    if (!gradoDestinoId) {
+      const [origen] = await this.reglas.buscarOrigenesContinuidad(matricula.anio_escolar, [
+        matricula.estudiante_id,
+      ]);
+      gradoDestinoId = origen?.gradoDestino?.id ?? null;
+    }
+    if (gradoDestinoId && seccion.grado_id !== gradoDestinoId) {
+      throw new UnprocessableEntityException(
+        'La sección elegida no es del grado que le corresponde al estudiante',
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await this.reglas.reservarVacante(tx, seccion.id, matriculaId);
+      await tx.matricula.update({
+        where: { id: matriculaId },
+        data: {
+          seccion_grado_anio_id: seccion.id,
+          seccion_confirmada: true,
+          fecha_modificacion: new Date(),
+        },
+      });
+    }, OPCIONES_TRANSACCION);
+    this.logger.log(`Sección ${seccion.nombre} asignada a la matrícula ${matriculaId}`);
+    return { matriculaId, seccion: { id: seccion.id, nombre: seccion.nombre } };
   }
 
   private verificarPendienteDeValidacion(
@@ -707,7 +754,7 @@ export class GestionMatriculasService {
           },
         });
 
-        // Asignación automática equilibrada a la sección con mayor cantidad de vacantes libres
+        // Sección provisional del grado: el encargado la confirma o la cambia al emitir la orden de pago
         const seccion = await this.reglas.asignarSeccionEquilibrada(tx, anio.id, datos.gradoId);
 
         await tx.matricula.create({
@@ -724,8 +771,8 @@ export class GestionMatriculasService {
         return {
           mensaje:
             datos.modoApoderado === 'CREAR'
-              ? `Estudiante registrado en la Sección ${seccion.nombre}. Las credenciales de acceso fueron enviadas al correo del apoderado.`
-              : `Estudiante registrado e iniciado en matrícula (Sección ${seccion.nombre}) correctamente.`,
+              ? 'Estudiante registrado e iniciado en matrícula. La sección se asigna al emitir la orden de pago. Las credenciales de acceso fueron enviadas al correo del apoderado.'
+              : 'Estudiante registrado e iniciado en matrícula correctamente. La sección se asigna al emitir la orden de pago.',
           estudianteId: estudiante.id,
           credenciales,
         };

@@ -28,6 +28,15 @@ const AREA_ID = '55555555-5555-4555-8555-555555555555';
 const OTRA_AREA_ID = '66666666-6666-4666-8666-666666666666';
 const COMPETENCIA_ID = '77777777-7777-4777-8777-777777777777';
 
+const SEGUNDA_COMPETENCIA_ID = '88888888-8888-4888-8888-888888888888';
+
+/** Hace que cualquier competencia consultada exista y sea del área del curso. */
+function aceptarCompetencias(mockPrisma: ReturnType<typeof crearServicioConMocks>['mockPrisma']) {
+  mockPrisma.competencia.findFirst.mockImplementation(({ where }) =>
+    Promise.resolve({ id: where.id, area_curricular_id: AREA_ID } as never),
+  );
+}
+
 interface MockOpciones {
   estado?: estado_entregable;
   estadoPadre?: estado_entregable;
@@ -396,6 +405,7 @@ function crearServicioConMocks(opciones: MockOpciones = {}) {
         },
       ),
     },
+    entregable_competencia: { findMany: vi.fn().mockResolvedValue([]) },
     $executeRaw: vi.fn().mockResolvedValue(1),
     $transaction: vi.fn(async (operacion: (tx: unknown) => Promise<unknown>) =>
       operacion(mockPrisma),
@@ -927,6 +937,85 @@ describe('EntregablesService - Auditoría y Contrato de Publicación (AC09)', ()
           }),
         }),
       );
+    });
+
+    it('create guarda varias competencias: la primera como principal y el resto como adicionales', async () => {
+      const { service, mockPrisma, mockEntregableRecord } = crearServicioConMocks();
+      aceptarCompetencias(mockPrisma);
+      mockPrisma.entregable.create.mockResolvedValueOnce(mockEntregableRecord);
+
+      await service.create(
+        {
+          titulo: 'Práctica 1',
+          descripcion: 'Laboratorio',
+          pesoComponente: 10,
+          asignacionCursoId: ASIGNACION_ID,
+          periodoAcademicoId: PERIODO_ID,
+          // Una competencia repetida no se asocia dos veces
+          competenciasIds: [COMPETENCIA_ID, SEGUNDA_COMPETENCIA_ID, COMPETENCIA_ID],
+        },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      );
+
+      expect(mockPrisma.entregable.create.mock.calls[0][0].data).toMatchObject({
+        competencia_id: COMPETENCIA_ID,
+        entregable_competencia: { create: [{ competencia_id: SEGUNDA_COMPETENCIA_ID }] },
+      });
+    });
+
+    it('update reemplaza las competencias adicionales y una lista vacía las quita todas', async () => {
+      const { service, mockPrisma } = crearServicioConMocks();
+      aceptarCompetencias(mockPrisma);
+
+      await service.update(
+        ENTREGABLE_ID,
+        { competenciasIds: [SEGUNDA_COMPETENCIA_ID, COMPETENCIA_ID] },
+        CUENTA_DOCENTE_ID,
+        [Rol.DOCENTE],
+      );
+      await service.update(ENTREGABLE_ID, { competenciasIds: [] }, CUENTA_DOCENTE_ID, [
+        Rol.DOCENTE,
+      ]);
+
+      const datos = mockPrisma.entregable.update.mock.calls.map(([llamada]) => llamada.data);
+      expect(datos[0]).toMatchObject({
+        competencia: { connect: { id: SEGUNDA_COMPETENCIA_ID } },
+        entregable_competencia: {
+          deleteMany: {},
+          create: [{ competencia: { connect: { id: COMPETENCIA_ID } } }],
+        },
+      });
+      expect(datos[1]).toMatchObject({
+        competencia: { disconnect: true },
+        entregable_competencia: { deleteMany: {}, create: [] },
+      });
+    });
+
+    it('update sin competencias en el cuerpo conserva las asociaciones existentes', async () => {
+      const { service, mockPrisma } = crearServicioConMocks();
+
+      await service.update(ENTREGABLE_ID, { titulo: 'Otro nombre' }, CUENTA_DOCENTE_ID, [
+        Rol.DOCENTE,
+      ]);
+
+      const { data } = mockPrisma.entregable.update.mock.calls[0][0];
+      expect(data).not.toHaveProperty('competencia');
+      expect(data).not.toHaveProperty('entregable_competencia');
+    });
+
+    it('rechaza la lista completa si una de las competencias es de otra área', async () => {
+      const { service, mockPrisma } = crearServicioConMocks();
+
+      await expect(
+        service.update(
+          ENTREGABLE_ID,
+          { competenciasIds: [COMPETENCIA_ID, 'comp-otra-area'] },
+          CUENTA_DOCENTE_ID,
+          [Rol.DOCENTE],
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.entregable.update).not.toHaveBeenCalled();
     });
 
     it('update rechaza vincular competencia a un nodo con hijos que tienen competencias con ConflictException', async () => {

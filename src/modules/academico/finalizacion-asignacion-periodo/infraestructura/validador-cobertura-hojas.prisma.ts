@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma, estado_entregable } from '@prisma/client';
+import {
+  SELECCION_COMPETENCIAS_ADICIONALES,
+  competenciasEfectivas,
+  type NodoConCompetencias,
+} from '../../entregables/dominio/competencias-entregable.js';
 import type {
   CoberturaHojas,
   CompetenciaExigible,
@@ -7,17 +12,16 @@ import type {
   ValidadorCoberturaHojas,
 } from '../dominio/puertos-finalizacion.js';
 
-interface NodoEntregable {
+interface NodoEntregable extends NodoConCompetencias {
   id: string;
   titulo: string;
   estado: estado_entregable;
   entregable_padre_id: string | null;
-  competencia_id: string | null;
 }
 
 /**
  * Cobertura de hojas por competencia (contrato de A2, RC-CAL-03). Una hoja es un entregable
- * vigente sin hijos vigentes; su competencia es la propia o la heredada del padre más cercano.
+ * vigente sin hijos vigentes; sus competencias son las propias o las heredadas del padre más cercano.
  * Cada competencia exigible necesita al menos una hoja en el bimestre.
  *
  * @author Sergio Ingunza (A4), sobre la versión inicial de Claudia Chauca (A2)
@@ -43,6 +47,7 @@ export class ValidadorCoberturaHojasPrisma implements ValidadorCoberturaHojas {
         estado: true,
         entregable_padre_id: true,
         competencia_id: true,
+        entregable_competencia: SELECCION_COMPETENCIAS_ADICIONALES,
       },
       orderBy: { fecha_creacion: 'asc' },
     });
@@ -62,19 +67,20 @@ export class ValidadorCoberturaHojasPrisma implements ValidadorCoberturaHojas {
       if (nodo.estado === 'BORRADOR') {
         continue;
       }
-      const competenciaId = competenciaHeredada(nodo, porId);
-      const competencia = competenciaId ? exigibles.get(competenciaId) : undefined;
-      if (!competencia) {
-        // Hojas sin competencia exigible (por ejemplo, actividades de seguimiento) no se exigen.
-        continue;
+      for (const { id } of competenciasEfectivas(nodo, porId)) {
+        const competencia = exigibles.get(id);
+        if (!competencia) {
+          // Hojas sin competencia exigible (por ejemplo, actividades de seguimiento) no se exigen.
+          continue;
+        }
+        hojas.push({
+          id: nodo.id,
+          titulo: nodo.titulo,
+          estado: nodo.estado,
+          competenciaId: competencia.id,
+          competencia: competencia.nombre,
+        });
       }
-      hojas.push({
-        id: nodo.id,
-        titulo: nodo.titulo,
-        estado: nodo.estado,
-        competenciaId: competencia.id,
-        competencia: competencia.nombre,
-      });
     }
 
     const cubiertas = new Set(hojas.map((hoja) => hoja.competenciaId));
@@ -83,21 +89,4 @@ export class ValidadorCoberturaHojasPrisma implements ValidadorCoberturaHojas {
       competenciasSinHojas: competencias.filter((competencia) => !cubiertas.has(competencia.id)),
     };
   }
-}
-
-/** Sube por la jerarquía hasta encontrar una competencia; corta ciclos por seguridad. */
-function competenciaHeredada(
-  nodo: NodoEntregable,
-  porId: Map<string, NodoEntregable>,
-): string | null {
-  const visitados = new Set<string>();
-  let actual: NodoEntregable | undefined = nodo;
-  while (actual && !visitados.has(actual.id)) {
-    if (actual.competencia_id) {
-      return actual.competencia_id;
-    }
-    visitados.add(actual.id);
-    actual = actual.entregable_padre_id ? porId.get(actual.entregable_padre_id) : undefined;
-  }
-  return null;
 }

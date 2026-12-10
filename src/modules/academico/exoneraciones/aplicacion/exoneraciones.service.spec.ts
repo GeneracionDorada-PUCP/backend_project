@@ -119,7 +119,10 @@ describe('ExoneracionesService.verificarCoberturaExoneracion', () => {
     expect(prisma.exoneracion.findMany.mock.calls[0][0].where.OR).toEqual([
       { alcance: alcance_exoneracion.AREA },
       { alcance: alcance_exoneracion.ENTREGABLE, entregable_id: { in: [IDS.entregable, 'padre'] } },
-      { alcance: alcance_exoneracion.COMPETENCIA, competencia_id: 'competencia-padre' },
+      {
+        alcance: alcance_exoneracion.COMPETENCIA,
+        competencia_id: { in: ['competencia-padre'] },
+      },
     ]);
   });
 

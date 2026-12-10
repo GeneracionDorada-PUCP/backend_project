@@ -102,6 +102,7 @@ export function escenarioEntregables(estado = 'BORRADOR') {
     },
     competencia: { findFirst: vi.fn(async () => ({ id: 'competencia' })) },
     evidencia: { count: vi.fn(async () => 0) },
+    entregable_competencia: { findMany: vi.fn(async () => []) },
     entregable: modelo(() => registros),
     $transaction: vi.fn(
       async (operacion: (tx: unknown) => Promise<unknown>, _opciones?: unknown) => {

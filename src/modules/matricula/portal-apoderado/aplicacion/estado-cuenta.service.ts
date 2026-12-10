@@ -48,6 +48,27 @@ export interface CobroPagable {
  * periodo (derecho de matrícula, pensiones y actividades) y detalle de un cobro antes de pagarlo.
  * También decide si un cobro se puede pagar en línea (AD-H06 y AD-H09).
  */
+/** Relaciones que se leen de un cobro para mostrarlo y para pagarlo. */
+const INCLUDE_COBRO = {
+  ...PAGOS_INCLUDE,
+  matricula: {
+    include: {
+      anio_escolar: { select: { anio: true } },
+      seccion_grado_anio: { select: { nombre: true, grado: { select: { nombre: true } } } },
+      estudiante: {
+        select: {
+          id: true,
+          persona: {
+            select: { nombres: true, apellido_paterno: true, apellido_materno: true },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.obligacion_pagoInclude;
+
+type ObligacionDeCobro = Prisma.obligacion_pagoGetPayload<{ include: typeof INCLUDE_COBRO }>;
+
 @Injectable()
 export class EstadoCuentaService {
   constructor(
@@ -181,8 +202,30 @@ export class EstadoCuentaService {
    */
 
   async obtenerCobroPagable(cuentaUsuarioId: string, obligacionId: string): Promise<CobroPagable> {
-    const hoy = fechaDeHoy();
     const obligacion = await this.buscarObligacionDelApoderado(cuentaUsuarioId, obligacionId);
+    return this.prepararCobroPagable(obligacion);
+  }
+
+  /**
+   * Devuelve el cobro listo para registrar un pago en caja (efectivo, transferencia o depósito):
+   * mismas reglas que el pago en línea, sin restringirlo a una familia.
+   *
+   * @param obligacionId cobro a pagar
+   * @throws UnprocessableEntityException con el motivo si no se puede pagar
+   */
+  async obtenerCobroPagableEnCaja(obligacionId: string): Promise<CobroPagable> {
+    const obligacion = await this.prisma.obligacion_pago.findFirst({
+      where: { id: obligacionId, matricula: { estudiante: { fecha_eliminacion: null } } },
+      include: INCLUDE_COBRO,
+    });
+    if (!obligacion) {
+      throw new NotFoundException('Cobro no encontrado');
+    }
+    return this.prepararCobroPagable(obligacion);
+  }
+
+  private async prepararCobroPagable(obligacion: ObligacionDeCobro): Promise<CobroPagable> {
+    const hoy = fechaDeHoy();
 
     const evaluacion = evaluarCobro(
       {
@@ -266,23 +309,7 @@ export class EstadoCuentaService {
           },
         },
       },
-      include: {
-        ...PAGOS_INCLUDE,
-        matricula: {
-          include: {
-            anio_escolar: { select: { anio: true } },
-            seccion_grado_anio: { select: { nombre: true, grado: { select: { nombre: true } } } },
-            estudiante: {
-              select: {
-                id: true,
-                persona: {
-                  select: { nombres: true, apellido_paterno: true, apellido_materno: true },
-                },
-              },
-            },
-          },
-        },
-      },
+      include: INCLUDE_COBRO,
     });
     if (!obligacion) {
       throw new NotFoundException('Cobro no encontrado');
