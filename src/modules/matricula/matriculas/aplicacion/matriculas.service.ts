@@ -509,7 +509,7 @@ export class MatriculasService {
 
   /**
    * Endpoint POST /matriculas/aprobar-descuentos (Admin)
-   * Asigna automáticamente la sección con mayor cantidad de vacantes libres (si aún no tiene sección),
+   * Exige que el encargado haya elegido la sección de cada estudiante de la bandeja de descuentos,
    * genera sus registros en obligacion_pago aplicando el descuento final y avanza a PENDIENTE_PAGO.
    */
   async aprobarDescuentos(matriculaIds?: string[]): Promise<{
@@ -527,12 +527,15 @@ export class MatriculasService {
       where.id = { in: matriculaIds };
     }
 
-    const candidatos = await this.prisma.matricula.findMany({
+    const pendientes = await this.prisma.matricula.findMany({
       where,
       include: {
         anio_escolar: true,
       },
     });
+    // Una ficha enviada se aprueba en su revisión, que emite su propia orden de pago
+    const conFicha = await this.solicitudes.obtenerUltimasSolicitudes(pendientes.map((m) => m.id));
+    const candidatos = pendientes.filter((m) => !conFicha.has(m.id));
 
     if (matriculaIds && matriculaIds.length > 0 && candidatos.length !== matriculaIds.length) {
       const encontrados = new Set(candidatos.map((c) => c.id));
