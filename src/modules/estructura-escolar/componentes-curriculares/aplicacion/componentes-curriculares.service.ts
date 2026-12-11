@@ -55,7 +55,7 @@ export class ComponentesCurricularesService {
     const idsUnicos = [...new Set(gradoIds)];
     const grados = await this.prisma.grado.findMany({
       where: { id: { in: idsUnicos }, fecha_eliminacion: null, vigente: true },
-      select: { id: true, area_curricular_id: true },
+      select: { id: true },
     });
     if (grados.length !== idsUnicos.length) {
       const encontrados = new Set(grados.map((grado) => grado.id));
